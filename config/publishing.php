@@ -148,7 +148,7 @@ return [
     // ── Social campaign ────────────────────────────────────────────────
     // Campaign copy is stored in the database. Generated images remain files,
     // with each file name stored on its facebook_posts record.
-    'campaign_images' => env('SOCIAL_CAMPAIGN_IMAGES', base_path('docs/social/posters')),
+    'campaign_images' => env('SOCIAL_CAMPAIGN_IMAGES', base_path('social/posters')),
 
     // ── Facebook Graph API ─────────────────────────────────────────────
     'facebook' => [

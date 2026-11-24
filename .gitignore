@@ -24,6 +24,7 @@ Homestead.yaml
 Thumbs.db
 public/uploads
 docs
+/social
 storage/recitations
 /CLAUDE.md
 /AGENTS.md

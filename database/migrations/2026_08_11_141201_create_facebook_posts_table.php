@@ -58,7 +58,7 @@ return new class extends Migration
      */
     private function importLegacyCampaign(): void
     {
-        $path = base_path('docs/social/facebook-campaign.json');
+        $path = base_path('social/facebook-campaign.json');
 
         if (! is_file($path)) {
             return;
