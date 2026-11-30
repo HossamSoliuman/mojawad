@@ -298,6 +298,7 @@
               @else
               <a href="{{ route('admin.tilawat.edit',$t) }}" class="btn-icon" title="{{ __('Edit') }}"><i class="fas fa-pen-to-square"></i></a>
               @endif
+              <a href="{{ route('admin.recitations.show',$t) }}" class="btn-icon" title="{{ __('Recitation tree') }}" aria-label="{{ __('Recitation tree') }}"><i class="fas fa-sitemap"></i></a>
               <button type="button" class="btn-icon" style="color:var(--red)" title="{{ __('Delete') }}" @click="askRowDelete('{{ $t->id }}', @js($t->title))"><i class="fas fa-trash"></i></button>
               <form id="del-{{ $t->id }}" method="POST" action="{{ route('admin.tilawat.destroy',$t) }}" class="hidden">@csrf @method('DELETE')</form>
             </div>
@@ -355,6 +356,7 @@
           @else
           <a href="{{ route('admin.tilawat.edit',$t) }}" class="btn-icon" title="{{ __('Edit') }}"><i class="fas fa-pen-to-square"></i></a>
           @endif
+          <a href="{{ route('admin.recitations.show',$t) }}" class="btn-icon" title="{{ __('Recitation tree') }}" aria-label="{{ __('Recitation tree') }}"><i class="fas fa-sitemap"></i></a>
           <button type="button" class="btn-icon" style="color:var(--red)" title="{{ __('Delete') }}" @click="askRowDelete('{{ $t->id }}', @js($t->title))"><i class="fas fa-trash"></i></button>
         </div>
       </div>
