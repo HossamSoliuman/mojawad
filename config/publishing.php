@@ -24,7 +24,7 @@ return [
     // Ingest
     'source_dir' => 'sources',            // sources/{qari_id}/original.mp3 (raw, disposable input)
     'clean_dir' => 'tilawat',             // cleaned audio lands beside normal tilawa audio
-    'clean_bitrate' => '192k',
+    'clean_bitrate' => '128k',
 
     // Derived asset directories (mirror config/clips.php layout)
     'master_dir' => 'published/audio',
