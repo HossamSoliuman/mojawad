@@ -1,0 +1,94 @@
+<?php
+
+namespace App\Models;
+
+use Database\Factories\ChannelFactory;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/**
+ * A place finished content goes out to: the site, a social platform or the
+ * podcast feed. `accepts` lists the content types it takes; `mode` says
+ * whether posts go out by hand (with a copy kit) or automatically.
+ */
+class Channel extends Model
+{
+    /** @use HasFactory<ChannelFactory> */
+    use HasFactory;
+
+    public const MODES = ['manual', 'auto'];
+
+    /** @var array<string, string> */
+    public const ICONS = [
+        'site' => 'fa-solid fa-globe',
+        'youtube' => 'fa-brands fa-youtube',
+        'facebook' => 'fa-brands fa-facebook',
+        'instagram' => 'fa-brands fa-instagram',
+        'tiktok' => 'fa-brands fa-tiktok',
+        'podcast' => 'fa-solid fa-podcast',
+    ];
+
+    protected $fillable = [
+        'key',
+        'name',
+        'mode',
+        'is_active',
+        'accepts',
+        'handle',
+        'url',
+        'sort_order',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'is_active' => 'boolean',
+            'accepts' => 'array',
+        ];
+    }
+
+    public function deliveries(): HasMany
+    {
+        return $this->hasMany(Delivery::class, 'channel', 'key');
+    }
+
+    public function scopeActive(Builder $query): Builder
+    {
+        return $query->where('is_active', true);
+    }
+
+    public function scopeOrdered(Builder $query): Builder
+    {
+        return $query->orderBy('sort_order')->orderBy('id');
+    }
+
+    public function accepts(string $type): bool
+    {
+        return in_array($type, $this->accepts ?? [], true);
+    }
+
+    public function isAuto(): bool
+    {
+        return $this->mode === 'auto';
+    }
+
+    public function icon(): string
+    {
+        return self::ICONS[$this->key] ?? 'fa-solid fa-share-nodes';
+    }
+
+    /**
+     * Active channels that take a content type, in display order.
+     *
+     * @return Collection<int, Channel>
+     */
+    public static function targetsFor(string $type): Collection
+    {
+        return static::query()->active()->ordered()->get()
+            ->filter(fn (Channel $channel) => $channel->accepts($type))
+            ->values();
+    }
+}
