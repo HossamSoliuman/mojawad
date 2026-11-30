@@ -37,6 +37,16 @@ class ContentController extends Controller
         return view('admin.recitations.show', ['tilawa' => $tilawa->load('qari')]);
     }
 
+    public function calendar(): View
+    {
+        return view('admin.calendar.index');
+    }
+
+    public function channels(): View
+    {
+        return view('admin.channels.index');
+    }
+
     private function board(?string $type, string $title, ?string $stage = null): View
     {
         return view('admin.make.board', compact('type', 'title', 'stage'));

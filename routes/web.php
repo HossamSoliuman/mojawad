@@ -104,6 +104,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth'])->group(function () 
         Route::get('/make/posts', [ContentController::class, 'posts'])->name('make.posts');
         Route::get('/review', [ContentController::class, 'review'])->name('review');
         Route::get('/recitations/{tilawa}', [ContentController::class, 'recitation'])->name('recitations.show');
+        Route::get('/calendar', [ContentController::class, 'calendar'])->name('calendar');
+        Route::get('/channels', [ContentController::class, 'channels'])->name('channels');
 
         Route::post('/upload/tmp', [TmpUploadController::class, 'store'])->name('upload.tmp');
         Route::delete('/upload/tmp/{token}', [TmpUploadController::class, 'destroy'])->name('upload.tmp.destroy');
