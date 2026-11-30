@@ -241,7 +241,7 @@
             <div class="manual-publish-list">
                 @foreach($this->publishingList as $tilawa)
                 @php($copy = $this->publishingCopy[$tilawa->id])
-                @php($postedOn = $tilawa->publications->where('status', 'completed')->keyBy('platform'))
+                @php($postedOn = $tilawa->deliveries->where('status', 'completed')->keyBy('channel'))
                 @php($slot = $this->postingSlots[$tilawa->id])
                 <article wire:key="pub-{{ $tilawa->id }}" class="manual-publish-item">
                     <header class="manual-publish-head">
@@ -392,7 +392,7 @@
                     </tr></thead>
                     <tbody>
                         @foreach($this->publishedList as $tilawa)
-                        @php($postedOn = $tilawa->publications->where('status', 'completed')->keyBy('platform'))
+                        @php($postedOn = $tilawa->deliveries->where('status', 'completed')->keyBy('channel'))
                         <tr wire:key="done-{{ $tilawa->id }}">
                             <td>
                                 <div style="display:flex;align-items:center;gap:.72rem">

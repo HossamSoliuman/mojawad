@@ -2,7 +2,7 @@
 
 namespace App\Services;
 
-use App\Models\Publication;
+use App\Models\Delivery;
 use Google\Client as GoogleClient;
 use Google\Http\MediaFileUpload;
 use Google\Service\YouTube;
@@ -26,7 +26,7 @@ class YoutubePublisher
      *
      * @return array{id: string, url: string}
      */
-    public function publish(Publication $publication): array
+    public function publish(Delivery $publication): array
     {
         $tilawa = $publication->tilawa;
 

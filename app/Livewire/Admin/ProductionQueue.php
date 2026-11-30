@@ -2,9 +2,10 @@
 
 namespace App\Livewire\Admin;
 
-use App\Models\Publication;
+use App\Models\Delivery;
 use App\Models\Qari;
 use App\Models\Tilawa;
+use App\Services\ContentSpine;
 use App\Services\PostingScheduler;
 use App\Services\PublishingMixer;
 use App\Services\PublishingPipeline;
@@ -129,10 +130,10 @@ class ProductionQueue extends Component
             ->oldest()
             ->oldest('id')
             ->get()
-            ->partition(fn (Tilawa $tilawa) => $this->postedPublications($tilawa)->isNotEmpty());
+            ->partition(fn (Tilawa $tilawa) => $this->postedDeliveries($tilawa)->isNotEmpty());
 
         $inProgress = $inProgress
-            ->sortBy(fn (Tilawa $tilawa) => $this->postedPublications($tilawa)->min(fn (Publication $p) => $p->published_at?->getTimestamp()))
+            ->sortBy(fn (Tilawa $tilawa) => $this->postedDeliveries($tilawa)->min(fn (Delivery $p) => $p->published_at?->getTimestamp()))
             ->values();
 
         $booked = $inProgress->map(fn (Tilawa $tilawa) => ['tilawa' => $tilawa, 'at' => $this->goesLiveAt($tilawa), 'posted' => false])
@@ -414,8 +415,8 @@ class ProductionQueue extends Component
         $slot = $this->postingSlots->get($tilawa->id)['at'] ?? null;
         unset($this->postingSlots, $this->postingPlan);
 
-        Publication::updateOrCreate(
-            ['tilawa_id' => $tilawa->id, 'platform' => $platform],
+        Delivery::updateOrCreate(
+            ['content_item_id' => app(ContentSpine::class)->longVideoFor($tilawa)->id, 'channel' => $platform],
             [
                 'status' => 'completed',
                 'external_url' => trim($this->postLinks[$tilawaId][$platform] ?? '') ?: null,
@@ -427,8 +428,8 @@ class ProductionQueue extends Component
 
         unset($this->postLinks[$tilawaId][$platform]);
 
-        $postedPlatforms = $tilawa->publications()
-            ->whereIn('platform', self::MANUAL_PLATFORMS)
+        $postedPlatforms = $tilawa->deliveries()
+            ->whereIn('channel', self::MANUAL_PLATFORMS)
             ->where('status', 'completed')
             ->count();
 
@@ -444,7 +445,7 @@ class ProductionQueue extends Component
         $tilawa = $this->ownedTilawa($tilawaId);
 
         if ($tilawa->production_stage === 'publishing') {
-            $tilawa->publications()->where('platform', $platform)->delete();
+            $tilawa->deliveries()->where('channel', $platform)->delete();
         }
     }
 
@@ -459,8 +460,8 @@ class ProductionQueue extends Component
 
         $this->validatePostLink($tilawaId, $platform, required: true);
 
-        $tilawa->publications()
-            ->where('platform', $platform)
+        $tilawa->deliveries()
+            ->where('channel', $platform)
             ->where('status', 'completed')
             ->update(['external_url' => trim($this->postLinks[$tilawaId][$platform])]);
 
@@ -602,16 +603,16 @@ class ProductionQueue extends Component
     {
         return $this->applyOwnership(Tilawa::query())
             ->where('production_stage', $stage)
-            ->with(['qari', 'publications']);
+            ->with(['qari', 'deliveries']);
     }
 
     /**
-     * @return Collection<int, Publication>
+     * @return Collection<int, Delivery>
      */
-    private function postedPublications(Tilawa $tilawa): Collection
+    private function postedDeliveries(Tilawa $tilawa): Collection
     {
-        return $tilawa->publications
-            ->whereIn('platform', self::MANUAL_PLATFORMS)
+        return $tilawa->deliveries
+            ->whereIn('channel', self::MANUAL_PLATFORMS)
             ->where('status', 'completed');
     }
 
@@ -620,7 +621,7 @@ class ProductionQueue extends Component
      */
     private function goesLiveAt(Tilawa $tilawa): ?CarbonImmutable
     {
-        $first = $this->postedPublications($tilawa)->pluck('published_at')->filter()->min();
+        $first = $this->postedDeliveries($tilawa)->pluck('published_at')->filter()->min();
 
         return $first ? CarbonImmutable::instance($first) : null;
     }
@@ -634,8 +635,8 @@ class ProductionQueue extends Component
     private function postedFromToday(): Collection
     {
         return $this->stageQuery('published')
-            ->whereHas('publications', $this->postedComparedToToday('>='))
-            ->whereDoesntHave('publications', $this->postedComparedToToday('<'))
+            ->whereHas('deliveries', $this->postedComparedToToday('>='))
+            ->whereDoesntHave('deliveries', $this->postedComparedToToday('<'))
             ->get();
     }
 
@@ -646,12 +647,12 @@ class ProductionQueue extends Component
      */
     private function recentlyPosted(): Collection
     {
-        $posted = fn (Builder $q) => $q->whereIn('platform', self::MANUAL_PLATFORMS)->where('status', 'completed');
+        $posted = fn (Builder $q) => $q->whereIn('channel', self::MANUAL_PLATFORMS)->where('status', 'completed');
 
         return $this->applyOwnership(Tilawa::query())
             ->where('production_stage', 'published')
-            ->whereHas('publications', $this->postedComparedToToday('<'))
-            ->withMax(['publications as last_posted_at' => $posted], 'published_at')
+            ->whereHas('deliveries', $this->postedComparedToToday('<'))
+            ->withMax(['deliveries as last_posted_at' => $posted], 'published_at')
             ->orderByDesc('last_posted_at')
             ->orderByDesc('id')
             ->limit(PublishingMixer::RECENT_POSTS)
@@ -667,7 +668,7 @@ class ProductionQueue extends Component
     {
         $startOfToday = app(PostingScheduler::class)->today()->utc();
 
-        return fn (Builder $q) => $q->whereIn('platform', self::MANUAL_PLATFORMS)
+        return fn (Builder $q) => $q->whereIn('channel', self::MANUAL_PLATFORMS)
             ->where('status', 'completed')
             ->where('published_at', $operator, $startOfToday);
     }

@@ -2,13 +2,16 @@
 
 namespace App\Models;
 
+use App\Observers\ContentSubjectObserver;
 use Database\Factories\VideoClipFactory;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Storage;
 
+#[ObservedBy(ContentSubjectObserver::class)]
 class VideoClip extends Model
 {
     /** @use HasFactory<VideoClipFactory> */

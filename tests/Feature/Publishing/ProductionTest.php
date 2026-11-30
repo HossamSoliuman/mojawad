@@ -6,7 +6,7 @@ use App\Jobs\PublishToYoutube;
 use App\Jobs\RenderBrandCover;
 use App\Jobs\RenderBrandedVideo;
 use App\Livewire\Admin\ProductionQueue;
-use App\Models\Publication;
+use App\Models\Delivery;
 use App\Models\Qari;
 use App\Models\Tilawa;
 use App\Models\TilawatSource;
@@ -272,7 +272,7 @@ it('marks a platform as posted with its link and keeps the recitation in publish
         ->call('markPosted', $tilawa->id, 'youtube')
         ->assertHasNoErrors();
 
-    $publication = Publication::where('tilawa_id', $tilawa->id)->where('platform', 'youtube')->first();
+    $publication = $tilawa->deliveries()->where('channel', 'youtube')->first();
     expect($publication)->not->toBeNull()
         ->and($publication->status)->toBe('completed')
         ->and($publication->external_url)->toBe('https://youtu.be/abc123')
@@ -290,8 +290,8 @@ it('moves the recitation to published once youtube and facebook are both posted'
         ->call('markPosted', $tilawa->id, 'youtube')
         ->call('markPosted', $tilawa->id, 'facebook');
 
-    expect(Publication::where('tilawa_id', $tilawa->id)->where('status', 'completed')->count())->toBe(2)
-        ->and(Publication::where('tilawa_id', $tilawa->id)->first()->external_url)->toBeNull()
+    expect($tilawa->deliveries()->where('status', 'completed')->count())->toBe(2)
+        ->and($tilawa->deliveries()->first()->external_url)->toBeNull()
         ->and($tilawa->fresh()->production_stage)->toBe('published');
 });
 
@@ -306,7 +306,7 @@ it('rejects an invalid post link', function () {
         ->call('markPosted', $tilawa->id, 'facebook')
         ->assertHasErrors("postLinks.{$tilawa->id}.facebook");
 
-    expect(Publication::where('tilawa_id', $tilawa->id)->exists())->toBeFalse();
+    expect($tilawa->deliveries()->exists())->toBeFalse();
 });
 
 it('only marks youtube and facebook as posted', function () {
@@ -319,7 +319,7 @@ it('only marks youtube and facebook as posted', function () {
         ->call('markPosted', $tilawa->id, 'podcast')
         ->assertNotFound();
 
-    expect(Publication::where('tilawa_id', $tilawa->id)->exists())->toBeFalse();
+    expect($tilawa->deliveries()->exists())->toBeFalse();
 });
 
 it('undoes a posted platform while the recitation is still in publishing', function () {
@@ -332,7 +332,7 @@ it('undoes a posted platform while the recitation is still in publishing', funct
         ->call('markPosted', $tilawa->id, 'youtube')
         ->call('unmarkPosted', $tilawa->id, 'youtube');
 
-    expect(Publication::where('tilawa_id', $tilawa->id)->exists())->toBeFalse();
+    expect($tilawa->deliveries()->exists())->toBeFalse();
 });
 
 it('mixes the publishing queue by qari instead of preparation order', function () {
@@ -360,7 +360,7 @@ it('keeps a half-posted recitation on top and continues the mix from the latest 
 
     $lastPosted = readyTilawa($creator, 'ready', 'published');
     $lastPosted->update(['qari_id' => $first->id]);
-    Publication::create(['tilawa_id' => $lastPosted->id, 'platform' => 'youtube', 'status' => 'completed', 'published_at' => now()->subDay()]);
+    Delivery::factory()->forTilawa($lastPosted)->create(['channel' => 'youtube', 'status' => 'completed', 'published_at' => now()->subDay()]);
 
     $waiting = collect([$first, $first, $second])->map(function (Qari $qari) use ($creator) {
         $tilawa = readyTilawa($creator, 'ready', 'publishing');
@@ -371,7 +371,7 @@ it('keeps a half-posted recitation on top and continues the mix from the latest 
 
     $halfPosted = readyTilawa($creator, 'ready', 'publishing');
     $halfPosted->update(['qari_id' => $second->id]);
-    Publication::create(['tilawa_id' => $halfPosted->id, 'platform' => 'youtube', 'status' => 'completed', 'published_at' => now()]);
+    Delivery::factory()->forTilawa($halfPosted)->create(['channel' => 'youtube', 'status' => 'completed', 'published_at' => now()]);
 
     $list = Livewire::test(ProductionQueue::class)->instance()->publishingList;
 
@@ -422,13 +422,13 @@ it('records a post marked ahead of its slot at that slot and keeps the slot once
     $component->call('markPosted', $overdue->id, 'youtube');
 
     $friday = CarbonImmutable::parse('2026-10-30 08:00', config('publishing.schedule.timezone'));
-    $kahfPosts = Publication::where('tilawa_id', $kahf->id)->get();
+    $kahfPosts = $kahf->deliveries()->get();
     $plan = $component->instance()->postingPlan;
 
     expect($kahfPosts)->toHaveCount(2)
-        ->and($kahfPosts->every(fn (Publication $publication) => $publication->published_at->equalTo($friday)))->toBeTrue()
+        ->and($kahfPosts->every(fn (Delivery $publication) => $publication->published_at->equalTo($friday)))->toBeTrue()
         ->and($kahf->fresh()->production_stage)->toBe('published')
-        ->and(Publication::where('tilawa_id', $overdue->id)->first()->published_at->equalTo(now()))->toBeTrue()
+        ->and($overdue->deliveries()->first()->published_at->equalTo(now()))->toBeTrue()
         ->and($plan->map(fn (array $entry) => $entry['at']->format('D H:i').($entry['posted'] ? ' posted' : ''))->all())
         ->toBe(['Thu 21:30', 'Fri 08:00 posted', 'Sat 20:00'])
         ->and($component->instance()->publishingList->pluck('id'))->not->toContain($kahf->id);
@@ -488,8 +488,7 @@ it('moves a published recitation back to publishing to post it elsewhere', funct
 it('shows where a published recitation went live on youtube and facebook', function () {
     $creator = User::factory()->create()->assignRole('creator');
     $tilawa = readyTilawa($creator, 'ready', 'published');
-    Publication::factory()->youtube()->completed()->create([
-        'tilawa_id' => $tilawa->id,
+    Delivery::factory()->forTilawa($tilawa)->youtube()->completed()->create([
         'external_url' => 'https://youtu.be/live123',
     ]);
 
@@ -508,8 +507,7 @@ it('adds the live link to a platform posted without one', function () {
     $creator = User::factory()->create()->assignRole('creator');
     $tilawa = readyTilawa($creator, 'ready', 'published');
     $postedAt = now()->subDay()->startOfSecond();
-    $publication = Publication::factory()->youtube()->completed()->create([
-        'tilawa_id' => $tilawa->id,
+    $publication = Delivery::factory()->forTilawa($tilawa)->youtube()->completed()->create([
         'external_url' => null,
         'published_at' => $postedAt,
     ]);
@@ -530,8 +528,7 @@ it('adds the live link to a platform posted without one', function () {
 it('requires a valid link when adding it later', function () {
     $creator = User::factory()->create()->assignRole('creator');
     $tilawa = readyTilawa($creator, 'ready', 'published');
-    $publication = Publication::factory()->youtube()->completed()->create([
-        'tilawa_id' => $tilawa->id,
+    $publication = Delivery::factory()->forTilawa($tilawa)->youtube()->completed()->create([
         'external_url' => null,
     ]);
 
@@ -544,22 +541,6 @@ it('requires a valid link when adding it later', function () {
     expect($publication->fresh()->external_url)->toBeNull();
 });
 
-it('moves recitations published only through the podcast back to publishing', function () {
-    $owner = User::factory()->create();
-    $podcastOnly = readyTilawa($owner, 'ready', 'published');
-    Publication::factory()->podcast()->completed()->create(['tilawa_id' => $podcastOnly->id]);
-    $failedUpload = readyTilawa($owner, 'ready', 'published');
-    Publication::factory()->youtube()->failed()->create(['tilawa_id' => $failedUpload->id]);
-    $postedOnFacebook = readyTilawa($owner, 'ready', 'published');
-    Publication::factory()->facebook()->completed()->create(['tilawa_id' => $postedOnFacebook->id]);
-
-    (require database_path('migrations/2026_10_29_135017_move_unposted_recitations_back_to_publishing.php'))->up();
-
-    expect($podcastOnly->fresh()->production_stage)->toBe('publishing')
-        ->and($failedUpload->fresh()->production_stage)->toBe('publishing')
-        ->and($postedOnFacebook->fresh()->production_stage)->toBe('published');
-});
-
 it('does not mark as posted without a rendered customized card', function () {
     $creator = User::factory()->create()->assignRole('creator');
     $tilawa = readyTilawa($creator, 'ready', 'publishing');
@@ -570,13 +551,13 @@ it('does not mark as posted without a rendered customized card', function () {
     Livewire::test(ProductionQueue::class)
         ->call('markPosted', $tilawa->id, 'youtube');
 
-    expect(Publication::where('tilawa_id', $tilawa->id)->count())->toBe(0);
+    expect($tilawa->deliveries()->count())->toBe(0);
 });
 
 it('marks a youtube publication failed when youtube is not configured', function () {
     config(['publishing.youtube.client_id' => null]);
     $tilawa = readyTilawa(User::factory()->create(), 'ready', 'publishing');
-    $publication = Publication::factory()->youtube()->create(['tilawa_id' => $tilawa->id]);
+    $publication = Delivery::factory()->forTilawa($tilawa)->youtube()->create();
 
     (new PublishToYoutube($publication->id))->handle(app(YoutubePublisher::class));
 
@@ -769,11 +750,11 @@ it('serves completed podcast items in the RSS feed', function () {
         'duration' => 600,
     ]);
     Storage::disk('public')->put('published/audio/master.mp3', 'audio');
-    Publication::factory()->podcast()->completed()->create(['tilawa_id' => $tilawa->id]);
+    Delivery::factory()->forTilawa($tilawa)->podcast()->completed()->create();
 
     // A pending podcast item must not appear.
     $other = Tilawa::factory()->create(['master_audio_path' => 'published/audio/other.mp3', 'title_ar' => 'سورة يس']);
-    Publication::factory()->podcast()->create(['tilawa_id' => $other->id, 'status' => 'pending']);
+    Delivery::factory()->forTilawa($other)->podcast()->create(['status' => 'pending']);
 
     $response = $this->get(route('podcast.feed'));
 

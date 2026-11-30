@@ -8,7 +8,7 @@ use App\Jobs\PublishToFacebook;
 use App\Jobs\PublishToYoutube;
 use App\Jobs\RenderBrandCover;
 use App\Jobs\RenderBrandedVideo;
-use App\Models\Publication;
+use App\Models\Delivery;
 use App\Models\Tilawa;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
@@ -35,7 +35,7 @@ class PublishingPipeline
     }
 
     /**
-     * Create/refresh a Publication row per selected platform and dispatch the
+     * Create/refresh a delivery per selected platform and dispatch the
      * matching publisher. Podcast has no upload API — "publishing" just completes
      * the row so the RSS feed picks it up on its next poll. The per-platform meta
      * (title, description) is stored on the row so the publishers ship exactly
@@ -47,8 +47,8 @@ class PublishingPipeline
     public function publish(Tilawa $tilawa, array $platforms, ?int $userId, array $meta = []): void
     {
         foreach (array_intersect($platforms, self::PLATFORMS) as $platform) {
-            $publication = Publication::updateOrCreate(
-                ['tilawa_id' => $tilawa->id, 'platform' => $platform],
+            $publication = Delivery::updateOrCreate(
+                ['content_item_id' => app(ContentSpine::class)->longVideoFor($tilawa)->id, 'channel' => $platform],
                 [
                     'status' => 'pending',
                     'error' => null,
@@ -65,7 +65,7 @@ class PublishingPipeline
         }
     }
 
-    private function completePodcast(Tilawa $tilawa, Publication $publication): void
+    private function completePodcast(Tilawa $tilawa, Delivery $publication): void
     {
         $publication->update([
             'status' => 'completed',

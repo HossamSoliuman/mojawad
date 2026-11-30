@@ -2,25 +2,35 @@
 
 namespace App\Models;
 
-use Database\Factories\PublicationFactory;
+use App\Observers\DeliveryObserver;
+use Database\Factories\DeliveryFactory;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 
-class Publication extends Model
+/**
+ * One content item going out to one channel: its schedule, its live link and
+ * whether it was posted. A completed delivery whose `published_at` is still
+ * ahead was scheduled on the platform and goes live then.
+ */
+#[ObservedBy(DeliveryObserver::class)]
+class Delivery extends Model
 {
-    /** @use HasFactory<PublicationFactory> */
+    /** @use HasFactory<DeliveryFactory> */
     use HasFactory;
 
     protected $fillable = [
-        'tilawa_id',
-        'platform',
+        'content_item_id',
+        'channel',
         'status',
         'external_id',
         'external_url',
         'error',
         'meta',
+        'scheduled_at',
         'published_at',
         'created_by',
     ];
@@ -28,14 +38,28 @@ class Publication extends Model
     protected function casts(): array
     {
         return [
+            'scheduled_at' => 'datetime',
             'published_at' => 'datetime',
             'meta' => 'array',
         ];
     }
 
-    public function tilawa(): BelongsTo
+    public function contentItem(): BelongsTo
     {
-        return $this->belongsTo(Tilawa::class);
+        return $this->belongsTo(ContentItem::class);
+    }
+
+    /**
+     * The recitation the delivered piece was made from.
+     */
+    public function tilawa(): HasOneThrough
+    {
+        return $this->hasOneThrough(Tilawa::class, ContentItem::class, 'id', 'id', 'content_item_id', 'tilawa_id');
+    }
+
+    public function channelModel(): BelongsTo
+    {
+        return $this->belongsTo(Channel::class, 'channel', 'key');
     }
 
     public function creator(): BelongsTo
@@ -46,5 +70,32 @@ class Publication extends Model
     public function scopeProcessing(Builder $query): Builder
     {
         return $query->whereIn('status', ['pending', 'processing']);
+    }
+
+    public function scopePosted(Builder $query): Builder
+    {
+        return $query->where('status', 'completed');
+    }
+
+    public function isPosted(): bool
+    {
+        return $this->status === 'completed';
+    }
+
+    /**
+     * Posted and already public, as opposed to scheduled on the platform for later.
+     */
+    public function isLive(): bool
+    {
+        return $this->isPosted() && ($this->published_at === null || ! $this->published_at->isFuture());
+    }
+
+    /**
+     * When the delivery goes (or went) out: its go-live time once posted,
+     * otherwise the slot it is booked into.
+     */
+    public function goesOutAt(): ?\Carbon\CarbonInterface
+    {
+        return $this->isPosted() ? $this->published_at : $this->scheduled_at;
     }
 }

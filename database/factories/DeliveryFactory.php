@@ -2,15 +2,17 @@
 
 namespace Database\Factories;
 
-use App\Models\Publication;
+use App\Models\ContentItem;
+use App\Models\Delivery;
 use App\Models\Tilawa;
 use App\Models\User;
+use App\Services\ContentSpine;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
- * @extends Factory<Publication>
+ * @extends Factory<Delivery>
  */
-class PublicationFactory extends Factory
+class DeliveryFactory extends Factory
 {
     /**
      * @return array<string, mixed>
@@ -18,26 +20,41 @@ class PublicationFactory extends Factory
     public function definition(): array
     {
         return [
-            'tilawa_id' => Tilawa::factory(),
-            'platform' => fake()->randomElement(['youtube', 'facebook', 'podcast']),
+            'content_item_id' => ContentItem::factory(),
+            'channel' => fake()->randomElement(['youtube', 'facebook', 'tiktok']),
             'status' => 'pending',
             'created_by' => User::factory(),
         ];
     }
 
+    /**
+     * Deliver the long video of a recitation, creating its content item.
+     */
+    public function forTilawa(Tilawa $tilawa): static
+    {
+        return $this->state(fn () => [
+            'content_item_id' => app(ContentSpine::class)->longVideoFor($tilawa)->id,
+        ]);
+    }
+
     public function podcast(): static
     {
-        return $this->state(fn () => ['platform' => 'podcast']);
+        return $this->state(fn () => ['channel' => 'podcast']);
     }
 
     public function youtube(): static
     {
-        return $this->state(fn () => ['platform' => 'youtube']);
+        return $this->state(fn () => ['channel' => 'youtube']);
     }
 
     public function facebook(): static
     {
-        return $this->state(fn () => ['platform' => 'facebook']);
+        return $this->state(fn () => ['channel' => 'facebook']);
+    }
+
+    public function tiktok(): static
+    {
+        return $this->state(fn () => ['channel' => 'tiktok']);
     }
 
     public function completed(): static

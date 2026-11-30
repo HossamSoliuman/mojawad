@@ -2,7 +2,7 @@
 
 namespace App\Jobs;
 
-use App\Models\Publication;
+use App\Models\Delivery;
 use App\Services\YoutubePublisher;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -19,7 +19,7 @@ class PublishToYoutube implements ShouldQueue
 
     public function handle(YoutubePublisher $publisher): void
     {
-        $publication = Publication::with('tilawa.qari')->find($this->publicationId);
+        $publication = Delivery::with('tilawa.qari')->find($this->publicationId);
 
         if ($publication === null || $publication->status === 'completed') {
             return;
@@ -50,7 +50,7 @@ class PublishToYoutube implements ShouldQueue
      * A successful upload is the recitation's first live platform, so move it
      * out of the Publishing stage into Published.
      */
-    private function advanceToPublished(Publication $publication): void
+    private function advanceToPublished(Delivery $publication): void
     {
         $tilawa = $publication->tilawa;
 
@@ -61,7 +61,7 @@ class PublishToYoutube implements ShouldQueue
 
     public function failed(Throwable $exception): void
     {
-        Publication::find($this->publicationId)?->update([
+        Delivery::find($this->publicationId)?->update([
             'status' => 'failed',
             'error' => Str::limit($exception->getMessage(), 1000),
         ]);

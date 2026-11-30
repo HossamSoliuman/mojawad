@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Publication;
+use App\Models\Delivery;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Storage;
 
@@ -17,13 +17,13 @@ class PodcastFeedController extends Controller
     {
         $disk = Storage::disk(config('publishing.disk'));
 
-        $items = Publication::with('tilawa.qari')
-            ->where('platform', 'podcast')
+        $items = Delivery::with('tilawa.qari')
+            ->where('channel', 'podcast')
             ->where('status', 'completed')
             ->latest('published_at')
             ->get()
-            ->filter(fn (Publication $p) => $p->tilawa && $p->tilawa->master_audio_path)
-            ->map(function (Publication $p) use ($disk) {
+            ->filter(fn (Delivery $p) => $p->tilawa && $p->tilawa->master_audio_path)
+            ->map(function (Delivery $p) use ($disk) {
                 $tilawa = $p->tilawa;
 
                 return [

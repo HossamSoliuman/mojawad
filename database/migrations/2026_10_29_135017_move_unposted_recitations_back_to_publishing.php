@@ -1,8 +1,7 @@
 <?php
 
-use App\Models\Tilawa;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\DB;
 
 return new class extends Migration
 {
@@ -13,11 +12,14 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Tilawa::query()
+        $postedIds = DB::table('publications')
+            ->whereIn('platform', ['youtube', 'facebook'])
+            ->where('status', 'completed')
+            ->pluck('tilawa_id');
+
+        DB::table('tilawat')
             ->where('production_stage', 'published')
-            ->whereDoesntHave('publications', fn (Builder $query) => $query
-                ->whereIn('platform', ['youtube', 'facebook'])
-                ->where('status', 'completed'))
+            ->whereNotIn('id', $postedIds)
             ->update(['production_stage' => 'publishing']);
     }
 

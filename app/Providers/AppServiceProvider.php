@@ -2,6 +2,10 @@
 
 namespace App\Providers;
 
+use App\Models\FacebookPost;
+use App\Models\Tilawa;
+use App\Models\VideoClip;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -19,6 +23,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        Relation::morphMap([
+            'tilawa' => Tilawa::class,
+            'video_clip' => VideoClip::class,
+            'facebook_post' => FacebookPost::class,
+        ]);
     }
 }

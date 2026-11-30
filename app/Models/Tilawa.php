@@ -2,15 +2,20 @@
 
 namespace App\Models;
 
+use App\Observers\ContentSubjectObserver;
 use App\Services\TilawaStorageService;
 use App\Support\TilawaTitle;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Illuminate\Support\Facades\Storage;
 
+#[ObservedBy(ContentSubjectObserver::class)]
 class Tilawa extends Model
 {
     use HasFactory;
@@ -78,9 +83,29 @@ class Tilawa extends Model
         return $this->hasMany(VideoClip::class);
     }
 
-    public function publications(): HasMany
+    /**
+     * The recitation's own long video as a piece of content.
+     */
+    public function longVideo(): MorphOne
     {
-        return $this->hasMany(Publication::class);
+        return $this->morphOne(ContentItem::class, 'subject');
+    }
+
+    /**
+     * Every piece branching from this recitation: its long video, shorts and posts.
+     */
+    public function branches(): HasMany
+    {
+        return $this->hasMany(ContentItem::class);
+    }
+
+    /**
+     * Where the long video went out: one delivery per channel.
+     */
+    public function deliveries(): HasManyThrough
+    {
+        return $this->hasManyThrough(Delivery::class, ContentItem::class, 'subject_id', 'content_item_id')
+            ->where('content_items.subject_type', $this->getMorphClass());
     }
 
     public function scopePendingReview(Builder $query): Builder

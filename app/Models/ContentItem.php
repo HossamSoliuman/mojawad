@@ -1,0 +1,153 @@
+<?php
+
+namespace App\Models;
+
+use Database\Factories\ContentItemFactory;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
+
+/**
+ * One piece of content branching from a recitation: a long video, a short or a
+ * text post. The asset itself (Tilawa card video, VideoClip, FacebookPost) is
+ * the subject; the item carries the stage every type shares and its deliveries
+ * to the channels.
+ */
+class ContentItem extends Model
+{
+    /** @use HasFactory<ContentItemFactory> */
+    use HasFactory;
+
+    public const TYPES = ['long_video', 'short', 'post'];
+
+    /**
+     * Stages in the order a piece moves through them. Failed sits beside Make.
+     */
+    public const STAGES = ['make', 'review', 'ready', 'scheduled', 'live', 'failed'];
+
+    /** @var array<string, string> */
+    public const TYPE_ICONS = [
+        'long_video' => 'fa-solid fa-film',
+        'short' => 'fa-solid fa-mobile-screen',
+        'post' => 'fa-solid fa-pen-nib',
+    ];
+
+    /** @var array<string, string> */
+    public const STAGE_ICONS = [
+        'make' => 'fa-solid fa-wand-magic-sparkles',
+        'review' => 'fa-solid fa-eye',
+        'ready' => 'fa-solid fa-circle-check',
+        'scheduled' => 'fa-solid fa-calendar-check',
+        'live' => 'fa-solid fa-tower-broadcast',
+        'failed' => 'fa-solid fa-triangle-exclamation',
+    ];
+
+    protected $fillable = [
+        'type',
+        'stage',
+        'subject_type',
+        'subject_id',
+        'tilawa_id',
+        'qari_id',
+        'title',
+        'approved_at',
+        'stage_changed_at',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'approved_at' => 'datetime',
+            'stage_changed_at' => 'datetime',
+        ];
+    }
+
+    public function subject(): MorphTo
+    {
+        return $this->morphTo();
+    }
+
+    public function tilawa(): BelongsTo
+    {
+        return $this->belongsTo(Tilawa::class);
+    }
+
+    public function qari(): BelongsTo
+    {
+        return $this->belongsTo(Qari::class);
+    }
+
+    public function deliveries(): HasMany
+    {
+        return $this->hasMany(Delivery::class);
+    }
+
+    public function scopeOfType(Builder $query, string $type): Builder
+    {
+        return $query->where('type', $type);
+    }
+
+    public function scopeInStage(Builder $query, string $stage): Builder
+    {
+        return $query->where('stage', $stage);
+    }
+
+    public function typeLabel(): string
+    {
+        return self::typeName($this->type);
+    }
+
+    public function stageLabel(): string
+    {
+        return self::stageName($this->stage);
+    }
+
+    public static function typeName(string $type): string
+    {
+        return match ($type) {
+            'long_video' => __('Long video'),
+            'short' => __('Short'),
+            'post' => __('Post'),
+            default => $type,
+        };
+    }
+
+    public static function stageName(string $stage): string
+    {
+        return match ($stage) {
+            'make' => __('Make'),
+            'review' => __('Review'),
+            'ready' => __('Ready'),
+            'scheduled' => __('Scheduled'),
+            'live' => __('Live'),
+            'failed' => __('Failed'),
+            default => $stage,
+        };
+    }
+
+    /**
+     * The delivery to a channel, if one exists (uses the loaded relation).
+     */
+    public function deliveryTo(string $channel): ?Delivery
+    {
+        return $this->deliveries->firstWhere('channel', $channel);
+    }
+
+    /**
+     * A still image that represents the piece on boards and in the tree.
+     */
+    public function thumbnailUrl(): ?string
+    {
+        $subject = $this->subject;
+
+        return match (true) {
+            $subject instanceof Tilawa => $subject->brand_card_image_url ?? $subject->brand_cover_url ?? $subject->cover_url,
+            $subject instanceof VideoClip => $subject->poster_url,
+            $subject instanceof FacebookPost => $subject->hasImage() ? route('admin.social.poster', $subject).'?v='.$subject->imageVersion() : null,
+            default => null,
+        };
+    }
+}

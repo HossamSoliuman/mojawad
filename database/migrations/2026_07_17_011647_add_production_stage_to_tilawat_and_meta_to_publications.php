@@ -4,6 +4,7 @@ use App\Models\Tilawa;
 use App\Models\TilawatSource;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -47,11 +48,16 @@ return new class extends Migration
     {
         Tilawa::query()
             ->whereHas('source', fn ($q) => $q->whereIn('source_type', TilawatSource::FACTORY_TYPES))
-            ->with('publications')
             ->chunkById(200, function ($tilawat) {
+                $postedIds = DB::table('publications')
+                    ->whereIn('tilawa_id', $tilawat->modelKeys())
+                    ->where('status', 'completed')
+                    ->pluck('tilawa_id')
+                    ->all();
+
                 foreach ($tilawat as $tilawa) {
                     $stage = match (true) {
-                        $tilawa->publications->contains(fn ($p) => $p->status === 'completed') => 'published',
+                        in_array($tilawa->id, $postedIds) => 'published',
                         $tilawa->brand_status === 'ready' => 'publishing',
                         default => 'preparing',
                     };
