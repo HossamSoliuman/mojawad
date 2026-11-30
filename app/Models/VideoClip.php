@@ -60,6 +60,20 @@ class VideoClip extends Model
         return $query->whereIn('status', ['pending', 'processing']);
     }
 
+    /**
+     * Remove the rendered video, poster and overlay from disk.
+     */
+    public function deleteFiles(): void
+    {
+        $disk = Storage::disk(config('clips.disk'));
+
+        foreach ([$this->output_path, $this->poster_path, $this->overlay_path] as $path) {
+            if ($path) {
+                $disk->delete($path);
+            }
+        }
+    }
+
     public function getOutputUrlAttribute(): ?string
     {
         return $this->output_path

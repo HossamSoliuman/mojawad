@@ -12,6 +12,8 @@ use App\Models\Qari;
 use App\Models\Tilawa;
 use App\Models\VideoClip;
 use App\Services\AutoShortQueue;
+use App\Services\ContentActions;
+use App\Services\ContentSpine;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,9 +25,14 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ClipController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $preselect = $request->integer('tilawa') > 0
+            ? Tilawa::query()->with('qari')->find($request->integer('tilawa'))
+            : null;
+
         return view('admin.clips.index', [
+            'preselect' => $preselect ? $this->pickerPayload($preselect) : null,
             'templates' => config('clips.templates'),
             'presets' => config('clips.presets'),
             'maxDuration' => config('clips.max_duration'),
@@ -61,15 +68,7 @@ class ClipController extends Controller
             ->latest()
             ->take(12)
             ->get()
-            ->map(fn (Tilawa $t) => [
-                'id' => $t->id,
-                'title' => $t->title,
-                'qari' => $t->qari->name,
-                'surah' => $t->surah_name,
-                'cover' => $t->cover_url,
-                'audio' => $t->audio_url,
-                'duration' => (int) $t->duration,
-            ]);
+            ->map(fn (Tilawa $t) => $this->pickerPayload($t));
 
         return response()->json(['tilawat' => $tilawat]);
     }
@@ -125,23 +124,22 @@ class ClipController extends Controller
         return redirect()->route('admin.clips.index')->with('success', __('Render re-queued.'));
     }
 
-    public function tiktok(ClipTiktokRequest $request, VideoClip $clip): RedirectResponse
+    public function tiktok(ClipTiktokRequest $request, VideoClip $clip, ContentSpine $spine, ContentActions $actions): RedirectResponse
     {
-        $clip->update(['tiktok_url' => $request->input('tiktok_url')]);
+        $url = $request->input('tiktok_url');
+        $clip->update(['tiktok_url' => $url]);
+
+        $item = $spine->syncClip($clip);
+        $item->forceFill(['approved_at' => $item->approved_at ?? now()])->save();
+
+        $actions->markPosted($item, 'tiktok', $url, null, $request->user()->id);
 
         return redirect()->route('admin.clips.index')->with('success', __('TikTok link saved.'));
     }
 
     public function destroy(VideoClip $clip): RedirectResponse
     {
-        $disk = Storage::disk(config('clips.disk'));
-
-        foreach ([$clip->output_path, $clip->poster_path, $clip->overlay_path] as $path) {
-            if ($path) {
-                $disk->delete($path);
-            }
-        }
-
+        $clip->deleteFiles();
         $clip->delete();
 
         return redirect()->route('admin.clips.index')->with('success', __('Clip removed.'));
@@ -154,6 +152,24 @@ class ClipController extends Controller
         $name = Str::slug(optional($clip->tilawa)->title ?: 'mojawad-clip').'-'.$clip->id.'.mp4';
 
         return Storage::disk(config('clips.disk'))->download($clip->output_path, $name);
+    }
+
+    /**
+     * What the editor's recitation picker needs about a recitation.
+     *
+     * @return array{id: int, title: string, qari: string, surah: ?string, cover: string, audio: string, duration: int}
+     */
+    private function pickerPayload(Tilawa $tilawa): array
+    {
+        return [
+            'id' => $tilawa->id,
+            'title' => $tilawa->title,
+            'qari' => $tilawa->qari->name,
+            'surah' => $tilawa->surah_name,
+            'cover' => $tilawa->cover_url,
+            'audio' => $tilawa->audio_url,
+            'duration' => (int) $tilawa->duration,
+        ];
     }
 
     private function storeOverlay(string $dataUrl): string

@@ -30,21 +30,43 @@ class AutoShortQueue
         $backgrounds = $this->backgrounds();
         $offset = (int) VideoClip::where('template', 'mosque')->count();
 
-        return $this->pickTilawat($qari, $count)->values()->map(function (Tilawa $tilawa, int $index) use ($owner, $backgrounds, $offset) {
-            $clip = VideoClip::create([
-                'tilawa_id' => $tilawa->id,
-                'created_by' => $owner->id,
-                'template' => 'mosque',
-                'clip_start' => 0,
-                'clip_duration' => 0,
-                'background_path' => $backgrounds === [] ? null : $backgrounds[($offset + $index) % count($backgrounds)],
-                'status' => 'pending',
-            ]);
+        return $this->pickTilawat($qari, $count)->values()->map(
+            fn (Tilawa $tilawa, int $index) => $this->queueClip($tilawa, $owner, $backgrounds === [] ? null : $backgrounds[($offset + $index) % count($backgrounds)])
+        );
+    }
 
-            PrepareAutoShort::dispatch($clip->id);
+    /**
+     * Branch one more mosque short from a single recitation. A recitation
+     * can hold several; each new one takes the next background in turn.
+     */
+    public function queueForTilawa(Tilawa $tilawa, User $owner): VideoClip
+    {
+        $backgrounds = $this->backgrounds();
+        $offset = (int) VideoClip::where('template', 'mosque')->count();
 
-            return $clip;
-        });
+        return $this->queueClip($tilawa, $owner, $backgrounds === [] ? null : $backgrounds[$offset % count($backgrounds)]);
+    }
+
+    public function canQueueFor(Tilawa $tilawa): bool
+    {
+        return $tilawa->status === 'active' && (int) $tilawa->duration >= self::MIN_TILAWA_SECONDS;
+    }
+
+    private function queueClip(Tilawa $tilawa, User $owner, ?string $background): VideoClip
+    {
+        $clip = VideoClip::create([
+            'tilawa_id' => $tilawa->id,
+            'created_by' => $owner->id,
+            'template' => 'mosque',
+            'clip_start' => 0,
+            'clip_duration' => 0,
+            'background_path' => $background,
+            'status' => 'pending',
+        ]);
+
+        PrepareAutoShort::dispatch($clip->id);
+
+        return $clip;
     }
 
     /**

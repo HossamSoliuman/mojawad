@@ -1,0 +1,260 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Channel;
+use App\Models\ContentItem;
+use App\Models\Delivery;
+use App\Models\FacebookPost;
+use App\Models\Tilawa;
+use App\Models\VideoClip;
+use Carbon\CarbonInterface;
+
+/**
+ * The stage moves every content type shares — approve, send back, record a
+ * post, undo it — translated into what each asset's own pipeline expects.
+ * Each returns false when the item is not in a state that allows the move.
+ */
+class ContentActions
+{
+    public function __construct(
+        private ContentSpine $spine,
+        private FacebookPostScheduler $postScheduler,
+    ) {}
+
+    /**
+     * Start a long video for a recitation: it joins production at the card step.
+     */
+    public function startLongVideo(Tilawa $tilawa): ContentItem
+    {
+        if ($tilawa->production_stage === null) {
+            $tilawa->update(['production_stage' => 'preparing']);
+        }
+
+        return $this->spine->longVideoFor($tilawa);
+    }
+
+    public function canApprove(ContentItem $item): bool
+    {
+        $subject = $item->subject;
+
+        return match (true) {
+            $subject instanceof Tilawa => $subject->production_stage === 'preparing'
+                && $subject->brand_status === 'ready'
+                && filled($subject->brand_card['card_image'] ?? null),
+            $subject instanceof VideoClip => $subject->status === 'completed' && $item->approved_at === null,
+            $subject instanceof FacebookPost => in_array($subject->status, ['draft', 'ready'], true),
+            default => false,
+        };
+    }
+
+    /**
+     * Pass review: the piece is good to go out.
+     */
+    public function approve(ContentItem $item): bool
+    {
+        if (! $this->canApprove($item)) {
+            return false;
+        }
+
+        $subject = $item->subject;
+
+        match (true) {
+            $subject instanceof Tilawa => $subject->update(['production_stage' => 'publishing']),
+            $subject instanceof VideoClip => $item->forceFill(['approved_at' => now()])->save(),
+            $subject instanceof FacebookPost => $subject->update([
+                'status' => 'scheduled',
+                'scheduled_for' => $subject->scheduled_for?->isFuture() ? $subject->scheduled_for : $this->postScheduler->nextSlot(),
+                'publish_attempted_at' => null,
+                'publish_error' => null,
+            ]),
+        };
+
+        $this->spine->refresh($item->refresh());
+
+        return true;
+    }
+
+    public function canSendBack(ContentItem $item): bool
+    {
+        $subject = $item->subject;
+        $posted = $item->deliveries()->posted()->exists();
+
+        return match (true) {
+            $subject instanceof Tilawa => $subject->production_stage === 'publishing' && ! $posted,
+            $subject instanceof VideoClip => $item->approved_at !== null && ! $posted,
+            $subject instanceof FacebookPost => $subject->status === 'scheduled' && ! $subject->isLive(),
+            default => false,
+        };
+    }
+
+    /**
+     * Undo an approval: a long video goes back to its card (its render is
+     * dropped), a short back to review, a post back to review with its slot freed.
+     */
+    public function sendBack(ContentItem $item): bool
+    {
+        if (! $this->canSendBack($item)) {
+            return false;
+        }
+
+        $subject = $item->subject;
+
+        match (true) {
+            $subject instanceof Tilawa => $subject->update([
+                'production_stage' => 'preparing',
+                'brand_video_path' => null,
+                'brand_status' => 'none',
+                'brand_error' => null,
+            ]),
+            $subject instanceof VideoClip => $item->forceFill(['approved_at' => null])->save(),
+            $subject instanceof FacebookPost => $subject->update([
+                'status' => 'ready',
+                'scheduled_for' => null,
+                'publish_attempted_at' => null,
+                'publish_error' => null,
+            ]),
+        };
+
+        $item->deliveries()->whereNot('status', 'completed')->get()->each->delete();
+        $this->spine->refresh($item->refresh());
+
+        return true;
+    }
+
+    /**
+     * Facebook posts publish through their own scheduler, so their Facebook
+     * delivery is never recorded by hand.
+     */
+    public function canRecordPost(ContentItem $item, string $channel): bool
+    {
+        if ($item->subject instanceof FacebookPost && $channel === 'facebook') {
+            return false;
+        }
+
+        if (! Channel::targetsFor($item->type)->contains('key', $channel)) {
+            return false;
+        }
+
+        $subject = $item->subject;
+
+        return match (true) {
+            $subject instanceof Tilawa => in_array($subject->production_stage, ['publishing', 'published'], true)
+                && $subject->brand_status === 'ready',
+            default => $item->approved_at !== null,
+        };
+    }
+
+    /**
+     * Record that the piece was posted to a channel by hand. A go-live time
+     * still ahead means it was scheduled on the platform for then.
+     */
+    public function markPosted(ContentItem $item, string $channel, ?string $url, ?CarbonInterface $goesLiveAt, ?int $userId): bool
+    {
+        if (! $this->canRecordPost($item, $channel)) {
+            return false;
+        }
+
+        Delivery::updateOrCreate(
+            ['content_item_id' => $item->id, 'channel' => $channel],
+            [
+                'status' => 'completed',
+                'external_url' => filled($url) ? trim($url) : null,
+                'published_at' => $goesLiveAt?->copy()->utc() ?? now(),
+                'error' => null,
+                'created_by' => $userId,
+            ],
+        );
+
+        $this->advanceLongVideo($item);
+
+        return true;
+    }
+
+    /**
+     * Book a piece into a channel slot without posting it yet.
+     */
+    public function book(ContentItem $item, string $channel, CarbonInterface $at, ?int $userId): bool
+    {
+        if (! $this->canRecordPost($item, $channel)) {
+            return false;
+        }
+
+        $delivery = Delivery::firstOrNew(['content_item_id' => $item->id, 'channel' => $channel]);
+
+        if ($delivery->isPosted()) {
+            return false;
+        }
+
+        $delivery->fill(['status' => 'pending', 'scheduled_at' => $at->copy()->utc(), 'created_by' => $userId])->save();
+
+        return true;
+    }
+
+    public function saveLink(ContentItem $item, string $channel, string $url): bool
+    {
+        return $item->deliveries()
+            ->where('channel', $channel)
+            ->where('status', 'completed')
+            ->update(['external_url' => trim($url)]) > 0;
+    }
+
+    public function unmarkPosted(ContentItem $item, string $channel): bool
+    {
+        if ($item->subject instanceof FacebookPost && $channel === 'facebook') {
+            return false;
+        }
+
+        $delivery = $item->deliveries()->where('channel', $channel)->first();
+
+        if ($delivery === null) {
+            return false;
+        }
+
+        $delivery->delete();
+
+        $subject = $item->subject;
+
+        if ($subject instanceof Tilawa && $subject->production_stage === 'published') {
+            $subject->update(['production_stage' => 'publishing']);
+        }
+
+        return true;
+    }
+
+    /**
+     * Throw away a short that did not pass review.
+     */
+    public function discard(ContentItem $item): bool
+    {
+        $subject = $item->subject;
+
+        if (! $subject instanceof VideoClip || $item->deliveries()->posted()->exists()) {
+            return false;
+        }
+
+        $subject->deleteFiles();
+        $subject->delete();
+
+        return true;
+    }
+
+    /**
+     * A long video posted on every manual channel it targets has gone out.
+     */
+    private function advanceLongVideo(ContentItem $item): void
+    {
+        $subject = $item->subject;
+
+        if (! $subject instanceof Tilawa || $subject->production_stage !== 'publishing') {
+            return;
+        }
+
+        $targets = Channel::targetsFor('long_video')->reject->isAuto()->pluck('key');
+        $posted = $item->deliveries()->posted()->whereIn('channel', $targets)->count();
+
+        if ($targets->isNotEmpty() && $posted >= $targets->count()) {
+            $subject->update(['production_stage' => 'published']);
+        }
+    }
+}
