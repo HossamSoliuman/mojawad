@@ -16,7 +16,6 @@
 </head>
 <body class="adm" x-data="{ sideOpen: false }">
 
-@php($pendingReviewBadge = auth()->user()->hasRole('admin') ? \App\Models\Tilawa::pendingReview()->count() : 0)
 
 <div class="admin-wrap z1">
   {{-- MOBILE BACKDROP --}}
@@ -36,80 +35,25 @@
     </div>
 
     {{-- Navigation --}}
-    <nav class="sidebar-nav">
-
-      @role('admin')
-      <div class="nav-sec-lbl">{{ __('Overview') }}</div>
-      <a href="{{ route('admin.dashboard') }}" class="s-link {{ request()->routeIs('admin.dashboard') ? 'active':'' }}">
-        <i class="fas fa-gauge-high"></i> <span>{{ __('Dashboard') }}</span>
-      </a>
-      <a href="{{ route('admin.reports') }}" class="s-link {{ request()->routeIs('admin.reports') ? 'active':'' }}">
-        <i class="fas fa-chart-line"></i> <span>{{ __('Reports') }}</span>
-      </a>
-      @endrole
-
-
-      @hasanyrole('admin|creator')
-      <div class="adm-nav-divider"></div>
-      <div class="nav-sec-lbl">{{ __('Content') }}</div>
-      <a href="{{ route('admin.qaris.index') }}" class="s-link {{ request()->routeIs('admin.qaris.*') ? 'active':'' }}">
-        <i class="fas fa-microphone-lines"></i> <span>{{ __('Qaris') }}</span>
-      </a>
-      <a href="{{ route('admin.shorts.index') }}" class="s-link {{ request()->routeIs('admin.shorts.*') ? 'active':'' }}">
-        <i class="fas fa-clapperboard"></i> <span>{{ __('Shorts') }}</span>
-      </a>
-      <a href="{{ route('admin.studio.index') }}" class="s-link {{ request()->routeIs('admin.studio.*') ? 'active':'' }}">
-        <i class="fab fa-youtube"></i> <span>{{ __('Studio') }}</span>
-      </a>
-      <a href="{{ route('admin.clips.index') }}" class="s-link {{ request()->routeIs('admin.clips.*') ? 'active':'' }}">
-        <i class="fas fa-film"></i> <span>{{ __('Short videos') }}</span>
-      </a>
-      <a href="{{ route('admin.tilawat.index') }}" class="s-link {{ request()->routeIs('admin.tilawat.*') ? 'active':'' }}">
-        <i class="fas fa-music"></i>
-        <span>{{ __('Tilawat') }}</span>
-        @role('admin')
-        @if($pendingReviewBadge > 0)
-        <span class="s-badge">{{ $pendingReviewBadge }}</span>
+    <nav class="sidebar-nav" aria-label="{{ __('Admin') }}">
+      @foreach(\App\Support\AdminNavigation::sections() as $section)
+        @if($section['label'])
+          <div class="nav-sec-lbl">{{ $section['label'] }}</div>
         @endif
-        @endrole
-      </a>
-      @role('admin')
-      <a href="{{ route('admin.collections.index') }}" class="s-link {{ request()->routeIs('admin.collections.*') ? 'active':'' }}">
-        <i class="fas fa-layer-group"></i> <span>{{ __('Collections') }}</span>
-      </a>
-      @endrole
+        @foreach($section['items'] as $link)
+          @php($isActive = \App\Support\AdminNavigation::isActive($link))
+          <a href="{{ route($link['route']) }}" class="s-link {{ $isActive ? 'active' : '' }}" @if($isActive) aria-current="page" @endif>
+            <i class="{{ $link['icon'] }}"></i> <span>{{ $link['label'] }}</span>
+            @if(($link['badge'] ?? 0) > 0)
+              <span class="s-badge {{ ($link['tone'] ?? '') === 'danger' ? 's-badge--danger' : '' }}">{{ $link['badge'] }}</span>
+            @endif
+          </a>
+        @endforeach
+      @endforeach
 
-      <div class="adm-nav-divider"></div>
-      <div class="nav-sec-lbl">{{ __('Publishing') }}</div>
-      <a href="{{ route('admin.publishing.factory') }}" class="s-link {{ request()->routeIs('admin.publishing.factory') ? 'active':'' }}">
-        <i class="fas fa-industry"></i> <span>{{ __('Factory') }}</span>
-      </a>
-      <a href="{{ route('admin.publishing.production') }}" class="s-link {{ request()->routeIs('admin.publishing.production') ? 'active':'' }}">
-        <i class="fas fa-tower-broadcast"></i> <span>{{ __('Production') }}</span>
-      </a>
-      <a href="{{ route('admin.publishing.card-lab') }}" class="s-link {{ request()->routeIs('admin.publishing.card-lab') ? 'active':'' }}">
-        <i class="fas fa-flask"></i> <span>{{ __('Card Lab') }}</span>
-      </a>
-      <a href="{{ route('admin.social.facebook') }}" class="s-link {{ request()->routeIs('admin.social.facebook') ? 'active':'' }}">
-        <i class="fab fa-facebook"></i> <span>{{ __('Facebook Posts') }}</span>
-      </a>
-      @endhasanyrole
-
-
-      @role('admin')
-      <div class="adm-nav-divider"></div>
-      <div class="nav-sec-lbl">{{ __('Community') }}</div>
-      <a href="{{ route('admin.users.index') }}" class="s-link {{ request()->routeIs('admin.users.*') ? 'active':'' }}">
-        <i class="fas fa-users"></i> <span>{{ __('Users') }}</span>
-      </a>
-      @endrole
-
-      <div class="adm-nav-divider"></div>
-      <div class="nav-sec-lbl">{{ __('Site') }}</div>
-      <a href="{{ route('home') }}" class="s-link" target="_blank">
+      <a href="{{ route('home') }}" class="s-link s-link--site" target="_blank" rel="noopener">
         <i class="fas fa-arrow-up-right-from-square"></i> <span>{{ __('View Site') }}</span>
       </a>
-
     </nav>
 
     {{-- Sidebar footer — user info + logout --}}
@@ -117,7 +61,6 @@
       <img src="{{ auth()->user()->avatar_url }}" class="avatar" width="32" height="32" alt="">
       <div style="flex:1;min-width:0">
         <div class="sf-name" title="{{ auth()->user()->name }}">{{ auth()->user()->name }}</div>
-        <div class="sf-role">{{ __(ucfirst(auth()->user()->roles->first()?->name ?? 'user')) }}</div>
       </div>
       <form method="POST" action="{{ route('logout') }}">@csrf
         <button type="submit" class="btn-icon" title="{{ __('Logout') }}">
@@ -141,15 +84,7 @@
         <button class="btn-icon topbar-menu" @click="sideOpen=!sideOpen" aria-label="{{ __('Menu') }}">
           <i class="fas fa-bars"></i>
         </button>
-        <div style="min-width:0">
-          <h1>@yield('page-title', __('Dashboard'))</h1>
-          @hasSection('breadcrumb')
-          <div class="topbar-crumb">
-            <i class="fas fa-house" style="font-size:.65rem"></i>
-            &nbsp;@yield('breadcrumb')
-          </div>
-          @endif
-        </div>
+        <h1>@yield('page-title', __('Dashboard'))</h1>
       </div>
 
       {{-- Right: actions --}}
@@ -197,6 +132,18 @@
 
   </div>{{-- /.admin-main --}}
 </div>{{-- /.admin-wrap --}}
+
+{{-- Toasts: Livewire components dispatch `admin-toast` with a message and a tone --}}
+<div class="adm-toasts" aria-live="polite"
+     x-data="{ toasts: [], push(detail) { const id = Date.now() + Math.random(); this.toasts.push({ id, message: detail.message, tone: detail.tone || 'success' }); setTimeout(() => this.toasts = this.toasts.filter(t => t.id !== id), 3600); } }"
+     @admin-toast.window="push($event.detail)">
+  <template x-for="toast in toasts" :key="toast.id">
+    <div class="adm-toast" :class="toast.tone === 'error' ? 'is-error' : ''" x-transition.opacity>
+      <i class="fas" :class="toast.tone === 'error' ? 'fa-circle-exclamation' : 'fa-circle-check'"></i>
+      <span x-text="toast.message"></span>
+    </div>
+  </template>
+</div>
 
 {{-- Mini audio player — hidden in admin via CSS but JS hooks remain available --}}
 <div class="player-bar hidden z1" id="playerBar" x-data="audioPlayer()">
