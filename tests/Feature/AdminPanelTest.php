@@ -15,30 +15,6 @@ beforeEach(function () {
     }
 });
 
-it('blocks admins without the creator role from the uploader', function () {
-    $admin = User::factory()->create()->assignRole('admin');
-
-    $this->actingAs($admin)
-        ->get(route('admin.upload'))
-        ->assertForbidden();
-});
-
-it('lets a creator open the uploader', function () {
-    $creator = User::factory()->create()->assignRole('creator');
-    Qari::factory()->create([
-        'name_ar' => 'Studio Reciter',
-        'name_en' => 'Studio Reciter',
-    ]);
-
-    $this->actingAs($creator)
-        ->get(route('admin.upload'))
-        ->assertOk()
-        ->assertSee('class="tilawa-create"', false)
-        ->assertSee('class="tu-workspace"', false)
-        ->assertSee('id="dropzone"', false)
-        ->assertSee('Studio Reciter');
-});
-
 it('shows the dashboard with reports data to an admin', function () {
     $admin = User::factory()->create()->assignRole('admin');
 
@@ -61,14 +37,6 @@ it('blocks creators from the reports page', function () {
     $this->actingAs($creator)
         ->get(route('admin.reports'))
         ->assertForbidden();
-});
-
-it('redirects a creator from the dashboard to the uploader', function () {
-    $creator = User::factory()->create()->assignRole('creator');
-
-    $this->actingAs($creator)
-        ->get(route('admin.dashboard'))
-        ->assertRedirect(route('admin.upload'));
 });
 
 it('hides the header dashboard icon from admins', function () {

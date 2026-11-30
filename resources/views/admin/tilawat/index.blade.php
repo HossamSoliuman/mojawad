@@ -2,11 +2,6 @@
 @section('title', __('Tilawat'))
 @section('page-title', __('Tilawat'))
 @section('breadcrumb')<a href="{{ route('admin.dashboard') }}">{{ __('Dashboard') }}</a> › {{ __('Tilawat') }}@endsection
-@role('creator')
-@section('topbar-actions')
-<a href="{{ route('admin.upload') }}" class="btn btn-primary btn-sm"><i class="fas fa-cloud-arrow-up"></i> {{ __('Upload Tilawat') }}</a>
-@endsection
-@endrole
 @section('content')
 
 @php

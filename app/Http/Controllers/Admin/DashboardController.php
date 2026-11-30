@@ -9,21 +9,11 @@ use App\Models\Qari;
 use App\Models\Tilawa;
 use App\Models\User;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Auth;
 
 class DashboardController extends Controller
 {
     public function __invoke()
     {
-        $user = Auth::user();
-        if (! $user->hasRole('admin')) {
-            if ($user->hasRole('reviewer')) {
-                return redirect()->route('admin.review.index');
-            }
-
-            return redirect()->route('admin.upload');
-        }
-
         $weekAgo = now()->subDays(7);
         $prevWeek = now()->subDays(14);
 

@@ -16,7 +16,7 @@
 </head>
 <body class="adm" x-data="{ sideOpen: false }">
 
-@php($pendingReviewBadge = auth()->user()->hasAnyRole(['admin', 'reviewer']) ? \App\Models\Tilawa::pendingReview()->count() : 0)
+@php($pendingReviewBadge = auth()->user()->hasRole('admin') ? \App\Models\Tilawa::pendingReview()->count() : 0)
 
 <div class="admin-wrap z1">
   {{-- MOBILE BACKDROP --}}
@@ -48,13 +48,6 @@
       </a>
       @endrole
 
-      @role('creator')
-      <div class="adm-nav-divider"></div>
-      <div class="nav-sec-lbl">{{ __('Publish') }}</div>
-      <a href="{{ route('admin.upload') }}" class="s-link {{ request()->routeIs('admin.upload') ? 'active':'' }}">
-        <i class="fas fa-cloud-arrow-up"></i> <span>{{ __('Upload Tilawat') }}</span>
-      </a>
-      @endrole
 
       @hasanyrole('admin|creator')
       <div class="adm-nav-divider"></div>
@@ -102,20 +95,6 @@
       </a>
       @endhasanyrole
 
-      @role('reviewer')
-      <div class="adm-nav-divider"></div>
-      <div class="nav-sec-lbl">{{ __('Review') }}</div>
-      <a href="{{ route('admin.review.index') }}" class="s-link {{ request()->routeIs('admin.review.index') ? 'active':'' }}">
-        <i class="fas fa-clipboard-check"></i>
-        <span>{{ __('Review Queue') }}</span>
-        @if($pendingReviewBadge > 0)
-        <span class="s-badge">{{ $pendingReviewBadge }}</span>
-        @endif
-      </a>
-      <a href="{{ route('admin.review.history') }}" class="s-link {{ request()->routeIs('admin.review.history') ? 'active':'' }}">
-        <i class="fas fa-clock-rotate-left"></i> <span>{{ __('History') }}</span>
-      </a>
-      @endrole
 
       @role('admin')
       <div class="adm-nav-divider"></div>

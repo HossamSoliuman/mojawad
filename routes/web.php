@@ -4,7 +4,6 @@ use App\Http\Controllers\Admin\ClipController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\PublishingController;
 use App\Http\Controllers\Admin\ReportController;
-use App\Http\Controllers\Admin\ReviewController;
 use App\Http\Controllers\Admin\ShortController;
 use App\Http\Controllers\Admin\SocialController;
 use App\Http\Controllers\Admin\StudioController;
@@ -93,19 +92,6 @@ Route::post('/api/play/{tilawa}', [PlayController::class, 'increment'])
 
 // ── Admin ────────────────────────────────────────────────────────────────
 Route::prefix('admin')->name('admin.')->middleware(['auth'])->group(function () {
-
-    // ── Reviewer queue (reviewer role only) ───────────────────────────────
-    Route::middleware('role:reviewer')->group(function () {
-        Route::get('/review', [ReviewController::class, 'index'])->name('review.index');
-        Route::get('/review/history', [ReviewController::class, 'history'])->name('review.history');
-    });
-
-    // ── Focused uploader (creators only — admins manage, creators upload) ─
-    Route::middleware('role:creator')->group(function () {
-        Route::get('/upload', [App\Http\Controllers\Admin\TilawaController::class, 'uploader'])->name('upload');
-        Route::post('/uploader/qari', [App\Http\Controllers\Admin\TilawaController::class, 'setDefaultQari'])->name('uploader.qari');
-        Route::post('/tilawat/quick-store', [App\Http\Controllers\Admin\TilawaController::class, 'quickStore'])->name('tilawat.quick-store');
-    });
 
     // ── Content management (admins & creators) ────────────────────────────
     Route::middleware('role:admin|creator')->group(function () {

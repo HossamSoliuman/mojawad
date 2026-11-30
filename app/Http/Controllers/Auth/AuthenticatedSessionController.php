@@ -20,13 +20,6 @@ class AuthenticatedSessionController extends Controller
             return back()->withErrors(['email' => 'These credentials do not match our records.'])->onlyInput('email');
         }
         $request->session()->regenerate();
-        $user = Auth::user();
-        if ($user->hasRole('reviewer') && ! $user->hasRole('admin')) {
-            return redirect()->route('admin.review.index');
-        }
-        if ($user->hasRole('creator') && ! $user->hasRole('admin')) {
-            return redirect()->route('admin.upload');
-        }
 
         return redirect()->intended(route('home'));
     }
