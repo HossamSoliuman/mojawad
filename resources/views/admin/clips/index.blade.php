@@ -7,7 +7,7 @@
 <style>
 .clip-ed .ce-card{background:var(--surface,#fff);border:1px solid var(--border2,#e5e7eb);border-radius:14px;padding:1.05rem 1.15rem;margin-bottom:1.1rem;box-shadow:0 1px 2px rgba(0,0,0,.04)}
 .clip-ed .ce-card h3{font-size:.92rem;font-weight:700;margin:0;display:flex;align-items:center;gap:.5rem;color:var(--text)}
-.clip-ed .ce-num{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--gold,#2563eb);color:#fff;font-size:.72rem;font-weight:700;flex-shrink:0}
+.clip-ed .ce-num{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--gold,#12814a);color:#fff;font-size:.72rem;font-weight:700;flex-shrink:0}
 .clip-ed .ce-hint{color:var(--text2);font-size:.78rem;margin:.35rem 0 .9rem;line-height:1.55}
 .clip-ed .ce-track{position:relative;height:96px;border-radius:10px;background:#0b0f14;overflow:hidden;cursor:crosshair;user-select:none;touch-action:none}
 .clip-ed .ce-wave{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -22,22 +22,22 @@
 .clip-ed .ce-ruler{display:flex;justify-content:space-between;font-size:.72rem;color:var(--text3);margin-top:.4rem;font-variant-numeric:tabular-nums}
 .clip-ed .ce-step{display:inline-flex;align-items:center;border:1px solid var(--border2,#d1d5db);border-radius:8px;overflow:hidden;background:#fff}
 .clip-ed .ce-step button{width:30px;height:30px;border:0;background:#fff;cursor:pointer;font-size:1.05rem;line-height:1;color:#374151}
-.clip-ed .ce-step button:hover{background:#f1f5f9}
+.clip-ed .ce-step button:hover{background:#f3f4ef}
 .clip-ed .ce-step span{min-width:54px;text-align:center;font-size:.82rem;font-weight:600;font-variant-numeric:tabular-nums;color:var(--text)}
 .clip-ed .ce-seg{display:inline-flex;border:1px solid var(--border2,#d1d5db);border-radius:8px;overflow:hidden}
 .clip-ed .ce-seg button{padding:.38rem .8rem;background:#fff;border:0;border-inline-start:1px solid var(--border2,#e5e7eb);font-size:.78rem;cursor:pointer;color:#374151;font-weight:500}
 .clip-ed .ce-seg button:first-child{border-inline-start:0}
-.clip-ed .ce-seg button.on{background:var(--gold,#2563eb);color:#fff}
+.clip-ed .ce-seg button.on{background:var(--gold,#12814a);color:#fff}
 .clip-ed .ce-swatch{width:28px;height:28px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px var(--border2,#d1d5db);cursor:pointer;padding:0}
-.clip-ed .ce-swatch.on{box-shadow:0 0 0 2px var(--gold,#2563eb)}
+.clip-ed .ce-swatch.on{box-shadow:0 0 0 2px var(--gold,#12814a)}
 .clip-ed .ce-toggle{display:inline-flex;align-items:center;gap:.55rem;cursor:pointer;font-size:.82rem;color:var(--text);font-weight:500}
-.clip-ed .ce-toggle input{width:34px;height:20px;appearance:none;background:#cbd5e1;border-radius:20px;position:relative;cursor:pointer;transition:background .15s;flex-shrink:0}
-.clip-ed .ce-toggle input:checked{background:var(--gold,#2563eb)}
+.clip-ed .ce-toggle input{width:34px;height:20px;appearance:none;background:#d3d9d2;border-radius:20px;position:relative;cursor:pointer;transition:background .15s;flex-shrink:0}
+.clip-ed .ce-toggle input:checked{background:var(--gold,#12814a)}
 .clip-ed .ce-toggle input::after{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
 .clip-ed .ce-toggle input:checked::after{transform:translateX(14px)}
 .clip-ed .ce-sugg{position:absolute;z-index:20;inset-inline:0;background:var(--surface,#fff);border:1px solid var(--border2,#e5e7eb);border-radius:10px;margin-top:.3rem;max-height:330px;overflow:auto;box-shadow:0 12px 30px rgba(0,0,0,.14)}
-.clip-ed .ce-sugg-row{display:flex;gap:.6rem;align-items:center;width:100%;padding:.5rem .65rem;background:none;border:0;border-bottom:1px solid var(--border,#f1f5f9);cursor:pointer;text-align:start}
-.clip-ed .ce-sugg-row:hover{background:var(--hover,#f1f5f9)}
+.clip-ed .ce-sugg-row{display:flex;gap:.6rem;align-items:center;width:100%;padding:.5rem .65rem;background:none;border:0;border-bottom:1px solid var(--border,#f3f4ef);cursor:pointer;text-align:start}
+.clip-ed .ce-sugg-row:hover{background:var(--hover,#f3f4ef)}
 .clip-ed .ce-sugg-lbl{font-size:.62rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text3);padding:.5rem .7rem .3rem}
 .clip-ed .ce-preview-col{position:sticky;top:1rem}
 .clip-ed .ce-stage-frame{position:relative;width:292px;margin:0 auto}
@@ -102,7 +102,7 @@
           </div>
         </template>
         <template x-if="selected">
-          <div style="display:flex;gap:.7rem;align-items:center;padding:.6rem;background:var(--surface2,#f8fafc);border:1px solid var(--border2,#e5e7eb);border-radius:10px">
+          <div style="display:flex;gap:.7rem;align-items:center;padding:.6rem;background:var(--surface2,#f9faf7);border:1px solid var(--border2,#e5e7eb);border-radius:10px">
             <img :src="selected.cover" style="width:46px;height:46px;border-radius:8px;object-fit:cover" alt="">
             <div style="flex:1;min-width:0">
               <div style="font-weight:600;font-size:.88rem" x-text="selected.title"></div>
@@ -289,7 +289,7 @@
 
 <div class="clip-ed" style="margin-bottom:2rem">
   <div class="ce-card">
-    <h3><i class="fas fa-mosque" style="color:var(--gold,#2563eb)"></i> {{ __('Auto shorts') }}</h3>
+    <h3><i class="fas fa-mosque" style="color:var(--gold,#12814a)"></i> {{ __('Auto shorts') }}</h3>
     <form method="POST" action="{{ route('admin.clips.auto') }}" style="display:flex;flex-wrap:wrap;gap:.7rem;align-items:flex-end;margin-top:.9rem">
       @csrf
       <label style="display:flex;flex-direction:column;gap:.3rem;font-size:.8rem;font-weight:600;flex:1;min-width:220px">

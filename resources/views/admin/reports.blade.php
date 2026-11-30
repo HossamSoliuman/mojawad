@@ -196,10 +196,10 @@
 <script>
 (() => {
   /* Admin corporate chart colours */
-  const primary  = '#2563eb';
+  const primary  = '#12814a';
   const danger   = '#ef4444';
-  const text2    = '#94a3b8';
-  const gridLine = '#f1f5f9';
+  const text2    = '#98a39c';
+  const gridLine = '#f3f4ef';
   const labels   = @json($series['downloads']['labels']).map(d => d.slice(5));
   const rtl      = document.documentElement.dir === 'rtl';
 
@@ -207,9 +207,9 @@
 
   const tooltipDefaults = {
     backgroundColor: '#fff',
-    titleColor: '#0f172a',
-    bodyColor: '#64748b',
-    borderColor: '#e2e8f0',
+    titleColor: '#141a16',
+    bodyColor: '#66726b',
+    borderColor: '#e6e9e3',
     borderWidth: 1,
     padding: 10,
     cornerRadius: 8,

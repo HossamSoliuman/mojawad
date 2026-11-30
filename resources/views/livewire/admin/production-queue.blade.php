@@ -550,11 +550,11 @@
     {{-- Branded-video preview — teleported to <body> so wire:poll never disturbs it --}}
     <template x-teleport="body">
         <div x-show="open" x-transition.opacity
-             style="position:fixed;inset:0;z-index:1000;background:rgba(15,23,42,.8);display:flex;align-items:center;justify-content:center;padding:1.5rem"
+             style="position:fixed;inset:0;z-index:1000;background:rgba(14,16,15,.8);display:flex;align-items:center;justify-content:center;padding:1.5rem"
              @click.self="close()" @keydown.escape.window="close()">
             <div style="position:relative;display:flex;flex-direction:column;align-items:center;gap:.75rem">
                 <button type="button" @click="close()" title="{{ __('Close') }}"
-                        style="position:absolute;top:-14px;inset-inline-end:-14px;width:38px;height:38px;border-radius:50%;background:#fff;border:0;cursor:pointer;color:#0f172a;box-shadow:0 4px 14px rgba(0,0,0,.35);font-size:1rem;z-index:2">
+                        style="position:absolute;top:-14px;inset-inline-end:-14px;width:38px;height:38px;border-radius:50%;background:#fff;border:0;cursor:pointer;color:#141a16;box-shadow:0 4px 14px rgba(0,0,0,.35);font-size:1rem;z-index:2">
                     <i class="fas fa-xmark"></i>
                 </button>
                 <video x-ref="vid" :src="url" :poster="poster" controls autoplay playsinline

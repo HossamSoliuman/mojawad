@@ -1,8 +1,8 @@
-<form wire:submit="save" style="width:100%;margin:0 0 1.4rem;padding:1.15rem 1.2rem;border:1px solid var(--border);border-radius:14px;background:var(--surface2,#fff);box-shadow:0 8px 24px rgba(15,23,42,.04)">
+<form wire:submit="save" style="width:100%;margin:0 0 1.4rem;padding:1.15rem 1.2rem;border:1px solid var(--border);border-radius:14px;background:var(--surface2,#fff);box-shadow:0 8px 24px rgba(14,16,15,.04)">
     <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:1rem">
         <div>
             <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
-                <span style="width:32px;height:32px;border-radius:9px;background:#eff6ff;color:#2563eb;display:inline-flex;align-items:center;justify-content:center"><i class="fas fa-link"></i></span>
+                <span style="width:32px;height:32px;border-radius:9px;background:#ecf7f0;color:#12814a;display:inline-flex;align-items:center;justify-content:center"><i class="fas fa-link"></i></span>
                 <h3 style="font-size:.98rem;font-weight:700;margin:0">{{ __('Card footer links') }}</h3>
                 <span class="badge badge-amber">{{ __('Applies to all cards') }}</span>
             </div>

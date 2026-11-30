@@ -207,9 +207,9 @@ $deltaPct = function (int $current, int $previous): ?float {
 (() => {
   /* Admin corporate colours — read from body.adm computed style */
   const bodyStyle = getComputedStyle(document.body);
-  const primary = bodyStyle.getPropertyValue('--gold').trim() || '#2563eb';
-  const text2   = '#94a3b8';
-  const border   = '#f1f5f9';
+  const primary = bodyStyle.getPropertyValue('--gold').trim() || '#12814a';
+  const text2   = '#98a39c';
+  const border   = '#f3f4ef';
   const labels   = @json($charts['labels']).map(d => d.slice(5));
   const rtl      = document.documentElement.dir === 'rtl';
 
@@ -220,9 +220,9 @@ $deltaPct = function (int $current, int $previous): ?float {
     maintainAspectRatio: false,
     plugins: { legend: { display: false }, tooltip: {
       backgroundColor: '#fff',
-      titleColor: '#0f172a',
-      bodyColor: '#64748b',
-      borderColor: '#e2e8f0',
+      titleColor: '#141a16',
+      bodyColor: '#66726b',
+      borderColor: '#e6e9e3',
       borderWidth: 1,
       padding: 10,
       cornerRadius: 8,

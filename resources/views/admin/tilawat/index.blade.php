@@ -417,7 +417,7 @@
 .tw-kpi { position: relative; overflow: hidden; }
 .tw-kpi::before { content: ''; position: absolute; inset-block: 0; inset-inline-start: 0; width: 3px; background: var(--accent, var(--gold)); }
 .tw-kpi .kpi-val { font-size: 1.9rem; letter-spacing: -.03em; }
-.tw-kpi-blue  { --accent: #2563eb; }
+.tw-kpi-blue  { --accent: #12814a; }
 .tw-kpi-amber { --accent: #d97706; }
 .tw-kpi-red   { --accent: #dc2626; }
 .tw-kpi-green { --accent: #059669; }
@@ -475,7 +475,7 @@
 .tw-card-top { display: flex; gap: .8rem; align-items: flex-start; }
 .tw-card-cover { position: relative; width: 62px; height: 62px; flex-shrink: 0; }
 .tw-card-cover img { width: 62px; height: 62px; border-radius: 12px; object-fit: cover; border: 1px solid var(--border); }
-.tw-card-play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: linear-gradient(160deg, rgba(37,99,235,.55), rgba(15,23,42,.62)); color: #fff; border: 0; border-radius: 12px; opacity: 0; cursor: pointer; transition: opacity .15s; font-size: 1.05rem; }
+.tw-card-play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: linear-gradient(160deg, rgba(18,129,74,.55), rgba(14,16,15,.62)); color: #fff; border: 0; border-radius: 12px; opacity: 0; cursor: pointer; transition: opacity .15s; font-size: 1.05rem; }
 .tw-card-cover:hover .tw-card-play { opacity: 1; }
 .tw-card-cb { position: absolute; top: .65rem; inset-inline-end: .65rem; z-index: 2; }
 .tw-card-badges { display: flex; gap: .35rem; flex-wrap: wrap; margin: .75rem 0 .6rem; }
