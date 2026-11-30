@@ -1,248 +1,148 @@
 @extends('layouts.admin')
-@section('title', __('Dashboard'))
-@section('page-title', __('Dashboard'))
+@section('title', __('Home'))
+@section('page-title', __('Home'))
+
 @section('topbar-actions')
-<a href="{{ route('admin.reports') }}" class="btn btn-primary btn-xs"><i class="fas fa-chart-line"></i> {{ __('Reports') }}</a>
+  <a href="{{ route('admin.studio.index') }}" class="btn btn-ghost btn-sm"><i class="fas fa-download"></i> {{ __('Import') }}</a>
+  <a href="{{ route('admin.review') }}" class="btn btn-primary btn-sm"><i class="fas fa-eye"></i> {{ __('Review') }}</a>
 @endsection
+
 @section('content')
+@php($tz = \App\Livewire\Admin\ContentBoard::scheduleTimezone())
 
-@php
-$deltaPct = function (int $current, int $previous): ?float {
-    if ($previous === 0) {
-        return $current > 0 ? 100.0 : null;
-    }
+<div class="hm">
 
-    return round((($current - $previous) / $previous) * 100, 1);
-};
-@endphp
+  {{-- Site at a glance --}}
+  <section class="hm-kpis">
+    <a href="{{ route('admin.tilawat.index') }}" class="hm-kpi">
+      <i class="fas fa-music"></i>
+      <strong>{{ number_format($site['live_recitations']) }}</strong>
+      <span>{{ __('Recitations live') }}</span>
+    </a>
+    <a href="{{ route('admin.reports') }}" class="hm-kpi">
+      <i class="fas fa-headphones"></i>
+      <strong>{{ number_format($site['listens']) }}</strong>
+      <span>{{ __('Listens') }}</span>
+    </a>
+    <a href="{{ route('admin.reports') }}" class="hm-kpi">
+      <i class="fas fa-download"></i>
+      <strong>{{ number_format($site['downloads_7d']) }}</strong>
+      <span>{{ __('Downloads this week') }}</span>
+    </a>
+    <a href="{{ route('admin.reports') }}" class="hm-kpi">
+      <i class="fas fa-heart"></i>
+      <strong>{{ number_format($site['likes_7d']) }}</strong>
+      <span>{{ __('Likes this week') }}</span>
+    </a>
+  </section>
 
-{{-- KPI CARDS --}}
-<div class="kpi-grid">
-  <div class="kpi-card">
-    <div class="kpi-top">
-      <div class="kpi-icon"><i class="fas fa-music"></i></div>
-      <span class="kpi-chip">+{{ number_format($stats['tilawat_30d']) }} / {{ __('30 days') }}</span>
-    </div>
-    <div class="kpi-val">{{ number_format($stats['total_tilawat']) }}</div>
-    <div class="kpi-lbl">{{ __('Tilawat') }} · {{ number_format($stats['active_tilawat']) }} {{ __('active') }}</div>
-  </div>
-
-  <div class="kpi-card">
-    <div class="kpi-top">
-      <div class="kpi-icon"><i class="fas fa-download"></i></div>
-      @php($d = $deltaPct($stats['downloads_7d'], $stats['downloads_prev7d']))
-      @if($d !== null)
-      <span class="kpi-delta {{ $d > 0 ? 'up' : ($d < 0 ? 'down' : 'flat') }}">
-        <i class="fas {{ $d > 0 ? 'fa-arrow-trend-up' : ($d < 0 ? 'fa-arrow-trend-down' : 'fa-minus') }}"></i> {{ abs($d) }}%
-      </span>
-      @endif
-    </div>
-    <div class="kpi-val">{{ number_format($stats['total_downloads']) }}</div>
-    <div class="kpi-lbl">{{ __('Downloads') }} · {{ number_format($stats['downloads_7d']) }} {{ __('this week') }}</div>
-  </div>
-
-  <div class="kpi-card">
-    <div class="kpi-top">
-      <div class="kpi-icon"><i class="fas fa-heart"></i></div>
-      @php($d = $deltaPct($stats['likes_7d'], $stats['likes_prev7d']))
-      @if($d !== null)
-      <span class="kpi-delta {{ $d > 0 ? 'up' : ($d < 0 ? 'down' : 'flat') }}">
-        <i class="fas {{ $d > 0 ? 'fa-arrow-trend-up' : ($d < 0 ? 'fa-arrow-trend-down' : 'fa-minus') }}"></i> {{ abs($d) }}%
-      </span>
-      @endif
-    </div>
-    <div class="kpi-val">{{ number_format($stats['total_likes']) }}</div>
-    <div class="kpi-lbl">{{ __('Likes') }} · {{ number_format($stats['likes_7d']) }} {{ __('this week') }}</div>
-  </div>
-
-  <div class="kpi-card">
-    <div class="kpi-top">
-      <div class="kpi-icon"><i class="fas fa-users"></i></div>
-      <span class="kpi-chip">+{{ number_format($stats['users_7d']) }} / {{ __('7 days') }}</span>
-    </div>
-    <div class="kpi-val">{{ number_format($stats['total_users']) }}</div>
-    <div class="kpi-lbl">{{ __('Users') }}</div>
-  </div>
-</div>
-
-{{-- NEEDS ATTENTION --}}
-@php($hasAttention = collect($attention)->filter()->isNotEmpty())
-<div class="panel" style="margin-bottom:1.85rem">
-  <div class="panel-hd">
-    <i class="fas fa-triangle-exclamation gold"></i> {{ __('Needs attention') }}
-  </div>
-  <div class="panel-bd">
-    @if(! $hasAttention)
-    <div class="att-clear"><i class="fas fa-circle-check"></i> {{ __('All clear — nothing needs your attention.') }}</div>
-    @else
-    <div class="att-grid">
-      @if($attention['pending_review'] > 0)
-      <a href="{{ route('admin.tilawat.index', ['review' => 'pending']) }}" class="att-card warn">
-        <span class="att-num">{{ number_format($attention['pending_review']) }}</span>
-        <span class="att-lbl"><i class="fas fa-clipboard-check"></i> {{ __('Awaiting review') }}</span>
+  {{-- Pipeline per content type --}}
+  <section class="hm-pipes">
+    @foreach($pipeline as $type => $stages)
+      <a href="{{ route(\App\Models\ContentItem::boardRoute($type)) }}" class="hm-pipe">
+        <header>
+          <i class="{{ \App\Models\ContentItem::TYPE_ICONS[$type] }}"></i>
+          <h2>{{ match ($type) { 'long_video' => __('Long videos'), 'short' => __('Shorts'), default => __('Posts') } }}</h2>
+        </header>
+        <ol class="hm-stages">
+          @foreach($stages as $stage => $count)
+            <li class="hm-stage hm-stage--{{ $stage }} {{ $count === 0 ? 'is-empty' : '' }}">
+              <strong>{{ $count }}</strong>
+              <span>{{ \App\Models\ContentItem::stageName($stage) }}</span>
+            </li>
+          @endforeach
+        </ol>
       </a>
+    @endforeach
+  </section>
+
+  <div class="hm-cols">
+    {{-- Needs you --}}
+    <section class="hm-card">
+      <header class="hm-card-head">
+        <h2><i class="fas fa-eye"></i> {{ __('Waiting for your review') }}</h2>
+        <a href="{{ route('admin.review') }}">{{ __('See all') }}</a>
+      </header>
+      @forelse($needsReview as $item)
+        <a href="{{ $item->boardUrl() }}" class="hm-row">
+          <span class="hm-row-thumb hm-row-thumb--{{ $item->type }}">
+            @if($thumb = $item->thumbnailUrl())<img src="{{ $thumb }}" alt="" loading="lazy">@else<i class="{{ \App\Models\ContentItem::TYPE_ICONS[$item->type] }}"></i>@endif
+          </span>
+          <span class="hm-row-main">
+            <strong>{{ $item->title ?: __('Untitled') }}</strong>
+            <span>{{ $item->typeLabel() }}@if($item->qari) · {{ $item->qari->name }}@endif</span>
+          </span>
+        </a>
+      @empty
+        <p class="hm-empty">{{ __('Nothing waits for review.') }}</p>
+      @endforelse
+      @if($site['pending_recitations'] > 0)
+        <a href="{{ route('admin.tilawat.index', ['status' => 'pending']) }}" class="hm-note">
+          <i class="fas fa-music"></i> {{ __('Recitations waiting for approval: :count', ['count' => $site['pending_recitations']]) }}
+        </a>
       @endif
-      @if($attention['rejected'] > 0)
-      <a href="{{ route('admin.tilawat.index', ['review' => 'rejected']) }}" class="att-card danger">
-        <span class="att-num">{{ number_format($attention['rejected']) }}</span>
-        <span class="att-lbl"><i class="fas fa-xmark"></i> {{ __('Rejected tilawat') }}</span>
-      </a>
-      @endif
-      @if($attention['pending_qaris'] > 0)
-      <a href="{{ route('admin.qaris.index', ['status' => 'pending']) }}" class="att-card warn">
-        <span class="att-num">{{ number_format($attention['pending_qaris']) }}</span>
-        <span class="att-lbl"><i class="fas fa-microphone-lines"></i> {{ __('Pending qaris') }}</span>
-      </a>
-      @endif
-    </div>
-    @endif
-  </div>
-</div>
+    </section>
 
-{{-- TREND CHARTS --}}
-<div class="chart-grid">
-  <div class="panel">
-    <div class="panel-hd"><i class="fas fa-download gold"></i> {{ __('Downloads — last 30 days') }}</div>
-    <div class="panel-bd"><canvas id="dlChart" height="190"></canvas></div>
-  </div>
-  <div class="panel">
-    <div class="panel-hd"><i class="fas fa-heart gold"></i> {{ __('Likes — last 30 days') }}</div>
-    <div class="panel-bd"><canvas id="likeChart" height="190"></canvas></div>
-  </div>
-</div>
-
-{{-- TOP CONTENT --}}
-<div class="chart-grid">
-  <div class="panel">
-    <div class="panel-hd">
-      <i class="fas fa-ranking-star gold"></i> {{ __('Top tilawat by downloads') }}
-      <a href="{{ route('admin.reports') }}" class="btn btn-ghost btn-xs" style="margin-inline-start:auto">{{ __('Full report') }}</a>
-    </div>
-    <div class="panel-bd">
-      @php($maxDl = max(1, $topTilawat->max('downloads_count')))
-      <div class="rank-list">
-        @forelse($topTilawat as $i => $t)
-        <div class="rank-item">
-          <span class="rank-pos">{{ $i + 1 }}</span>
-          <img src="{{ $t->cover_url }}" class="rank-img" alt="">
-          <div class="rank-info">
-            <div class="rank-title">{{ $t->title }}</div>
-            <div class="rank-sub">{{ $t->qari->name }}</div>
-            <div class="rank-bar"><span style="width:{{ round($t->downloads_count / $maxDl * 100) }}%"></span></div>
-          </div>
-          <span class="rank-val"><i class="fas fa-download"></i> {{ number_format($t->downloads_count) }}</span>
-        </div>
-        @empty
-        <div class="att-clear">{{ __('No data yet.') }}</div>
-        @endforelse
-      </div>
-    </div>
+    {{-- Going out next --}}
+    <section class="hm-card">
+      <header class="hm-card-head">
+        <h2><i class="fas fa-calendar-check"></i> {{ __('Going out next') }}</h2>
+        @if(Route::has('admin.calendar'))<a href="{{ route('admin.calendar') }}">{{ __('Calendar') }}</a>@endif
+      </header>
+      @forelse($upcoming as $delivery)
+        @php($item = $delivery->contentItem)
+        <a href="{{ $item?->boardUrl() }}" class="hm-row">
+          <span class="hm-when">
+            <strong>{{ $delivery->goesOutAt()->timezone($tz)->translatedFormat('D') }}</strong>
+            <span>{{ $delivery->goesOutAt()->timezone($tz)->format('H:i') }}</span>
+          </span>
+          <span class="hm-row-main">
+            <strong>{{ $item?->title ?: __('Untitled') }}</strong>
+            <span><i class="{{ \App\Models\Channel::ICONS[$delivery->channel] ?? 'fa-solid fa-share-nodes' }}"></i> {{ $item?->typeLabel() }}</span>
+          </span>
+        </a>
+      @empty
+        <p class="hm-empty">{{ __('Nothing is booked yet.') }}</p>
+      @endforelse
+    </section>
   </div>
 
-  <div class="panel">
-    <div class="panel-hd"><i class="fas fa-microphone-lines gold"></i> {{ __('Top qaris') }}</div>
-    <div class="panel-bd">
-      @php($maxQ = max(1, $topQaris->max('total_downloads')))
-      <div class="rank-list">
-        @forelse($topQaris as $i => $q)
-        <div class="rank-item">
-          <span class="rank-pos">{{ $i + 1 }}</span>
-          <img src="{{ $q->image_url }}" class="rank-img round" alt="">
-          <div class="rank-info">
-            <div class="rank-title">{{ $q->name }}</div>
-            <div class="rank-sub">{{ $q->active_tilawat_count }} {{ __('Tilawat') }} · <i class="fas fa-heart"></i> {{ number_format($q->total_likes ?? 0) }}</div>
-            <div class="rank-bar"><span style="width:{{ round(($q->total_downloads ?? 0) / $maxQ * 100) }}%"></span></div>
-          </div>
-          <span class="rank-val"><i class="fas fa-download"></i> {{ number_format($q->total_downloads ?? 0) }}</span>
-        </div>
-        @empty
-        <div class="att-clear">{{ __('No data yet.') }}</div>
-        @endforelse
-      </div>
-    </div>
-  </div>
-</div>
+  <div class="hm-cols">
+    {{-- Failed --}}
+    <section class="hm-card {{ $failed->isNotEmpty() ? 'hm-card--alert' : '' }}">
+      <header class="hm-card-head">
+        <h2><i class="fas fa-triangle-exclamation"></i> {{ __('Failed') }}</h2>
+      </header>
+      @forelse($failed as $item)
+        <a href="{{ $item->boardUrl() }}" class="hm-row">
+          <span class="hm-row-thumb hm-row-thumb--{{ $item->type }}"><i class="{{ \App\Models\ContentItem::TYPE_ICONS[$item->type] }}"></i></span>
+          <span class="hm-row-main">
+            <strong>{{ $item->title ?: __('Untitled') }}</strong>
+            <span>{{ $item->typeLabel() }} · {{ $item->stage_changed_at?->diffForHumans() }}</span>
+          </span>
+        </a>
+      @empty
+        <p class="hm-empty">{{ __('Nothing failed.') }}</p>
+      @endforelse
+    </section>
 
-{{-- RECENT --}}
-<div class="panel">
-  <div class="panel-hd">
-    <i class="fas fa-clock-rotate-left gold"></i> {{ __('Recently Added') }}
-    <a href="{{ route('admin.tilawat.index') }}" class="btn btn-ghost btn-xs" style="margin-inline-start:auto">{{ __('View All') }}</a>
-  </div>
-  <div class="tbl-wrap" style="border:none;border-radius:0">
-    <table class="tbl">
-      <thead><tr><th>{{ __('Title') }}</th><th>{{ __('Qari') }}</th><th>{{ __('By') }}</th><th>{{ __('Status') }}</th><th>{{ __('Date') }}</th><th></th></tr></thead>
-      <tbody>
-        @foreach($recentTilawat as $t)
-        <tr>
-          <td>
-            <div style="display:flex;align-items:center;gap:.68rem">
-              <img src="{{ $t->cover_url }}" style="width:32px;height:32px;border-radius:6px;object-fit:cover;flex-shrink:0" alt="">
-              <span style="font-weight:600;font-size:.86rem">{{ $t->title }}</span>
-            </div>
-          </td>
-          <td style="color:var(--gold);font-size:.85rem">{{ $t->qari->name }}</td>
-          <td style="font-size:.82rem;color:var(--text2)">{{ $t->uploader?->name ?? '—' }}</td>
-          <td>
-            <span class="badge {{ $t->status==='active'?'badge-green':($t->status==='pending'?'badge-amber':'badge-red') }}">
-              {{ __(ucfirst($t->status)) }}
-            </span>
-          </td>
-          <td style="font-size:.78rem;color:var(--text2)">{{ $t->created_at->format('d M Y') }}</td>
-          <td>
-            <a href="{{ route('admin.tilawat.edit',$t) }}" class="btn-icon" title="{{ __('Edit') }}"><i class="fas fa-pen-to-square"></i></a>
-          </td>
-        </tr>
+    {{-- Channels --}}
+    <section class="hm-card">
+      <header class="hm-card-head">
+        <h2><i class="fas fa-satellite-dish"></i> {{ __('Channels') }}</h2>
+        @if(Route::has('admin.channels'))<a href="{{ route('admin.channels') }}">{{ __('Manage') }}</a>@endif
+      </header>
+      <ul class="hm-channels">
+        @foreach($channels as $channel)
+          <li>
+            <i class="{{ $channel->icon() }}"></i>
+            <span>{{ $channel->name }}</span>
+            <strong>{{ $channel->posted_30d }}</strong>
+            <small>{{ __('posts in 30 days') }}</small>
+          </li>
         @endforeach
-      </tbody>
-    </table>
+      </ul>
+    </section>
   </div>
 </div>
-
 @endsection
-
-@push('scripts')
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.min.js"></script>
-<script>
-(() => {
-  /* Admin corporate colours — read from body.adm computed style */
-  const bodyStyle = getComputedStyle(document.body);
-  const primary = bodyStyle.getPropertyValue('--gold').trim() || '#12814a';
-  const text2   = '#98a39c';
-  const border   = '#f3f4ef';
-  const labels   = @json($charts['labels']).map(d => d.slice(5));
-  const rtl      = document.documentElement.dir === 'rtl';
-
-  Chart.defaults.font.family = "'Inter', system-ui, sans-serif";
-
-  const lineOpts = {
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: { legend: { display: false }, tooltip: {
-      backgroundColor: '#fff',
-      titleColor: '#141a16',
-      bodyColor: '#66726b',
-      borderColor: '#e6e9e3',
-      borderWidth: 1,
-      padding: 10,
-      cornerRadius: 8,
-    }},
-    scales: {
-      x: { reverse: rtl, ticks: { color: text2, maxTicksLimit: 10, font: { size: 10 } }, grid: { display: false } },
-      y: { beginAtZero: true, ticks: { color: text2, precision: 0, font: { size: 10 } }, grid: { color: border } },
-    },
-    interaction: { intersect: false, mode: 'index' },
-  };
-
-  const area = (id, data, color, alphaHex) => new Chart(document.getElementById(id), {
-    type: 'line',
-    data: { labels, datasets: [{ data, borderColor: color, backgroundColor: color + (alphaHex || '18'),
-      fill: true, tension: .38, pointRadius: 0, borderWidth: 2.5 }] },
-    options: lineOpts,
-  });
-
-  area('dlChart',   @json($charts['downloads']), primary, '14');
-  area('likeChart', @json($charts['likes']),     '#ef4444', '12');
-})();
-</script>
-@endpush

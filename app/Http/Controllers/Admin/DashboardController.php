@@ -3,82 +3,62 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Channel;
+use App\Models\ContentItem;
+use App\Models\Delivery;
 use App\Models\DownloadLog;
 use App\Models\Like;
-use App\Models\Qari;
 use App\Models\Tilawa;
-use App\Models\User;
-use Illuminate\Support\Carbon;
+use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 
+/**
+ * Home: what needs a decision, what failed, what goes out next and how each
+ * content type moves through its stages.
+ */
 class DashboardController extends Controller
 {
-    public function __invoke()
+    public function __invoke(): View
     {
         $weekAgo = now()->subDays(7);
-        $prevWeek = now()->subDays(14);
 
-        $stats = [
-            'total_qaris' => Qari::count(),
-            'total_tilawat' => Tilawa::count(),
-            'active_tilawat' => Tilawa::where('status', 'active')->count(),
-            'total_users' => User::count(),
-            'total_downloads' => DownloadLog::count(),
-            'total_likes' => Like::count(),
-            'downloads_7d' => DownloadLog::where('downloaded_at', '>=', $weekAgo)->count(),
-            'downloads_prev7d' => DownloadLog::whereBetween('downloaded_at', [$prevWeek, $weekAgo])->count(),
-            'likes_7d' => Like::where('created_at', '>=', $weekAgo)->count(),
-            'likes_prev7d' => Like::whereBetween('created_at', [$prevWeek, $weekAgo])->count(),
-            'users_7d' => User::where('created_at', '>=', $weekAgo)->count(),
-            'tilawat_30d' => Tilawa::where('created_at', '>=', now()->subDays(30))->count(),
-        ];
+        $counts = ContentItem::query()
+            ->selectRaw('type, stage, count(*) as total')
+            ->groupBy('type', 'stage')
+            ->get()
+            ->groupBy('type')
+            ->map(fn ($rows) => $rows->pluck('total', 'stage'));
 
-        $attention = [
-            'pending_review' => Tilawa::pendingReview()->count(),
-            'rejected' => Tilawa::where('review_status', 'rejected')->count(),
-            'pending_qaris' => Qari::where('status', 'pending')->count(),
-        ];
+        $pipeline = collect(ContentItem::TYPES)->mapWithKeys(fn (string $type) => [$type => collect(ContentItem::stagesFor($type))
+            ->mapWithKeys(fn (string $stage) => [$stage => (int) ($counts[$type][$stage] ?? 0)])
+            ->all()]);
 
-        $from = now()->subDays(29)->startOfDay();
-        $charts = [
-            'labels' => collect(range(0, 29))->map(fn (int $i) => $from->copy()->addDays($i)->format('Y-m-d'))->all(),
-            'downloads' => $this->dailyCounts(DownloadLog::query(), 'downloaded_at', $from),
-            'likes' => $this->dailyCounts(Like::query(), 'created_at', $from),
-        ];
+        $needsReview = ContentItem::query()->inStage('review')->with(['subject', 'qari'])->latest('stage_changed_at')->limit(6)->get();
+        $failed = ContentItem::query()->inStage('failed')->with(['subject', 'qari'])->latest('stage_changed_at')->limit(6)->get();
 
-        $topTilawat = Tilawa::with('qari')
-            ->where('status', 'active')
-            ->orderByDesc('downloads_count')
-            ->take(5)
+        $upcoming = Delivery::query()
+            ->with('contentItem.subject')
+            ->where(fn (Builder $q) => $q
+                ->where(fn (Builder $q) => $q->where('status', 'completed')->where('published_at', '>', now()))
+                ->orWhere(fn (Builder $q) => $q->where('status', 'pending')->where('scheduled_at', '>', now())))
+            ->get()
+            ->sortBy(fn (Delivery $delivery) => $delivery->goesOutAt())
+            ->take(8)
+            ->values();
+
+        $channels = Channel::query()->active()->ordered()
+            ->withCount(['deliveries as posted_30d' => fn (Builder $q) => $q->where('status', 'completed')
+                ->whereBetween('published_at', [now()->subDays(30), now()])])
             ->get();
 
-        $topQaris = Qari::query()
-            ->withCount(['tilawat as active_tilawat_count' => fn ($q) => $q->where('status', 'active')])
-            ->withSum('tilawat as total_likes', 'likes_count')
-            ->withSum('tilawat as total_downloads', 'downloads_count')
-            ->orderByDesc('total_downloads')
-            ->take(5)
-            ->get();
+        $site = [
+            'live_recitations' => Tilawa::query()->where('status', 'active')->count(),
+            'listens' => (int) Tilawa::query()->sum('plays_count'),
+            'downloads_7d' => DownloadLog::query()->where('downloaded_at', '>=', $weekAgo)->count(),
+            'likes_7d' => Like::query()->where('created_at', '>=', $weekAgo)->count(),
+            'pending_recitations' => Tilawa::query()->pendingReview()->count(),
+        ];
 
-        $recentTilawat = Tilawa::with('qari', 'uploader')->latest()->take(8)->get();
-
-        return view('admin.dashboard', compact('stats', 'attention', 'charts', 'topTilawat', 'topQaris', 'recentTilawat'));
-    }
-
-    /**
-     * Counts per day for the last 30 days, zero-filled.
-     *
-     * @return list<int>
-     */
-    private function dailyCounts($query, string $column, Carbon $from): array
-    {
-        $counts = $query
-            ->where($column, '>=', $from)
-            ->selectRaw("DATE({$column}) as d, COUNT(*) as c")
-            ->groupBy('d')
-            ->pluck('c', 'd');
-
-        return collect(range(0, 29))
-            ->map(fn (int $i) => (int) ($counts[$from->copy()->addDays($i)->format('Y-m-d')] ?? 0))
-            ->all();
+        return view('admin.dashboard', compact('pipeline', 'needsReview', 'failed', 'upcoming', 'channels', 'site'));
     }
 }
