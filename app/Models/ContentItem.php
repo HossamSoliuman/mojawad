@@ -45,6 +45,19 @@ class ContentItem extends Model
         'failed' => 'fa-solid fa-triangle-exclamation',
     ];
 
+    /**
+     * The stages a type actually passes through: approving a post books it
+     * straight into a Facebook slot, so posts are never just "ready".
+     *
+     * @return list<string>
+     */
+    public static function stagesFor(?string $type): array
+    {
+        return $type === 'post'
+            ? ['make', 'review', 'scheduled', 'live', 'failed']
+            : self::STAGES;
+    }
+
     protected $fillable = [
         'type',
         'stage',
@@ -122,7 +135,7 @@ class ContentItem extends Model
             'review' => __('Review'),
             'ready' => __('Ready'),
             'scheduled' => __('Scheduled'),
-            'live' => __('Live'),
+            'live' => __('Published'),
             'failed' => __('Failed'),
             default => $stage,
         };
@@ -134,6 +147,53 @@ class ContentItem extends Model
     public function deliveryTo(string $channel): ?Delivery
     {
         return $this->deliveries->firstWhere('channel', $channel);
+    }
+
+    /**
+     * How the piece stands on a channel: live, scheduled (booked or posted
+     * ahead), failed or idle (nothing yet). Uses the loaded deliveries.
+     */
+    public function channelState(string $channel): string
+    {
+        $delivery = $this->deliveryTo($channel);
+
+        return match (true) {
+            $delivery === null => 'idle',
+            $delivery->status === 'failed' => 'failed',
+            $delivery->isLive() => 'live',
+            $delivery->isPosted() || $delivery->scheduled_at !== null => 'scheduled',
+            default => 'idle',
+        };
+    }
+
+    /**
+     * The piece opened on its type's board.
+     */
+    public function boardUrl(): string
+    {
+        return route(self::boardRoute($this->type), ['stage' => $this->stage, 'item' => $this->id]);
+    }
+
+    public static function boardRoute(string $type): string
+    {
+        return match ($type) {
+            'long_video' => 'admin.make.long-videos',
+            'post' => 'admin.make.posts',
+            default => 'admin.make.shorts',
+        };
+    }
+
+    /**
+     * Where the piece itself is edited: the card editor, the clip editor or
+     * the post writer.
+     */
+    public function editorUrl(): string
+    {
+        return match ($this->type) {
+            'long_video' => route('admin.publishing.production', ['edit' => $this->subject_id]),
+            'post' => route('admin.social.facebook', ['edit' => $this->subject_id]),
+            default => route('admin.clips.index'),
+        };
     }
 
     /**

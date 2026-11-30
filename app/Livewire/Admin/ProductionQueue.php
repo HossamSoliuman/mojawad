@@ -53,6 +53,19 @@ class ProductionQueue extends Component
     // ── Remove-from-production confirmation ──────────────────────────
     public ?int $confirmingRemoveId = null;
 
+    /**
+     * Opened from a board with ?edit=ID: go straight to that recitation's card.
+     */
+    public function mount(VideoCardService $cards): void
+    {
+        $editId = request()->integer('edit');
+
+        if ($editId > 0) {
+            $this->tab = 'preparation';
+            $this->openEditor($editId, $cards);
+        }
+    }
+
     // ── Selection: browse qaris, then pick their recitations ─────────
 
     /**

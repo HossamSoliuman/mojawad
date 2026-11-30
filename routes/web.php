@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\ClipController;
+use App\Http\Controllers\Admin\ContentController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\PublishingController;
 use App\Http\Controllers\Admin\ReportController;
@@ -97,6 +98,12 @@ Route::prefix('admin')->name('admin.')->middleware(['auth'])->group(function () 
     Route::middleware('role:admin|creator')->group(function () {
 
         Route::get('/', DashboardController::class)->name('dashboard');
+
+        Route::get('/make/long-videos', [ContentController::class, 'longVideos'])->name('make.long-videos');
+        Route::get('/make/shorts', [ContentController::class, 'shorts'])->name('make.shorts');
+        Route::get('/make/posts', [ContentController::class, 'posts'])->name('make.posts');
+        Route::get('/review', [ContentController::class, 'review'])->name('review');
+        Route::get('/recitations/{tilawa}', [ContentController::class, 'recitation'])->name('recitations.show');
 
         Route::post('/upload/tmp', [TmpUploadController::class, 'store'])->name('upload.tmp');
         Route::delete('/upload/tmp/{token}', [TmpUploadController::class, 'destroy'])->name('upload.tmp.destroy');

@@ -278,6 +278,12 @@ class FacebookCampaign extends Component
         if (! array_key_exists($this->stage, FacebookPost::STAGES)) {
             $this->stage = array_key_first(FacebookPost::STAGES);
         }
+
+        $editId = request()->integer('edit');
+
+        if ($editId > 0) {
+            $this->editPost($editId);
+        }
     }
 
     public function updated(string $property): void
