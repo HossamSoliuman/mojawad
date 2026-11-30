@@ -61,6 +61,7 @@
         presets: @js($presets),
         maxDuration: {{ (int) $maxDuration }},
         cta: @js(__('Listen to Mojawad on mojawad.com')),
+        preselect: @js($preselect ?? null),
     })"
      style="display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:2rem;align-items:start;margin-bottom:2.4rem"
      class="clip-editor-grid">
@@ -334,6 +335,7 @@ function clipEditor(cfg) {
     _audioDur: 0, _ticking: false,
 
     init() {
+      if (this.cfg.preselect) this.$nextTick(() => this.select(this.cfg.preselect));
       this._onResize = () => { this.drawWave(); };
       window.addEventListener('resize', this._onResize);
       document.addEventListener('livewire:navigating', () => {
