@@ -25,7 +25,6 @@ use App\Http\Controllers\QariController;
 use App\Http\Controllers\ShortViewController;
 use App\Http\Controllers\SurahController;
 use App\Http\Controllers\TilawaController;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Route;
 
 // ── Public ──────────────────────────────────────────────────────────────
@@ -185,11 +184,5 @@ Route::get('/lang/{locale}', function ($locale) {
 
     return redirect()->back();
 })->name('lang');
-
-Route::get('/storage-link', function () {
-    Artisan::call('storage:link');
-
-    return response('OK', 200);
-})->withoutMiddleware(['web']);
 
 require __DIR__.'/auth.php';
