@@ -139,6 +139,12 @@ body.adm .nav-sec-lbl {
   padding: 1rem 1.2rem .3rem;
 }
 
+body.adm .nav-sep {
+  height: 1px;
+  margin: .7rem 1.2rem;
+  background: rgba(255,255,255,.08);
+}
+
 html[lang="en"] body.adm .nav-sec-lbl {
   font-size: .62rem;
   letter-spacing: .1em;
@@ -321,6 +327,54 @@ body.adm .btn-icon.topbar-menu:hover {
    ============================================================ */
 body.adm .admin-body {
   padding: 1.65rem 1.85rem;
+}
+
+/* Section tabs: the pages a sidebar entry groups, as an underlined strip */
+body.adm .adm-subnav {
+  display: flex;
+  gap: .25rem;
+  margin: -.4rem 0 1.4rem;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+body.adm .adm-subnav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  padding: .55rem .9rem .7rem;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--text2);
+  font-family: var(--adm-font);
+  font-size: .86rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: color .14s, border-color .14s;
+}
+
+body.adm .adm-subnav-link:hover {
+  color: var(--text);
+  border-bottom-color: var(--border2);
+}
+
+body.adm .adm-subnav-link.is-active {
+  color: var(--text);
+  border-bottom-color: var(--gold);
+}
+
+body.adm .adm-subnav-count {
+  min-width: 1.4rem;
+  padding: .05rem .4rem;
+  border-radius: 999px;
+  background: rgba(var(--adm-gold-rgb),.22);
+  color: #8a6a12;
+  font-size: .7rem;
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 

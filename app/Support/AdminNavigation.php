@@ -7,60 +7,115 @@ use App\Models\Tilawa;
 use Illuminate\Support\Facades\Route;
 
 /**
- * The admin sidebar: content is made per type, reviewed and sent out to the
- * channels, built from the library that intake fills.
+ * The admin sidebar: a short list of sections, each grouping its pages as tabs
+ * shown in a strip at the top of every page of that section.
  */
 class AdminNavigation
 {
     /**
-     * @return list<array{label: ?string, items: list<array{label: string, icon: string, route: string, active: string, badge?: int, tone?: string}>}>
+     * @return list<array{label: ?string, items: list<array{label: string, icon: string, route: string, badge: int, tone: ?string, tabs: list<array{label: string, route: string, active: string, badge: int}>}>}>
      */
     public static function sections(): array
     {
-        $inReview = ContentItem::query()->inStage('review')->count();
+        return once(fn (): array => self::build());
+    }
+
+    /**
+     * The sidebar item the current page belongs to, if any.
+     *
+     * @return array{label: string, icon: string, route: string, badge: int, tone: ?string, tabs: list<array{label: string, route: string, active: string, badge: int}>}|null
+     */
+    public static function current(): ?array
+    {
+        foreach (self::sections() as $section) {
+            foreach ($section['items'] as $item) {
+                if (self::isActive($item)) {
+                    return $item;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * A sidebar item is active on any of its tabs; a tab on its own routes.
+     *
+     * @param  array{active?: string, tabs?: list<array{active: string}>}  $link
+     */
+    public static function isActive(array $link): bool
+    {
+        if (isset($link['tabs'])) {
+            return collect($link['tabs'])->contains(fn (array $tab) => self::isActive($tab));
+        }
+
+        return request()->routeIs(...explode('|', $link['active']));
+    }
+
+    /**
+     * @return list<array{label: ?string, items: list<array{label: string, icon: string, route: string, badge: int, tone: ?string, tabs: list<array{label: string, route: string, active: string, badge: int}>}>}>
+     */
+    private static function build(): array
+    {
+        $inReview = ContentItem::query()->inStage('review')
+            ->selectRaw('type, count(*) as total')
+            ->groupBy('type')
+            ->pluck('total', 'type');
         $failed = ContentItem::query()->inStage('failed')->count();
         $pendingRecitations = Tilawa::query()->pendingReview()->count();
 
         $sections = [
-            ['label' => null, 'items' => [
-                ['label' => __('Home'), 'icon' => 'fa-solid fa-house', 'route' => 'admin.dashboard', 'active' => 'admin.dashboard', 'badge' => $failed, 'tone' => 'danger'],
-            ]],
-            ['label' => __('Make'), 'items' => [
-                ['label' => __('Long videos'), 'icon' => ContentItem::TYPE_ICONS['long_video'], 'route' => 'admin.make.long-videos', 'active' => 'admin.make.long-videos'],
-                ['label' => __('Shorts'), 'icon' => ContentItem::TYPE_ICONS['short'], 'route' => 'admin.make.shorts', 'active' => 'admin.make.shorts'],
-                ['label' => __('Posts'), 'icon' => ContentItem::TYPE_ICONS['post'], 'route' => 'admin.make.posts', 'active' => 'admin.make.posts'],
-            ]],
-            ['label' => __('Publish'), 'items' => [
-                ['label' => __('Review'), 'icon' => 'fa-solid fa-eye', 'route' => 'admin.review', 'active' => 'admin.review', 'badge' => $inReview],
-                ['label' => __('Calendar'), 'icon' => 'fa-solid fa-calendar-days', 'route' => 'admin.calendar', 'active' => 'admin.calendar'],
-                ['label' => __('Channels'), 'icon' => 'fa-solid fa-satellite-dish', 'route' => 'admin.channels', 'active' => 'admin.channels'],
-            ]],
-            ['label' => __('Library'), 'items' => [
-                ['label' => __('Recitations'), 'icon' => 'fa-solid fa-music', 'route' => 'admin.tilawat.index', 'active' => 'admin.tilawat.*|admin.recitations.*', 'badge' => $pendingRecitations],
-                ['label' => __('Qaris'), 'icon' => 'fa-solid fa-microphone-lines', 'route' => 'admin.qaris.index', 'active' => 'admin.qaris.*'],
-                ['label' => __('Collections'), 'icon' => 'fa-solid fa-layer-group', 'route' => 'admin.collections.index', 'active' => 'admin.collections.*'],
-            ]],
-            ['label' => __('Intake'), 'items' => [
-                ['label' => __('YouTube import'), 'icon' => 'fa-brands fa-youtube', 'route' => 'admin.studio.index', 'active' => 'admin.studio.*'],
-                ['label' => __('Factory'), 'icon' => 'fa-solid fa-industry', 'route' => 'admin.publishing.factory', 'active' => 'admin.publishing.factory'],
-            ]],
-            ['label' => __('Tools'), 'items' => [
-                ['label' => __('Card studio'), 'icon' => 'fa-solid fa-clapperboard', 'route' => 'admin.publishing.production', 'active' => 'admin.publishing.production'],
-                ['label' => __('Clip editor'), 'icon' => 'fa-solid fa-scissors', 'route' => 'admin.clips.index', 'active' => 'admin.clips.*'],
-                ['label' => __('Card Lab'), 'icon' => 'fa-solid fa-flask', 'route' => 'admin.publishing.card-lab', 'active' => 'admin.publishing.card-lab'],
-                ['label' => __('Post writer'), 'icon' => 'fa-brands fa-facebook', 'route' => 'admin.social.facebook', 'active' => 'admin.social.*'],
-                ['label' => __('Site shorts'), 'icon' => 'fa-solid fa-mobile-screen-button', 'route' => 'admin.shorts.index', 'active' => 'admin.shorts.*'],
-            ]],
-            ['label' => __('Insights'), 'items' => [
-                ['label' => __('Reports'), 'icon' => 'fa-solid fa-chart-line', 'route' => 'admin.reports', 'active' => 'admin.reports'],
-                ['label' => __('Users'), 'icon' => 'fa-solid fa-users', 'route' => 'admin.users.index', 'active' => 'admin.users.*'],
-            ]],
+            [
+                self::item(__('Home'), 'fa-solid fa-house', [
+                    self::tab(__('Overview'), 'admin.dashboard'),
+                    self::tab(__('Review'), 'admin.review', badge: (int) $inReview->sum()),
+                ], badge: $failed, tone: 'danger'),
+                self::item(__('Long videos'), ContentItem::TYPE_ICONS['long_video'], [
+                    self::tab(__('Board'), 'admin.make.long-videos'),
+                    self::tab(__('Card studio'), 'admin.publishing.production'),
+                    self::tab(__('Card Lab'), 'admin.publishing.card-lab'),
+                ], badge: (int) ($inReview['long_video'] ?? 0)),
+                self::item(__('Shorts'), ContentItem::TYPE_ICONS['short'], [
+                    self::tab(__('Board'), 'admin.make.shorts'),
+                    self::tab(__('Clip editor'), 'admin.clips.index', 'admin.clips.*'),
+                    self::tab(__('Site shorts'), 'admin.shorts.index', 'admin.shorts.*'),
+                ], badge: (int) ($inReview['short'] ?? 0)),
+                self::item(__('Posts'), ContentItem::TYPE_ICONS['post'], [
+                    self::tab(__('Board'), 'admin.make.posts'),
+                    self::tab(__('Post writer'), 'admin.social.facebook', 'admin.social.*'),
+                ], badge: (int) ($inReview['post'] ?? 0)),
+                self::item(__('Calendar'), 'fa-solid fa-calendar-days', [
+                    self::tab(__('Calendar'), 'admin.calendar'),
+                    self::tab(__('Channels'), 'admin.channels'),
+                ]),
+            ],
+            [
+                self::item(__('Library'), 'fa-solid fa-book-quran', [
+                    self::tab(__('Recitations'), 'admin.tilawat.index', 'admin.tilawat.*|admin.recitations.*', $pendingRecitations),
+                    self::tab(__('Qaris'), 'admin.qaris.index', 'admin.qaris.*'),
+                    self::tab(__('Collections'), 'admin.collections.index', 'admin.collections.*'),
+                    self::tab(__('YouTube import'), 'admin.studio.index', 'admin.studio.*'),
+                    self::tab(__('Factory'), 'admin.publishing.factory'),
+                ], badge: $pendingRecitations),
+                self::item(__('Insights'), 'fa-solid fa-chart-line', [
+                    self::tab(__('Reports'), 'admin.reports'),
+                    self::tab(__('Users'), 'admin.users.index', 'admin.users.*'),
+                ]),
+            ],
         ];
 
         return collect($sections)
-            ->map(fn (array $section) => [
-                'label' => $section['label'],
-                'items' => collect($section['items'])->filter(fn (array $item) => Route::has($item['route']))->values()->all(),
+            ->map(fn (array $items) => [
+                'label' => null,
+                'items' => collect($items)
+                    ->map(function (array $item): ?array {
+                        $item['tabs'] = collect($item['tabs'])->filter(fn (array $tab) => Route::has($tab['route']))->values()->all();
+
+                        return $item['tabs'] === [] ? null : ['route' => $item['tabs'][0]['route']] + $item;
+                    })
+                    ->filter()
+                    ->values()
+                    ->all(),
             ])
             ->filter(fn (array $section) => $section['items'] !== [])
             ->values()
@@ -68,10 +123,19 @@ class AdminNavigation
     }
 
     /**
-     * @param  array{active: string}  $item
+     * @param  list<array{label: string, route: string, active: string, badge: int}>  $tabs
+     * @return array{label: string, icon: string, badge: int, tone: ?string, tabs: list<array{label: string, route: string, active: string, badge: int}>}
      */
-    public static function isActive(array $item): bool
+    private static function item(string $label, string $icon, array $tabs, int $badge = 0, ?string $tone = null): array
     {
-        return request()->routeIs(...explode('|', $item['active']));
+        return compact('label', 'icon', 'badge', 'tone', 'tabs');
+    }
+
+    /**
+     * @return array{label: string, route: string, active: string, badge: int}
+     */
+    private static function tab(string $label, string $route, ?string $active = null, int $badge = 0): array
+    {
+        return ['label' => $label, 'route' => $route, 'active' => $active ?? $route, 'badge' => $badge];
     }
 }

@@ -39,6 +39,8 @@
       @foreach(\App\Support\AdminNavigation::sections() as $section)
         @if($section['label'])
           <div class="nav-sec-lbl">{{ $section['label'] }}</div>
+        @elseif(! $loop->first)
+          <div class="nav-sep" role="separator"></div>
         @endif
         @foreach($section['items'] as $link)
           @php($isActive = \App\Support\AdminNavigation::isActive($link))
@@ -117,6 +119,21 @@
 
     {{-- PAGE CONTENT --}}
     <div class="admin-body">
+      @php($navSection = \App\Support\AdminNavigation::current())
+      @if($navSection && count($navSection['tabs']) > 1)
+        <nav class="adm-subnav" aria-label="{{ $navSection['label'] }}">
+          @foreach($navSection['tabs'] as $tab)
+            @php($tabActive = \App\Support\AdminNavigation::isActive($tab))
+            <a href="{{ route($tab['route']) }}" class="adm-subnav-link {{ $tabActive ? 'is-active' : '' }}" @if($tabActive) aria-current="page" @endif>
+              <span>{{ $tab['label'] }}</span>
+              @if($tab['badge'] > 0)
+                <span class="adm-subnav-count">{{ $tab['badge'] }}</span>
+              @endif
+            </a>
+          @endforeach
+        </nav>
+      @endif
+
       @if(session('success'))
       <div class="alert alert-success" style="margin-bottom:1.35rem">
         <i class="fas fa-circle-check"></i> {{ session('success') }}
