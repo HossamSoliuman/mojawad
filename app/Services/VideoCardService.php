@@ -79,32 +79,25 @@ class VideoCardService
 
         $relative = config('publishing.card_lab_dir').'/'.Str::uuid()->toString().'.png';
 
-        $this->capture($this->html($data), $disk->path($relative), false);
+        $this->capture($this->html($data), $disk->path($relative));
 
         return $relative;
     }
 
     /**
-     * One compositing layer of the card (full | overlay | text) rendered to a
-     * PNG — overlay and text layers keep transparency so ffmpeg can animate the
-     * qari photo and the extra text underneath/above them.
+     * The full card rendered to a PNG — the still frame of the branded video
+     * and the cover kept on the recitation.
      *
-     * @param  array{tilawaTitle?: ?string, qariName?: ?string, surahName?: ?string, extraText?: ?string, qariImage?: ?string}  $data
-     * @param  array{holdTextSpace?: bool}  $options
+     * @param  array{tilawaTitle?: ?string, qariName?: ?string, surahName?: ?string, extraText?: ?string, rareBadge?: ?string, qariImage?: ?string}  $data
      */
-    public function renderLayer(array $data, string $layer, array $options = []): string
+    public function renderCard(array $data): string
     {
         $disk = Storage::disk(config('publishing.disk'));
         $disk->makeDirectory(config('publishing.cards_dir'));
 
-        $relative = config('publishing.cards_dir').'/'.Str::uuid()->toString().'-'.$layer.'.png';
+        $relative = config('publishing.cards_dir').'/'.Str::uuid()->toString().'.png';
 
-        $html = $this->html($data, [
-            'layer' => $layer,
-            'holdTextSpace' => (bool) ($options['holdTextSpace'] ?? false),
-        ]);
-
-        $this->capture($html, $disk->path($relative), $layer !== 'full');
+        $this->capture($this->html($data), $disk->path($relative));
 
         return $relative;
     }
@@ -115,9 +108,8 @@ class VideoCardService
      * gets rendered.
      *
      * @param  array{tilawaTitle?: ?string, qariName?: ?string, surahName?: ?string, extraText?: ?string, rareBadge?: ?string, qariImage?: ?string}  $data
-     * @param  array{layer?: string, holdTextSpace?: bool, animatePreview?: bool}  $options
      */
-    public function html(array $data, array $options = []): string
+    public function html(array $data): string
     {
         return View::make('brand.video-card', [
             'tilawaTitle' => $data['tilawaTitle'] ?? null,
@@ -129,9 +121,6 @@ class VideoCardService
             'social' => $this->social(),
             'width' => (int) config('publishing.video.width'),
             'height' => (int) config('publishing.video.height'),
-            'layer' => $options['layer'] ?? 'full',
-            'holdTextSpace' => (bool) ($options['holdTextSpace'] ?? false),
-            'animatePreview' => (bool) ($options['animatePreview'] ?? false),
         ])->render();
     }
 
@@ -194,17 +183,13 @@ class VideoCardService
         return 'data:'.$mime.';base64,'.base64_encode((string) file_get_contents($path));
     }
 
-    private function capture(string $html, string $outAbs, bool $transparent): void
+    private function capture(string $html, string $outAbs): void
     {
         $shot = $this->browsershot($html)
             ->windowSize((int) config('publishing.video.width'), (int) config('publishing.video.height'))
             ->deviceScaleFactor(1)
             ->waitUntilNetworkIdle()
             ->setScreenshotType('png');
-
-        if ($transparent) {
-            $shot->hideBackground();
-        }
 
         $shot->save($outAbs);
 

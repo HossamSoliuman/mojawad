@@ -13,10 +13,9 @@ class CardVideoRenderer
     public function __construct(private VideoCardService $cards) {}
 
     /**
-     * Full-length branded video built from the video card, composited in
-     * layers so it moves instead of sitting still: the qari photo drifts
-     * gently up and down behind the card overlay, and the optional extra
-     * text (description / info about the tilawa) rises and fades in.
+     * Full-length branded video built from the video card: the finished card
+     * image is held as a still frame for the whole recitation, so the video
+     * looks exactly like the editor's preview.
      *
      * @return array{video: string, card_image: string}
      */
@@ -36,20 +35,14 @@ class CardVideoRenderer
             $photoAbs = null;
         }
 
-        $animateText = filled($data['extraText']);
-
-        $htmlData = [
+        $cardRelative = $this->cards->renderCard([
             'tilawaTitle' => $data['tilawaTitle'],
             'qariName' => $data['qariName'],
             'surahName' => $data['surahName'],
             'extraText' => $data['extraText'],
             'rareBadge' => $data['rareBadge'],
             'qariImage' => $this->cards->dataUri($photoAbs),
-        ];
-
-        $cardRelative = $this->cards->renderLayer($htmlData, 'full');
-        $overlayRelative = $this->cards->renderLayer($htmlData, 'overlay', ['holdTextSpace' => $animateText]);
-        $textRelative = $animateText ? $this->cards->renderLayer($htmlData, 'text') : null;
+        ]);
 
         $disk->makeDirectory(config('publishing.video_dir'));
         $videoRelative = config('publishing.video_dir').'/'.Str::uuid()->toString().'.mp4';
@@ -59,108 +52,55 @@ class CardVideoRenderer
             $subtitleAbs = null;
         }
 
-        try {
-            $command = $this->buildCommand(
-                $audioAbs,
-                $photoAbs,
-                $disk->path($overlayRelative),
-                $textRelative ? $disk->path($textRelative) : null,
-                $subtitleAbs,
-                $disk->path($videoRelative),
-            );
+        $command = $this->buildCommand($audioAbs, $disk->path($cardRelative), $subtitleAbs, $disk->path($videoRelative));
 
-            $result = Process::timeout((int) config('publishing.render_timeout'))->run($command);
+        $result = Process::timeout((int) config('publishing.render_timeout'))->run($command);
 
-            if (! $result->successful() || ! $disk->exists($videoRelative)) {
-                throw new RuntimeException('ffmpeg card video render failed: '.trim($result->errorOutput() ?: $result->output()));
-            }
-        } finally {
-            $disk->delete(array_filter([$overlayRelative, $textRelative]));
+        if (! $result->successful() || ! $disk->exists($videoRelative)) {
+            throw new RuntimeException('ffmpeg card video render failed: '.trim($result->errorOutput() ?: $result->output()));
         }
 
         return ['video' => $videoRelative, 'card_image' => $cardRelative];
     }
 
     /**
-     * The photo and text layers are motion inputs, everything else is the
-     * static card overlay; input order is audio, black base, then the layers.
+     * Audio first, then the card image looped as a still frame.
      *
      * @return list<string>
      */
-    public function buildCommand(string $audioAbs, ?string $photoAbs, string $overlayAbs, ?string $textAbs, ?string $subtitleAbs, string $outAbs): array
+    public function buildCommand(string $audioAbs, string $cardAbs, ?string $subtitleAbs, string $outAbs): array
     {
-        $w = (int) config('publishing.video.width');
-        $h = (int) config('publishing.video.height');
-        $fps = (int) config('publishing.video.fps');
+        $fps = (string) (int) config('publishing.video.fps');
 
-        $args = [
+        return [
             config('youtube.ffmpeg_path'), '-y',
             '-i', $audioAbs,
-            '-f', 'lavfi', '-i', "color=c=black:s={$w}x{$h}:r={$fps}",
-        ];
-
-        foreach (array_filter([$photoAbs, $overlayAbs, $textAbs]) as $imageAbs) {
-            array_push($args, '-loop', '1', '-framerate', (string) $fps, '-i', $imageAbs);
-        }
-
-        return array_merge($args, [
-            '-filter_complex', $this->filterComplex($photoAbs !== null, $textAbs !== null, $subtitleAbs),
+            '-loop', '1', '-framerate', $fps, '-i', $cardAbs,
+            '-filter_complex', $this->filterComplex($subtitleAbs),
             '-map', '[v]',
             '-map', '0:a',
             '-c:v', 'libx264',
             '-preset', (string) config('publishing.video.preset'),
-            '-r', (string) $fps,
+            '-tune', 'stillimage',
+            '-r', $fps,
             '-c:a', 'aac',
             '-b:a', '192k',
             '-shortest',
             $outAbs,
-        ]);
+        ];
     }
 
     /**
-     * The compositing graph. The photo is contained inside the card's photo
-     * window (right 48%, above the footer) and drifts on a
-     * slow sine wave; the text layer rises into place with an alpha fade-in
-     * during the first seconds, mirroring the editor's CSS preview.
+     * The still card at the video size, with the ayah subtitles burned in
+     * when the recitation has them.
      */
-    public function filterComplex(bool $hasPhoto, bool $hasText, ?string $subtitleAbs): string
+    public function filterComplex(?string $subtitleAbs): string
     {
         $w = (int) config('publishing.video.width');
         $h = (int) config('publishing.video.height');
 
-        $regionX = (int) round($w * 0.52);
-        $regionW = $w - $regionX;
-        $regionH = $h - (int) round($h * 0.1);
-
-        $drift = (int) round($h * (float) config('publishing.animation.photo_drift'));
-        $period = (float) config('publishing.animation.photo_period');
-        $rise = (int) round($h * (float) config('publishing.animation.text_rise'));
-        $riseSeconds = (float) config('publishing.animation.text_seconds');
-
-        $photoIndex = 2;
-        $overlayIndex = $hasPhoto ? 3 : 2;
-        $textIndex = $overlayIndex + 1;
-
-        $filters = [];
-        $base = '[1:v]';
-
-        if ($hasPhoto) {
-            $filters[] = "[{$photoIndex}:v]scale={$regionW}:{$regionH}:force_original_aspect_ratio=decrease[ph]";
-
-            $y = "({$regionH}-h)/2+{$drift}*sin(2*PI*t/{$period})";
-
-            $filters[] = "{$base}[ph]overlay=x='{$regionX}+({$regionW}-w)/2':y='{$y}'[card]";
-            $base = '[card]';
-        }
-
-        $filters[] = "{$base}[{$overlayIndex}:v]overlay=0:0[framed]";
-        $base = '[framed]';
-
-        if ($hasText) {
-            $filters[] = "[{$textIndex}:v]format=rgba,fade=t=in:st=0.3:d=2:alpha=1[txt]";
-            $filters[] = "{$base}[txt]overlay=x=0:y='if(lt(t,{$riseSeconds}),pow(1-t/{$riseSeconds},2)*{$rise},0)'[texted]";
-            $base = '[texted]';
-        }
+        $filters = ["[1:v]scale={$w}:{$h},setsar=1[card]"];
+        $base = '[card]';
 
         if ($subtitleAbs !== null) {
             $escaped = str_replace([':', '\\'], ['\\:', '/'], $subtitleAbs);

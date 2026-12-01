@@ -5,34 +5,21 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@400;700&family=Reem+Kufi:wght@400..700&family=Tajawal:wght@400;500;700&display=swap">
-{{--
-  $layer selects what gets painted so ffmpeg can composite the card in motion:
-  - full:    the whole card (previews, posters, static covers)
-  - overlay: everything except the qari photo — the photo window is transparent
-             and the fade gradients stay, so they darken the moving photo below
-  - text:    only the extra-text block, same layout → aligns at overlay=0:0
-  $holdTextSpace keeps the extra text's layout slot while hiding it (the text
-  animates in as its own layer). $animatePreview adds CSS motion that mirrors
-  the ffmpeg animation for the admin live preview.
---}}
-@php($layer = $layer ?? 'full')
 @php($tilawaTitle = trim((string) ($tilawaTitle ?? '')))
 @php($surahName = trim((string) ($surahName ?? '')))
 @php($qariName = trim((string) ($qariName ?? '')))
 @php($rareBadge = trim((string) ($rareBadge ?? '')))
 @php($headline = $surahName !== '' ? 'ما تيسر من سورة '.$surahName : $tilawaTitle)
 @php($qariDisplayName = $qariName !== '' && ! str_starts_with($qariName, 'الشيخ') ? 'الشيخ '.$qariName : $qariName)
-@php($holdTextSpace = $holdTextSpace ?? false)
-@php($animatePreview = $animatePreview ?? false)
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { width: {{ $width }}px; height: {{ $height }}px; background: {{ $layer === 'full' ? '#070705' : 'transparent' }}; }
+  html, body { width: {{ $width }}px; height: {{ $height }}px; background: #070705; }
   .card {
     position: relative;
     direction: ltr;
     display: flex; flex-direction: column;
     width: {{ $width }}px; height: {{ $height }}px;
-    background: {{ $layer === 'full' ? '#070705' : 'transparent' }};
+    background: #070705;
     overflow: hidden;
     font-family: 'Tajawal', sans-serif;
     color: #fff;
@@ -65,7 +52,6 @@
     gap: {{ (int) round($height * 0.025) }}px;
     text-align: right;
     padding: {{ (int) round($height * 0.07) }}px {{ (int) round($width * 0.058) }}px {{ (int) round($height * 0.065) }}px {{ (int) round($width * 0.035) }}px;
-    background: {{ $layer === 'overlay' ? '#070705' : 'transparent' }};
   }
   .title {
     max-width: {{ (int) round($width * 0.47) }}px;
@@ -113,7 +99,7 @@
   }
   .photo {
     position: relative; width: 43%;
-    background: {{ $layer === 'full' ? '#0a0a08' : 'transparent' }};
+    background: #0a0a08;
     border-left: 1px solid rgba(216,173,67,.24);
   }
   .photo::before {
@@ -157,18 +143,6 @@
   .soc.yt svg { fill: #FF0000; }
   .soc.fb svg { fill: #1877F2; }
   .soc.ig svg { fill: url(#igGrad); }
-  @if($layer === 'text')
-  .card::before { display: none; }
-  .title, .rule, .qari-block, .photo, .footer, .badge { visibility: hidden; }
-  @elseif($layer === 'overlay' && $holdTextSpace)
-  .extra { visibility: hidden; }
-  @endif
-  @if($animatePreview && $layer === 'full')
-  @keyframes cardPhotoDrift { 0%, 100% { transform: translateY(-{{ (int) round($height * 0.022) }}px); } 50% { transform: translateY({{ (int) round($height * 0.022) }}px); } }
-  .photo img { animation: cardPhotoDrift 12s ease-in-out infinite; }
-  @keyframes cardTextRise { from { opacity: 0; transform: translateY({{ (int) round($height * 0.083) }}px); } to { opacity: 1; transform: translateY(0); } }
-  .extra { animation: cardTextRise 2.4s cubic-bezier(.22,.61,.36,1) both; animation-delay: .3s; }
-  @endif
 </style>
 </head>
 <body>
@@ -193,7 +167,7 @@
         @endif
       </div>
       <div class="photo">
-        @if($qariImage && $layer !== 'overlay')
+        @if($qariImage)
           <img src="{{ $qariImage }}" alt="">
         @endif
         <div class="fade"></div>

@@ -66,50 +66,33 @@ it('configures Browsershot to use the installed Chrome executable', function () 
     expect($options['executablePath'])->toBe($chromePath);
 });
 
-// ── Motion filter graph ────────────────────────────────────────────
+// ── Still card filter graph ────────────────────────────────────────
 
-it('animates the photo on a sine drift and rises the text in', function () {
-    $graph = app(CardVideoRenderer::class)->filterComplex(true, true, null);
+it('holds the card as a still frame at the video size', function () {
+    $graph = app(CardVideoRenderer::class)->filterComplex(null);
 
     expect($graph)
-        ->toContain('sin(2*PI*t/12)')
-        ->toContain('fade=t=in')
-        ->toContain('overlay=0:0')
-        ->toContain('format=yuv420p[v]');
-});
-
-it('skips the text layer when there is no animated text', function () {
-    $graph = app(CardVideoRenderer::class)->filterComplex(true, false, null);
-
-    expect($graph)->not->toContain('fade=t=in');
-});
-
-it('composites the card over black even without a qari photo', function () {
-    $graph = app(CardVideoRenderer::class)->filterComplex(false, false, null);
-
-    expect($graph)->toContain('[1:v][2:v]overlay=0:0')
-        ->and($graph)->not->toContain('force_original_aspect_ratio');
+        ->toContain('[1:v]scale=1920:1080')
+        ->toContain('format=yuv420p[v]')
+        ->not->toContain('sin(')
+        ->not->toContain('fade=t=in');
 });
 
 it('burns subtitles when a subtitle file is given', function () {
-    $graph = app(CardVideoRenderer::class)->filterComplex(true, true, 'C:\\subs\\aya.vtt');
+    $graph = app(CardVideoRenderer::class)->filterComplex('C:\\subs\\aya.vtt');
 
     expect($graph)->toContain('subtitles=');
 });
 
-it('builds the ffmpeg command with looped image inputs and shortest output', function () {
-    $command = app(CardVideoRenderer::class)->buildCommand(
-        'audio.mp3', 'photo.jpg', 'overlay.png', 'text.png', null, 'out.mp4',
-    );
+it('builds the ffmpeg command with the looped card image and shortest output', function () {
+    $command = app(CardVideoRenderer::class)->buildCommand('audio.mp3', 'card.png', null, 'out.mp4');
 
     $joined = implode(' ', $command);
 
     expect($joined)
         ->toContain('-i audio.mp3')
-        ->toContain('color=c=black:s=1920x1080')
-        ->toContain('-loop 1 -framerate 25 -i photo.jpg')
-        ->toContain('-loop 1 -framerate 25 -i overlay.png')
-        ->toContain('-loop 1 -framerate 25 -i text.png')
+        ->toContain('-loop 1 -framerate 25 -i card.png')
+        ->toContain('-tune stillimage')
         ->toContain('-shortest');
 });
 

@@ -89,7 +89,7 @@
         @endif
 
     @elseif($tab === 'preparation')
-        {{-- ══════════ PREPARATION: design the card, render the animated video ══════════ --}}
+        {{-- ══════════ PREPARATION: design the card, render the video ══════════ --}}
         @if($this->preparationList->isEmpty())
             <div style="text-align:center;padding:3rem 1rem;color:var(--text2)">
                 <i class="fas fa-wand-magic-sparkles" style="font-size:2.2rem;display:block;margin-bottom:.7rem;opacity:.4"></i>
@@ -471,11 +471,11 @@
         @endif
     @endif
 
-    {{-- Card editor: texts, optional info about the tilawa, and the animation toggles --}}
+    {{-- Card editor: texts and optional info about the tilawa --}}
     @if($editingId !== null)
     <div class="modal-backdrop" wire:click.self="closeEditor" x-data @keydown.escape.window="$wire.closeEditor()">
         <div class="modal" style="max-width:1280px;width:96vw;max-height:92vh;overflow:auto">
-            <div class="modal-title" style="margin-bottom:1rem"><i class="fas fa-wand-magic-sparkles"></i> {{ __('Video card & animation') }}</div>
+            <div class="modal-title" style="margin-bottom:1rem"><i class="fas fa-wand-magic-sparkles"></i> {{ __('Video card') }}</div>
             <div style="display:flex;gap:1.4rem;align-items:flex-start;flex-wrap:wrap">
                 <div style="flex:0 0 300px;max-width:100%;display:flex;flex-direction:column;gap:.8rem">
                     <div>
@@ -500,7 +500,6 @@
                 <div style="flex:1;min-width:320px">
                     <div style="font-size:.8rem;font-weight:600;margin-bottom:.4rem">
                         {{ __('Live preview') }}
-                        <span style="color:var(--text3);font-weight:400">({{ __('animates like the final video') }})</span>
                     </div>
                     <div style="position:relative;width:672px;max-width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:12px;border:1px solid var(--border);background:#000">
                         <iframe srcdoc="{{ $this->editorPreviewHtml }}"

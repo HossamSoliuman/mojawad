@@ -275,8 +275,6 @@ class ProductionQueue extends Component
             'extraText' => $this->cardExtraText,
             'rareBadge' => $this->cardRareBadge,
             'qariImage' => $tilawa?->qari?->image_url,
-        ], [
-            'animatePreview' => true,
         ]);
     }
 
