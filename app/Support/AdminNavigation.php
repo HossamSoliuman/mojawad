@@ -73,7 +73,6 @@ class AdminNavigation
                 self::item(__('Long videos'), ContentItem::TYPE_ICONS['long_video'], [
                     self::tab(__('Board'), 'admin.make.long-videos'),
                     self::tab(__('Card studio'), 'admin.publishing.production'),
-                    self::tab(__('Card Lab'), 'admin.publishing.card-lab'),
                 ], badge: (int) ($inReview['long_video'] ?? 0)),
                 self::item(__('Shorts'), ContentItem::TYPE_ICONS['short'], [
                     self::tab(__('Board'), 'admin.make.shorts'),

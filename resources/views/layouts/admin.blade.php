@@ -81,12 +81,27 @@
     {{-- TOPBAR --}}
     <div class="admin-topbar">
 
-      {{-- Left: mobile toggle + breadcrumb --}}
-      <div style="display:flex;align-items:center;gap:.75rem;min-width:0">
+      {{-- Start: mobile toggle, page title and the section's tabs --}}
+      <div class="topbar-start">
         <button class="btn-icon topbar-menu" @click="sideOpen=!sideOpen" aria-label="{{ __('Menu') }}">
           <i class="fas fa-bars"></i>
         </button>
         <h1>@yield('page-title', __('Dashboard'))</h1>
+
+        @php($navSection = \App\Support\AdminNavigation::current())
+        @if($navSection && count($navSection['tabs']) > 1)
+          <nav class="topbar-tabs" aria-label="{{ $navSection['label'] }}">
+            @foreach($navSection['tabs'] as $tab)
+              @php($tabActive = \App\Support\AdminNavigation::isActive($tab))
+              <a href="{{ route($tab['route']) }}" class="topbar-tab {{ $tabActive ? 'is-active' : '' }}" @if($tabActive) aria-current="page" @endif>
+                <span>{{ $tab['label'] }}</span>
+                @if($tab['badge'] > 0)
+                  <span class="topbar-tab-count">{{ $tab['badge'] }}</span>
+                @endif
+              </a>
+            @endforeach
+          </nav>
+        @endif
       </div>
 
       {{-- Right: actions --}}
@@ -119,21 +134,6 @@
 
     {{-- PAGE CONTENT --}}
     <div class="admin-body">
-      @php($navSection = \App\Support\AdminNavigation::current())
-      @if($navSection && count($navSection['tabs']) > 1)
-        <nav class="adm-subnav" aria-label="{{ $navSection['label'] }}">
-          @foreach($navSection['tabs'] as $tab)
-            @php($tabActive = \App\Support\AdminNavigation::isActive($tab))
-            <a href="{{ route($tab['route']) }}" class="adm-subnav-link {{ $tabActive ? 'is-active' : '' }}" @if($tabActive) aria-current="page" @endif>
-              <span>{{ $tab['label'] }}</span>
-              @if($tab['badge'] > 0)
-                <span class="adm-subnav-count">{{ $tab['badge'] }}</span>
-              @endif
-            </a>
-          @endforeach
-        </nav>
-      @endif
-
       @if(session('success'))
       <div class="alert alert-success" style="margin-bottom:1.35rem">
         <i class="fas fa-circle-check"></i> {{ session('success') }}

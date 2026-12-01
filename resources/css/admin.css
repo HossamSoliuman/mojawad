@@ -329,43 +329,55 @@ body.adm .admin-body {
   padding: 1.65rem 1.85rem;
 }
 
-/* Section tabs: the pages a sidebar entry groups, as an underlined strip */
-body.adm .adm-subnav {
+/* Topbar start: title and the tabs of the sidebar section, on one line */
+body.adm .topbar-start {
   display: flex;
-  gap: .25rem;
-  margin: -.4rem 0 1.4rem;
-  border-bottom: 1px solid var(--border);
-  overflow-x: auto;
-  max-width: 100%;
+  align-items: center;
+  gap: .75rem;
+  min-width: 0;
 }
 
-body.adm .adm-subnav-link {
+body.adm .topbar-start h1 {
+  white-space: nowrap;
+}
+
+body.adm .topbar-tabs {
+  display: flex;
+  align-items: center;
+  gap: .2rem;
+  min-width: 0;
+  padding-inline-start: .85rem;
+  border-inline-start: 1px solid var(--border);
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+body.adm .topbar-tab {
   display: inline-flex;
   align-items: center;
-  gap: .45rem;
-  padding: .55rem .9rem .7rem;
-  margin-bottom: -1px;
-  border-bottom: 2px solid transparent;
+  gap: .4rem;
+  padding: .38rem .75rem;
+  border-radius: 8px;
   color: var(--text2);
   font-family: var(--adm-font);
-  font-size: .86rem;
+  font-size: .84rem;
   font-weight: 600;
   white-space: nowrap;
   text-decoration: none;
-  transition: color .14s, border-color .14s;
+  transition: background .14s, color .14s;
 }
 
-body.adm .adm-subnav-link:hover {
+body.adm .topbar-tab:hover {
+  background: var(--surface3);
   color: var(--text);
-  border-bottom-color: var(--border2);
 }
 
-body.adm .adm-subnav-link.is-active {
-  color: var(--text);
-  border-bottom-color: var(--gold);
+body.adm .topbar-tab.is-active {
+  background: var(--gold-faint);
+  color: var(--gold-dark);
 }
 
-body.adm .adm-subnav-count {
+body.adm .topbar-tab-count {
   min-width: 1.4rem;
   padding: .05rem .4rem;
   border-radius: 999px;
@@ -1255,6 +1267,16 @@ body.adm .quran-verse {
 @media(max-width: 768px) {
   body.adm .admin-topbar {
     padding: .85rem 1.1rem;
+  }
+
+  body.adm .topbar-start {
+    flex-wrap: wrap;
+  }
+
+  body.adm .topbar-tabs {
+    flex-basis: 100%;
+    padding-inline-start: 0;
+    border-inline-start: 0;
   }
 
   body.adm .admin-body {
