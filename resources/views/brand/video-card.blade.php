@@ -11,6 +11,8 @@
 @php($rareBadge = trim((string) ($rareBadge ?? '')))
 @php($extraText = trim((string) ($extraText ?? '')))
 @php($surahLine = $surahName !== '' ? 'سورة '.$surahName : $tilawaTitle)
+@php($descPoints = collect(preg_split('/(?<=[.!؟?])\s+|\R+/u', $extraText) ?: [])->map(fn ($point) => trim((string) $point))->filter()->values())
+@php($descPoints = $descPoints->count() > 4 ? $descPoints->take(3)->push($descPoints->slice(3)->implode(' ')) : $descPoints)
 @php($qariDisplayName = $qariName !== '' && ! str_starts_with($qariName, 'الشيخ') ? 'الشيخ '.$qariName : $qariName)
 @php($h = fn (float $ratio): int => (int) round($height * $ratio))
 @php($w = fn (float $ratio): int => (int) round($width * $ratio))
@@ -78,7 +80,7 @@
     width: 54%;
     display: flex; flex-direction: column; justify-content: center; align-items: flex-start;
     text-align: right;
-    padding: {{ $h(0.07) }}px {{ $w(0.045) }}px {{ $h(0.27) }}px {{ $w(0.09) }}px;
+    padding: {{ $h(0.07) }}px {{ $w(0.045) }}px {{ $h(0.33) }}px {{ $w(0.09) }}px;
   }
   .badge {
     display: inline-flex; align-items: center;
@@ -136,22 +138,57 @@
   .wave i { display: block; width: {{ $h(0.006) }}px; border-radius: 99px; background: #e9c46a; box-shadow: 0 0 {{ $h(0.01) }}px rgba(233,196,106,.6); }
   .desc {
     position: absolute; z-index: 6;
-    left: {{ $w(0.09) }}px; right: {{ $w(0.045) }}px; bottom: {{ $h(0.065) }}px;
+    left: {{ $w(0.06) }}px; right: {{ $w(0.045) }}px; bottom: {{ $h(0.06) }}px;
     direction: rtl;
-    padding: {{ $h(0.022) }}px {{ $w(0.02) }}px;
-    border-right: 3px solid #e1b84f;
-    border-radius: {{ $h(0.01) }}px 0 0 {{ $h(0.01) }}px;
-    background: linear-gradient(270deg, rgba(20,15,8,.88), rgba(10,8,6,.72));
-    box-shadow: 0 {{ $h(0.012) }}px {{ $h(0.04) }}px rgba(0,0,0,.55), inset 0 1px 0 rgba(225,184,79,.18);
-    font-family: 'Tajawal', sans-serif; font-weight: 500;
-    font-size: {{ $h(0.029) }}px;
-    line-height: 1.7;
-    text-align: right;
-    color: rgba(255,255,255,.9);
+    display: flex; align-items: stretch;
+    border: 1px solid rgba(225,184,79,.2);
+    border-radius: {{ $h(0.016) }}px;
+    background: linear-gradient(270deg, rgba(22,17,9,.92), rgba(10,8,6,.8));
+    box-shadow: 0 {{ $h(0.014) }}px {{ $h(0.045) }}px rgba(0,0,0,.6), inset 0 1px 0 rgba(225,184,79,.16);
+    overflow: hidden;
   }
-  .desc span {
+  .desc-label {
+    flex-shrink: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: {{ $h(0.01) }}px;
+    width: {{ $w(0.1) }}px;
+    background: linear-gradient(180deg, rgba(225,184,79,.16), rgba(225,184,79,.06));
+    border-left: 1px solid rgba(225,184,79,.28);
+    color: #e9c46a;
+    font-family: 'Reem Kufi', sans-serif; font-weight: 700;
+    font-size: {{ $h(0.028) }}px;
+    line-height: 1.25;
+    text-align: center;
+  }
+  .desc-label svg { width: {{ $h(0.042) }}px; height: {{ $h(0.042) }}px; }
+  .desc-points {
+    flex: 1; min-width: 0;
+    display: flex; flex-direction: column; justify-content: center;
+    gap: {{ $h(0.012) }}px;
+    padding: {{ $h(0.024) }}px {{ $w(0.02) }}px;
+    list-style: none;
+  }
+  .desc-points li {
+    position: relative;
+    padding-right: {{ $w(0.016) }}px;
+    font-family: 'Tajawal', sans-serif; font-weight: 500;
+    font-size: {{ $h(0.025) }}px;
+    line-height: 1.6;
+    text-align: right;
+    color: rgba(255,255,255,.76);
     text-wrap: pretty;
-    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .desc-points li::before {
+    content: '';
+    position: absolute; right: 0; top: .66em;
+    width: {{ $h(0.009) }}px; height: {{ $h(0.009) }}px;
+    background: #e1b84f;
+    transform: rotate(45deg);
+  }
+  .desc-points li:first-child {
+    font-weight: 700;
+    font-size: {{ $h(0.028) }}px;
+    color: #fff6dc;
   }
   .photo {
     position: relative; z-index: 2; width: 46%;
@@ -245,7 +282,17 @@
     </div>
     <div class="subtitle-shade"></div>
     @if($extraText !== '')
-      <div class="desc"><span>{{ $extraText }}</span></div>
+      <div class="desc">
+        <div class="desc-label">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#e9c46a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.5C10.2 5 7.6 4.5 4 4.5v13c3.6 0 6.2.5 8 2 1.8-1.5 4.4-2 8-2v-13c-3.6 0-6.2.5-8 2z"/><path d="M12 6.5v13"/></svg>
+          <span>عن التلاوة</span>
+        </div>
+        <ul class="desc-points">
+          @foreach($descPoints as $point)
+            <li>{{ $point }}</li>
+          @endforeach
+        </ul>
+      </div>
     @endif
   </div>
 </body>
