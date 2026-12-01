@@ -2715,6 +2715,67 @@ body.adm .lv-check {
   cursor: pointer;
 }
 
+/* Pick: qari filter */
+body.adm .lv-qaris {
+  display: flex;
+  gap: .45rem;
+  margin: -.2rem 0 1rem;
+  padding-bottom: .2rem;
+  overflow-x: auto;
+}
+
+body.adm .lv-qari {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  flex-shrink: 0;
+  padding: .28rem;
+  padding-inline-end: .7rem;
+  border: 1px solid var(--border2);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text2);
+  font: inherit;
+  font-size: .8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color .14s, background .14s, color .14s;
+}
+
+body.adm .lv-qari:hover { border-color: var(--text3); color: var(--text); }
+body.adm .lv-qari.is-active { border-color: var(--gold); background: var(--gold-faint); color: var(--gold-dark); }
+body.adm .lv-qari.is-active .cb-count { background: var(--gold); color: #fff; }
+
+body.adm .lv-qari img,
+body.adm .lv-qari-all {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center 20%;
+  flex-shrink: 0;
+}
+
+body.adm .lv-qari-all {
+  display: grid;
+  place-items: center;
+  background: var(--surface3);
+  font-size: .68rem;
+}
+
+body.adm .lv-qari-queued {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  font-size: .7rem;
+  font-weight: 700;
+  color: #8a6510;
+  font-variant-numeric: tabular-nums;
+}
+
+body.adm .lv-qari-queued i { font-size: .62rem; opacity: .8; }
+
 /* Pick list */
 body.adm .lv-pick {
   background: var(--surface);
@@ -2722,42 +2783,286 @@ body.adm .lv-pick {
   border-radius: 14px;
   box-shadow: var(--adm-shadow);
   overflow: hidden;
+  transition: opacity .15s;
 }
 
 body.adm .lv-pick.is-loading { opacity: .55; }
 
-body.adm .lv-row {
+body.adm .lv-pick-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: .75rem;
-  padding: .65rem 1rem;
+  justify-content: space-between;
+  gap: .5rem 1rem;
+  padding: .55rem 1rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface2);
+}
+
+body.adm .lv-pick-all {
+  display: inline-flex;
+  align-items: center;
+  gap: .85rem;
+  font-size: .82rem;
+  font-weight: 600;
+  color: var(--text2);
+  cursor: pointer;
+}
+
+body.adm .lv-pick-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+
+body.adm .lv-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  padding: 0 .65rem;
+  border: 1px solid var(--border2);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text3);
+  font-size: .75rem;
+}
+
+body.adm .lv-sort select {
+  padding: .4rem 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: .8rem;
+  font-weight: 600;
+  outline: none;
+  cursor: pointer;
+}
+
+body.adm .lv-sort:focus-within { border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold-faint); }
+
+body.adm .lv-pick-empty {
+  display: grid;
+  place-items: center;
+  gap: .6rem;
+  padding: 3rem 1rem;
+  color: var(--text3);
+  text-align: center;
+}
+
+body.adm .lv-pick-empty i { font-size: 1.5rem; color: var(--gold); opacity: .6; }
+body.adm .lv-pick-empty p { margin: 0; font-size: .9rem; }
+
+body.adm .lv-row {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .85rem;
+  padding: .6rem 1rem;
   border-bottom: 1px solid var(--border);
   transition: background .13s;
 }
 
 body.adm .lv-row:last-child { border-bottom: 0; }
 body.adm .lv-row:hover { background: var(--surface2); }
+body.adm .lv-row.is-playing { background: #f5f9f6; }
 body.adm .lv-row:has(.lv-check:checked) { background: var(--gold-faint); }
 
-body.adm .lv-row-pick {
-  display: flex;
-  align-items: center;
-  gap: .85rem;
-  flex: 1;
-  min-width: 0;
+body.adm .lv-play {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--adm-ink);
   cursor: pointer;
 }
 
-body.adm .lv-row-photo {
-  width: 44px;
-  height: 44px;
-  border-radius: 10px;
-  object-fit: cover;
-  flex-shrink: 0;
-  background: var(--surface3);
+body.adm .lv-play img { width: 100%; height: 100%; object-fit: cover; object-position: center 20%; display: block; }
+
+body.adm .lv-play i {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(14,16,15,.5);
+  color: #fff;
+  font-size: .8rem;
+  opacity: 0;
+  transition: opacity .14s;
+}
+
+body.adm .lv-row:hover .lv-play i,
+body.adm .lv-play:focus-visible i,
+body.adm .lv-row.is-playing .lv-play i { opacity: 1; }
+body.adm .lv-row.is-playing .lv-play i { background: rgba(18,129,74,.78); }
+
+body.adm .lv-row-label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 1.25rem;
+  min-width: 0;
+  cursor: pointer;
+  user-select: none;
 }
 
 body.adm .lv-row-main { display: flex; flex-direction: column; gap: .2rem; min-width: 0; }
+body.adm .lv-row .cb-meta i { font-size: .66rem; opacity: .75; }
+body.adm .lv-row-qari-inline { display: none; }
+body.adm .lv-row .cb-meta .lv-row-qari-inline + span::before { content: none; margin: 0; }
+
+body.adm .lv-row-qari {
+  width: 160px;
+  overflow: hidden;
+  font-size: .82rem;
+  color: var(--text2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body.adm .lv-row-dur {
+  width: 4.2rem;
+  font-size: .84rem;
+  font-weight: 600;
+  color: var(--text);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+body.adm .lv-row-actions { display: flex; align-items: center; gap: .3rem; }
+
+body.adm .lv-listen { display: flex; align-items: center; gap: .65rem; margin-top: .3rem; cursor: default; }
+
+body.adm .lv-listen-bar {
+  display: flex;
+  flex: 1;
+  max-width: 380px;
+  height: 16px;
+  padding: 6px 0;
+  border-radius: 999px;
+  background: var(--surface3);
+  background-clip: content-box;
+  cursor: pointer;
+}
+
+body.adm .lv-listen-fill { display: block; height: 100%; border-radius: 999px; background: var(--gold); }
+
+body.adm .lv-listen-time {
+  font-size: .72rem;
+  color: var(--text3);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+/* Pick: the picked recitations, docked at the bottom of the screen */
+body.adm .lv-dock {
+  position: sticky;
+  bottom: 1rem;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  margin-top: 1rem;
+}
+
+body.adm .lv-dock-bar {
+  display: flex;
+  align-items: center;
+  gap: .5rem .75rem;
+  padding: .5rem .6rem;
+  padding-inline-start: .7rem;
+  border-radius: 14px;
+  background: var(--adm-ink);
+  color: #fff;
+  box-shadow: 0 18px 40px -16px rgba(14,16,15,.6);
+}
+
+body.adm .lv-dock-sum {
+  display: inline-flex;
+  align-items: center;
+  gap: .7rem;
+  padding: .3rem .45rem;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: .86rem;
+  cursor: pointer;
+}
+
+body.adm .lv-dock-sum:hover { background: rgba(255,255,255,.07); }
+body.adm .lv-dock-sum strong { color: var(--adm-gold); font-variant-numeric: tabular-nums; }
+
+body.adm .lv-dock-faces { display: inline-flex; }
+
+body.adm .lv-dock-faces img {
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--adm-ink);
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center 20%;
+}
+
+body.adm .lv-dock-faces img + img { margin-inline-start: -9px; }
+
+body.adm .lv-dock-len { font-size: .78rem; color: rgba(255,255,255,.62); font-variant-numeric: tabular-nums; }
+body.adm .lv-dock-caret { font-size: .66rem; opacity: .6; transition: transform .18s; }
+body.adm .lv-dock-caret.is-open { transform: rotate(180deg); }
+
+body.adm .lv-dock-clear {
+  padding: .3rem .45rem;
+  border: 0;
+  background: none;
+  color: rgba(255,255,255,.58);
+  font: inherit;
+  font-size: .8rem;
+  cursor: pointer;
+}
+
+body.adm .lv-dock-clear:hover { color: #fff; }
+
+body.adm .lv-dock-end { display: flex; flex-wrap: wrap; gap: .4rem; margin-inline-start: auto; }
+body.adm .lv-dock .btn-ghost { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.18); color: #fff; box-shadow: none; }
+body.adm .lv-dock .btn-ghost:hover { background: rgba(255,255,255,.16); }
+
+body.adm .lv-dock-tray {
+  max-height: 300px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--adm-shadow-lg);
+}
+
+body.adm .lv-dock-tray ul { list-style: none; margin: 0; padding: .35rem; }
+
+body.adm .lv-dock-tray li {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: .7rem;
+  padding: .35rem .5rem;
+  border-radius: 9px;
+}
+
+body.adm .lv-dock-tray li:hover { background: var(--surface2); }
+body.adm .lv-dock-tray img { width: 32px; height: 32px; border-radius: 8px; object-fit: cover; object-position: center 20%; }
+
+body.adm .lv-dock-title {
+  overflow: hidden;
+  font-size: .84rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body.adm .lv-dock-qari { font-size: .76rem; color: var(--text3); white-space: nowrap; }
+body.adm .lv-dock-dur { font-size: .78rem; color: var(--text2); font-variant-numeric: tabular-nums; }
+
+body.adm:has(.lv-dock) .adm-toasts { bottom: 5.6rem; }
 
 body.adm .lv-row-title {
   font-size: .9rem;
@@ -2932,10 +3237,24 @@ body.adm .lv-copy-text {
   white-space: pre-line;
 }
 
+@media (max-width: 760px) {
+  body.adm .lv-row { grid-template-columns: auto auto minmax(0, 1fr); row-gap: .4rem; }
+  body.adm .lv-row-label { grid-template-columns: minmax(0, 1fr) auto; gap: .75rem; }
+  body.adm .lv-row-qari { display: none; }
+  body.adm .lv-row-qari-inline { display: inline; }
+  body.adm .lv-row .cb-meta .lv-row-qari-inline + span::before { content: "\00B7"; margin-inline-end: .6rem; }
+  body.adm .lv-row-actions { grid-column: 1 / -1; justify-content: flex-end; }
+  body.adm .lv-dock-bar { flex-wrap: wrap; }
+  body.adm .lv-dock-end { width: 100%; margin-inline-start: 0; }
+  body.adm .lv-dock-end .btn { flex: 1; justify-content: center; }
+  body.adm .lv-dock-tray li { grid-template-columns: 32px minmax(0, 1fr) auto auto; }
+  body.adm .lv-dock-qari { display: none; }
+}
+
 @media (max-width: 640px) {
   body.adm .lv-fields { grid-template-columns: 1fr; }
-  body.adm .lv-row { flex-wrap: wrap; }
   body.adm .lv-toolbar-end { margin-inline-start: 0; }
+  body.adm .lv-pick-tools { width: 100%; }
 }
 
 

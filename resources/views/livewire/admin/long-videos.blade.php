@@ -26,32 +26,19 @@
                 <i class="fas fa-magnifying-glass"></i>
                 <input type="search" wire:model.live.debounce.350ms="search" placeholder="{{ __('Search by title or qari') }}" aria-label="{{ __('Search') }}">
             </label>
-            <select wire:model.live="qari" class="cb-select" aria-label="{{ __('Qari') }}">
-                <option value="">{{ __('All qaris') }}</option>
-                @foreach($this->qaris as $q)
-                    <option value="{{ $q->id }}" wire:key="lv-qari-{{ $q->id }}">{{ $q->name }}</option>
-                @endforeach
-            </select>
+            @if($stage !== 'pick')
+                <select wire:model.live="qari" class="cb-select" aria-label="{{ __('Qari') }}">
+                    <option value="">{{ __('All qaris') }}</option>
+                    @foreach($this->qaris as $q)
+                        <option value="{{ $q->id }}" wire:key="lv-qari-{{ $q->id }}">{{ $q->name }}</option>
+                    @endforeach
+                </select>
+            @endif
         </div>
     </div>
 
     {{-- Stage toolbar --}}
-    @if($stage === 'pick' && $this->pickList->isNotEmpty())
-        <div class="lv-toolbar">
-            <button type="button" class="btn btn-ghost btn-sm" wire:click="togglePickAll">
-                <i class="fas fa-check-double"></i> {{ __('Pick all shown') }}
-            </button>
-            <div class="lv-toolbar-end" x-show="$wire.picked.length > 0" x-cloak>
-                <span class="lv-picked"><strong x-text="$wire.picked.length"></strong> {{ __('picked') }}</span>
-                <button type="button" class="btn btn-ghost btn-sm" wire:click="addPicked(false)" wire:loading.attr="disabled" wire:target="addPicked">
-                    <i class="fas fa-plus"></i> {{ __('Add to Make') }}
-                </button>
-                <button type="button" class="btn btn-primary btn-sm" wire:click="addPicked(true)" wire:loading.attr="disabled" wire:target="addPicked">
-                    <i class="fas fa-clapperboard"></i> {{ __('Add and render') }}
-                </button>
-            </div>
-        </div>
-    @elseif($stage === 'make' && $this->items->isNotEmpty())
+    @if($stage === 'make' && $this->items->isNotEmpty())
         <div class="lv-toolbar">
             <span class="lv-toolbar-note" x-show="$wire.selected.length === 0">
                 {{ trans_choice('{0} Every video here is rendering or rendered.|{1} One video is not rendered yet.|[2,*] :count videos are not rendered yet.', $this->notRenderedCount) }}
@@ -78,42 +65,238 @@
     {{-- Pick: recitations without a long video yet --}}
     @if($stage === 'pick')
         @php($rows = $this->pickList->take($limit))
-        @if($rows->isEmpty())
-            <div class="cb-empty">
-                <i class="{{ \App\Livewire\Admin\LongVideos::STAGE_ICONS['pick'] }}"></i>
-                <p>{{ __('Every recitation already has a long video.') }}</p>
-            </div>
-        @else
-            <div class="lv-pick" wire:loading.class="is-loading" wire:target="selectStage,search,qari">
+        @php($pickedIds = array_map('intval', $picked))
+        @php($pickedRows = $this->pickedTilawat)
+        @php($filtered = trim($search) !== '' || $qari !== null)
+        <div class="lv-pickdesk"
+             x-data="{
+                 last: null,
+                 playing: null,
+                 paused: true,
+                 current: 0,
+                 total: 0,
+                 boxes() { return [...$root.querySelectorAll('.lv-row .lv-check')] },
+                 pickedIds() { return ($wire.picked || []).map(Number) },
+                 toggle(event, id) {
+                     const ids = this.boxes().map(box => Number(box.value));
+                     let span = [id];
+                     if (event.shiftKey && this.last !== null && ids.includes(this.last)) {
+                         const from = ids.indexOf(this.last), to = ids.indexOf(id);
+                         span = ids.slice(Math.min(from, to), Math.max(from, to) + 1);
+                     }
+                     this.last = id;
+                     const picked = new Set(this.pickedIds());
+                     span.forEach(x => event.target.checked ? picked.add(x) : picked.delete(x));
+                     $wire.$set('picked', [...picked]);
+                 },
+                 player() {
+                     if (! this.$root._lvAudio) {
+                         const audio = new Audio();
+                         audio.preload = 'none';
+                         audio.addEventListener('timeupdate', () => this.current = audio.currentTime);
+                         audio.addEventListener('loadedmetadata', () => this.total = audio.duration);
+                         audio.addEventListener('play', () => this.paused = false);
+                         audio.addEventListener('pause', () => this.paused = true);
+                         audio.addEventListener('ended', () => this.playing = null);
+                         this.$root._lvAudio = audio;
+                     }
+                     return this.$root._lvAudio;
+                 },
+                 listen(id, url) {
+                     const audio = this.player();
+                     if (this.playing === id) { audio.paused ? audio.play() : audio.pause(); return }
+                     this.playing = id;
+                     this.current = 0;
+                     this.total = 0;
+                     audio.src = url;
+                     audio.play().catch(() => this.playing = null);
+                 },
+                 seek(event) {
+                     if (! this.total) return;
+                     const rect = event.currentTarget.getBoundingClientRect();
+                     const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
+                     const ratio = (rtl ? rect.right - event.clientX : event.clientX - rect.left) / rect.width;
+                     this.player().currentTime = Math.min(1, Math.max(0, ratio)) * this.total;
+                 },
+                 clock(seconds) {
+                     const s = Math.floor(seconds || 0), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = String(s % 60).padStart(2, '0');
+                     return h ? h + ':' + String(m).padStart(2, '0') + ':' + sec : m + ':' + sec;
+                 },
+                 destroy() { this.$root._lvAudio?.pause() },
+             }">
+
+            {{-- Qaris: filter, with what is left to pick and what is already on its way out --}}
+            @if($this->pickQaris->count() > 1 || $qari !== null)
+                <div class="lv-qaris" role="toolbar" aria-label="{{ __('Qari') }}">
+                    <button type="button" class="lv-qari {{ $qari === null ? 'is-active' : '' }}" wire:click="$set('qari', null)" aria-pressed="{{ $qari === null ? 'true' : 'false' }}">
+                        <span class="lv-qari-all"><i class="fas fa-users"></i></span>
+                        <span class="lv-qari-name">{{ __('All qaris') }}</span>
+                        <span class="cb-count">{{ $this->pickQaris->sum('pickable_count') }}</span>
+                    </button>
+                    @foreach($this->pickQaris as $q)
+                        <button type="button" wire:key="lv-pq-{{ $q->id }}"
+                                class="lv-qari {{ $qari === $q->id ? 'is-active' : '' }}"
+                                wire:click="$set('qari', {{ $qari === $q->id ? 'null' : $q->id }})"
+                                aria-pressed="{{ $qari === $q->id ? 'true' : 'false' }}"
+                                title="{{ trans_choice('{0} No long video of this qari is waiting to go out.|{1} One long video of this qari is on its way out.|[2,*] :count long videos of this qari are on their way out.', $q->queued_count) }}">
+                            <img src="{{ $q->image_url }}" alt="" loading="lazy">
+                            <span class="lv-qari-name">{{ $q->name }}</span>
+                            <span class="cb-count">{{ $q->pickable_count }}</span>
+                            @if($q->queued_count > 0)
+                                <span class="lv-qari-queued"><i class="fas fa-film"></i>{{ $q->queued_count }}</span>
+                            @endif
+                        </button>
+                    @endforeach
+                </div>
+            @endif
+
+            <div class="lv-pick" wire:loading.class="is-loading" wire:target="selectStage,search,qari,sort,clearFilters">
+                <div class="lv-pick-head">
+                    @if($rows->isNotEmpty())
+                        <label class="lv-pick-all">
+                            <input type="checkbox" class="lv-check" wire:click="togglePickAll"
+                                   x-effect="$wire.limit; const ids = boxes().map(box => Number(box.value)); const on = ids.filter(id => pickedIds().includes(id)).length; $el.checked = ids.length > 0 && on === ids.length; $el.indeterminate = on > 0 && on < ids.length"
+                                   aria-label="{{ __('Pick all shown') }}">
+                            <span>{{ trans_choice('{1} One recitation|[2,*] :count recitations', $this->counts['pick']) }}</span>
+                        </label>
+                    @else
+                        <span class="lv-pick-all">{{ __('No recitations') }}</span>
+                    @endif
+                    <div class="lv-pick-tools">
+                        <button type="button" class="btn btn-ghost btn-sm" wire:click="suggestPicks" wire:loading.attr="disabled" wire:target="suggestPicks"
+                                title="{{ __('Picks :count recitations, favouring the qaris and surahs least present in the queue.', ['count' => \App\Livewire\Admin\LongVideos::SUGGEST]) }}">
+                            <i class="fas fa-shuffle"></i> {{ __('Suggest a varied week') }}
+                        </button>
+                        <label class="lv-sort">
+                            <i class="fas fa-arrow-down-wide-short" aria-hidden="true"></i>
+                            <select wire:model.live="sort" aria-label="{{ __('Sort') }}">
+                                @foreach(\App\Livewire\Admin\LongVideos::SORTS as $key)
+                                    <option value="{{ $key }}" wire:key="lv-sort-{{ $key }}">{{ \App\Livewire\Admin\LongVideos::sortName($key) }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                    </div>
+                </div>
+
+                @if($rows->isEmpty())
+                    <div class="lv-pick-empty">
+                        @if($filtered)
+                            <i class="fas fa-magnifying-glass"></i>
+                            <p>{{ __('No recitation matches.') }}</p>
+                            <button type="button" class="btn btn-ghost btn-sm" wire:click="clearFilters">
+                                <i class="fas fa-xmark"></i> {{ __('Clear filters') }}
+                            </button>
+                        @else
+                            <i class="{{ \App\Livewire\Admin\LongVideos::STAGE_ICONS['pick'] }}"></i>
+                            <p>{{ __('Every recitation already has a long video.') }}</p>
+                        @endif
+                    </div>
+                @endif
+
                 @foreach($rows as $tilawa)
-                    <div class="lv-row" wire:key="lv-pick-{{ $tilawa->id }}">
-                        <label class="lv-row-pick">
-                            <input type="checkbox" wire:model="picked" value="{{ $tilawa->id }}" class="lv-check" aria-label="{{ __('Pick') }}: {{ $tilawa->title_ar }}">
-                            <img src="{{ $tilawa->cover_image ? $tilawa->cover_url : $tilawa->qari?->image_url }}" class="lv-row-photo" alt="" loading="lazy">
+                    <div class="lv-row" wire:key="lv-pick-{{ $tilawa->id }}" :class="playing === {{ $tilawa->id }} && 'is-playing'">
+                        <input type="checkbox" id="lv-pick-{{ $tilawa->id }}" value="{{ $tilawa->id }}" class="lv-check"
+                               @checked(in_array($tilawa->id, $pickedIds, true))
+                               :checked="pickedIds().includes({{ $tilawa->id }})"
+                               @click="toggle($event, {{ $tilawa->id }})"
+                               aria-label="{{ __('Pick') }}: {{ $tilawa->title_ar }}">
+
+                        <button type="button" class="lv-play" @click="listen({{ $tilawa->id }}, @js($tilawa->audio_src))"
+                                :aria-label="playing === {{ $tilawa->id }} && ! paused ? @js(__('Pause')) : @js(__('Listen'))">
+                            <img src="{{ $tilawa->cover_url }}" alt="" loading="lazy">
+                            <i class="fas" :class="playing === {{ $tilawa->id }} && ! paused ? 'fa-pause' : 'fa-play'"></i>
+                        </button>
+
+                        <label for="lv-pick-{{ $tilawa->id }}" class="lv-row-label">
                             <span class="lv-row-main">
                                 <span class="lv-row-title">{{ $tilawa->title_ar }}</span>
                                 <span class="cb-meta">
-                                    @if($tilawa->qari)<span>{{ $tilawa->qari->name }}</span>@endif
-                                    @if($tilawa->duration)<span>{{ $tilawa->formatted_duration }}</span>@endif
+                                    @if($qari === null && $tilawa->qari)
+                                        <span class="lv-row-qari-inline">{{ $tilawa->qari->name }}</span>
+                                    @endif
                                     <span>{{ $tilawa->created_at?->diffForHumans() }}</span>
+                                    @if($tilawa->plays_count > 0)
+                                        <span><i class="fas fa-headphones"></i> {{ trans_choice('{1} One play|[2,*] :count plays', $tilawa->plays_count) }}</span>
+                                    @endif
+                                    @if($tilawa->clips_count > 0)
+                                        <span><i class="fas fa-mobile-screen"></i> {{ trans_choice('{1} One short|[2,*] :count shorts', $tilawa->clips_count) }}</span>
+                                    @endif
+                                    @if(filled($tilawa->brand_card))
+                                        <span><i class="fas fa-pen"></i> {{ __('Card edited') }}</span>
+                                    @endif
+                                </span>
+                                <span class="lv-listen" x-show="playing === {{ $tilawa->id }}" x-cloak @click.prevent>
+                                    <span class="lv-listen-bar" @click="seek($event)"><span class="lv-listen-fill" :style="'width:' + (total ? current / total * 100 : 0) + '%'"></span></span>
+                                    <span class="lv-listen-time" x-text="clock(current) + ' / ' + clock(total)"></span>
                                 </span>
                             </span>
+                            @if($qari === null)
+                                <span class="lv-row-qari">{{ $tilawa->qari?->name }}</span>
+                            @endif
+                            <span class="lv-row-dur">{{ $tilawa->duration ? $tilawa->formatted_duration : '' }}</span>
                         </label>
-                        <button type="button" class="btn btn-ghost btn-sm" wire:click="add({{ $tilawa->id }})" wire:loading.attr="disabled" wire:target="add({{ $tilawa->id }})">
-                            <i class="fas fa-plus"></i> {{ __('Add') }}
-                        </button>
+
+                        <div class="lv-row-actions">
+                            <button type="button" class="btn btn-ghost btn-sm" wire:click="add({{ $tilawa->id }}, false)" wire:loading.attr="disabled" wire:target="add({{ $tilawa->id }}, false)">
+                                <i class="fas fa-plus"></i> {{ __('Add') }}
+                            </button>
+                            <button type="button" class="btn-icon" wire:click="add({{ $tilawa->id }}, true)" wire:loading.attr="disabled" wire:target="add({{ $tilawa->id }}, true)"
+                                    title="{{ __('Add and render') }}" aria-label="{{ __('Add and render') }}: {{ $tilawa->title_ar }}">
+                                <i class="fas fa-clapperboard"></i>
+                            </button>
+                        </div>
                     </div>
                 @endforeach
             </div>
 
             @if($this->pickList->count() > $limit)
-                <div class="cb-more">
+                <div class="cb-more" wire:intersect.margin.300px="loadMore">
                     <button type="button" class="btn btn-ghost" wire:click="loadMore" wire:loading.attr="disabled" wire:target="loadMore">
                         <i class="fas fa-angles-down"></i> {{ __('Show more') }}
                     </button>
                 </div>
             @endif
-        @endif
+
+            {{-- Picked: stays in view while scrolling and across filters --}}
+            @if($pickedRows->isNotEmpty())
+                <div class="lv-dock" wire:key="lv-dock" x-data="{ open: false }" @keydown.escape="open = false">
+                    <div class="lv-dock-tray" x-show="open" x-transition.opacity x-cloak>
+                        <ul>
+                            @foreach($pickedRows as $one)
+                                <li wire:key="lv-dock-{{ $one->id }}">
+                                    <img src="{{ $one->cover_url }}" alt="" loading="lazy">
+                                    <span class="lv-dock-title">{{ $one->title_ar }}</span>
+                                    <span class="lv-dock-qari">{{ $one->qari?->name }}</span>
+                                    <span class="lv-dock-dur">{{ $one->duration ? $one->formatted_duration : '' }}</span>
+                                    <button type="button" class="btn-icon" wire:click="unpick({{ $one->id }})" aria-label="{{ __('Remove') }}: {{ $one->title_ar }}"><i class="fas fa-xmark"></i></button>
+                                </li>
+                            @endforeach
+                        </ul>
+                    </div>
+                    <div class="lv-dock-bar">
+                        <button type="button" class="lv-dock-sum" @click="open = ! open" :aria-expanded="open ? 'true' : 'false'">
+                            <span class="lv-dock-faces">
+                                @foreach($pickedRows->pluck('qari')->filter()->unique('id')->take(4) as $face)
+                                    <img src="{{ $face->image_url }}" alt="" wire:key="lv-face-{{ $face->id }}">
+                                @endforeach
+                            </span>
+                            <span><strong>{{ $pickedRows->count() }}</strong> {{ __('picked') }}</span>
+                            <span class="lv-dock-len"><i class="far fa-clock"></i> {{ \App\Livewire\Admin\LongVideos::length((int) $pickedRows->sum('duration')) }}</span>
+                            <i class="fas fa-chevron-up lv-dock-caret" :class="open && 'is-open'"></i>
+                        </button>
+                        <button type="button" class="lv-dock-clear" wire:click="clearPicked">{{ __('Clear') }}</button>
+                        <div class="lv-dock-end">
+                            <button type="button" class="btn btn-ghost btn-sm" wire:click="addPicked(false)" wire:loading.attr="disabled" wire:target="addPicked">
+                                <i class="fas fa-plus"></i> {{ __('Add to Make') }}
+                            </button>
+                            <button type="button" class="btn btn-primary btn-sm" wire:click="addPicked(true)" wire:loading.attr="disabled" wire:target="addPicked">
+                                <i class="fas fa-clapperboard"></i> {{ __('Add and render') }}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            @endif
+        </div>
 
     {{-- Every other stage: a card per video --}}
     @else

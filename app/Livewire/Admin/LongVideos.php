@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 
@@ -42,6 +43,18 @@ class LongVideos extends Component
         'live' => 'fa-solid fa-tower-broadcast',
     ];
 
+    /** @var list<string> */
+    public const SORTS = ['newest', 'oldest', 'longest', 'shortest', 'played', 'mushaf'];
+
+    /** How many recitations a suggestion picks: a week of daily posts. */
+    public const SUGGEST = 7;
+
+    /** The most picks one qari gets in a suggestion, while others are left. */
+    private const SUGGEST_PER_QARI = 2;
+
+    /** Long video stages that are still on their way out. */
+    private const QUEUED = ['make', 'failed', 'review', 'ready', 'scheduled'];
+
     private const PAGE = 24;
 
     #[Url(except: '')]
@@ -55,6 +68,9 @@ class LongVideos extends Component
 
     #[Url(except: false)]
     public bool $missing = false;
+
+    #[Url(except: 'newest')]
+    public string $sort = 'newest';
 
     #[Url(as: 'item', except: null)]
     public ?int $openId = null;
@@ -102,6 +118,35 @@ class LongVideos extends Component
         if (! in_array($this->stage, self::STAGES, true)) {
             $this->stage = $this->defaultStage();
         }
+
+        if (! in_array($this->sort, self::SORTS, true)) {
+            $this->sort = 'newest';
+        }
+    }
+
+    public static function sortName(string $sort): string
+    {
+        return match ($sort) {
+            'oldest' => __('Oldest first'),
+            'longest' => __('Longest first'),
+            'shortest' => __('Shortest first'),
+            'played' => __('Most played'),
+            'mushaf' => __('Mushaf order'),
+            default => __('Newest first'),
+        };
+    }
+
+    /**
+     * Seconds as 1:05:09, or 5:09 under an hour.
+     */
+    public static function length(int $seconds): string
+    {
+        $hours = intdiv($seconds, 3600);
+        $minutes = intdiv($seconds % 3600, 60);
+
+        return $hours > 0
+            ? sprintf('%d:%02d:%02d', $hours, $minutes, $seconds % 60)
+            : sprintf('%d:%02d', $minutes, $seconds % 60);
     }
 
     public static function stageName(string $stage): string
@@ -138,19 +183,78 @@ class LongVideos extends Component
     }
 
     /**
-     * Recitations not yet made into a long video.
+     * Recitations not yet made into a long video, in the chosen order.
      *
      * @return EloquentCollection<int, Tilawa>
      */
     #[Computed]
     public function pickList(): EloquentCollection
     {
-        return $this->pickQuery()
+        $query = $this->pickQuery()->with('qari')->withCount('clips');
+
+        match ($this->sort) {
+            'oldest' => $query->oldest()->oldest('id'),
+            'longest' => $query->orderByDesc('duration')->latest('id'),
+            'shortest' => $query->orderBy('duration')->latest('id'),
+            'played' => $query->orderByDesc('plays_count')->latest()->latest('id'),
+            'mushaf' => $query->orderByRaw('surah_number is null')->orderBy('surah_number')->orderBy('ayah_from')->orderBy('title_ar'),
+            default => $query->latest()->latest('id'),
+        };
+
+        return $query->limit($this->limit + 1)->get();
+    }
+
+    /**
+     * The qaris with recitations left to pick, each with how many are left
+     * (within the search) and how many of their long videos are still on
+     * their way out.
+     *
+     * @return EloquentCollection<int, Qari>
+     */
+    #[Computed]
+    public function pickQaris(): EloquentCollection
+    {
+        $pickable = $this->pickQuery(byQari: false)
+            ->selectRaw('qari_id, count(*) as total')
+            ->groupBy('qari_id')
+            ->pluck('total', 'qari_id');
+
+        $queued = $this->queuedPerQari();
+        $ids = $pickable->keys()->when($this->qari, fn (Collection $ids, int $qari) => $ids->push($qari));
+
+        return Qari::query()
+            ->whereIn('id', $ids)
+            ->ordered()
+            ->get()
+            ->each(function (Qari $qari) use ($pickable, $queued): void {
+                $qari->setAttribute('pickable_count', (int) ($pickable[$qari->id] ?? 0));
+                $qari->setAttribute('queued_count', $queued[$qari->id] ?? 0);
+            });
+    }
+
+    /**
+     * The picked recitations still waiting on the Pick list, in pick order.
+     *
+     * @return EloquentCollection<int, Tilawa>
+     */
+    #[Computed]
+    public function pickedTilawat(): EloquentCollection
+    {
+        $ids = $this->ids($this->picked);
+
+        if ($ids === []) {
+            return new EloquentCollection;
+        }
+
+        $order = array_flip($ids);
+
+        return Tilawa::query()
+            ->whereIn('id', $ids)
+            ->whereNull('production_stage')
             ->with('qari')
-            ->latest()
-            ->latest('id')
-            ->limit($this->limit + 1)
-            ->get();
+            ->get()
+            ->sortBy(fn (Tilawa $tilawa) => $order[$tilawa->id])
+            ->values();
     }
 
     /**
@@ -301,6 +405,22 @@ class LongVideos extends Component
         $this->limit = self::PAGE;
     }
 
+    public function updatedSort(): void
+    {
+        if (! in_array($this->sort, self::SORTS, true)) {
+            $this->sort = 'newest';
+        }
+
+        $this->limit = self::PAGE;
+    }
+
+    public function clearFilters(): void
+    {
+        $this->search = '';
+        $this->qari = null;
+        $this->limit = self::PAGE;
+    }
+
     public function toggleMissing(): void
     {
         $this->missing = ! $this->missing;
@@ -314,12 +434,32 @@ class LongVideos extends Component
 
     // ── Pick ───────────────────────────────────────────────────────
 
-    public function add(int $tilawaId, ContentActions $actions): void
+    /**
+     * Start one recitation's long video, rendering it straight away with its
+     * card defaults when asked.
+     */
+    public function add(int $tilawaId, bool $render, ContentActions $actions, PublishingPipeline $pipeline): void
     {
-        $actions->startLongVideo(Tilawa::query()->findOrFail($tilawaId));
+        $tilawa = Tilawa::query()->whereNull('production_stage')->find($tilawaId);
 
         $this->picked = array_values(array_diff($this->ids($this->picked), [$tilawaId]));
-        $this->toast(__('Added to Make.'));
+
+        if ($tilawa === null) {
+            $this->toast(__('That is not possible at this stage.'), 'error');
+
+            return;
+        }
+
+        $actions->startLongVideo($tilawa);
+
+        if ($render) {
+            $pipeline->prepare($tilawa->refresh());
+            $this->toast(__('Added to Make. Rendering started.'));
+
+            return;
+        }
+
+        $this->toast(__('Added to Make.'), undo: [$tilawa->id]);
     }
 
     /**
@@ -339,17 +479,127 @@ class LongVideos extends Component
         }
 
         $this->picked = [];
-        $this->toast(trans_choice('{1} One recitation added.|[2,*] :count recitations added.', $tilawat->count()));
+
+        if ($tilawat->isEmpty()) {
+            $this->toast(__('That is not possible at this stage.'), 'error');
+
+            return;
+        }
+
+        $this->toast(
+            trans_choice('{1} One recitation added.|[2,*] :count recitations added.', $tilawat->count()),
+            undo: $render ? null : $tilawat->pluck('id')->all(),
+        );
     }
 
     /**
-     * Pick every recitation on the list, or clear the picks when all are picked.
+     * Pick every recitation shown, or unpick them when all are picked. Picks
+     * made under other filters are kept.
      */
     public function togglePickAll(): void
     {
         $visible = $this->pickList->take($this->limit)->pluck('id')->all();
+        $picked = $this->ids($this->picked);
 
-        $this->picked = array_diff($visible, $this->ids($this->picked)) === [] ? [] : $visible;
+        $this->picked = array_diff($visible, $picked) === []
+            ? array_values(array_diff($picked, $visible))
+            : array_values(array_unique(array_merge($picked, $visible)));
+    }
+
+    public function unpick(int $tilawaId): void
+    {
+        $this->picked = array_values(array_diff($this->ids($this->picked), [$tilawaId]));
+    }
+
+    public function clearPicked(): void
+    {
+        $this->picked = [];
+    }
+
+    /**
+     * Pick a week of recitations that keeps the queue varied: each pick goes
+     * to the qari with the fewest videos on their way out, no qari gets more
+     * than two while others are left, and a surah with no long video yet is
+     * preferred. Longest waiting first.
+     */
+    public function suggestPicks(): void
+    {
+        $picked = $this->ids($this->picked);
+
+        $pools = $this->pickQuery()
+            ->whereNotIn('id', $picked)
+            ->oldest()
+            ->oldest('id')
+            ->get(['id', 'qari_id', 'surah_number'])
+            ->groupBy('qari_id');
+
+        $load = $this->queuedPerQari();
+
+        foreach (Tilawa::query()->whereIn('id', $picked)->pluck('qari_id') as $qariId) {
+            $load[$qariId] = ($load[$qariId] ?? 0) + 1;
+        }
+
+        $usedSurahs = Tilawa::query()
+            ->where(fn (Builder $q) => $q->whereNotNull('production_stage')->orWhereIn('id', $picked))
+            ->whereNotNull('surah_number')
+            ->pluck('surah_number')
+            ->flip()
+            ->all();
+
+        $rank = $this->qaris->pluck('id')->flip();
+        $added = [];
+        $taken = [];
+
+        while (count($added) < self::SUGGEST && $pools->isNotEmpty()) {
+            $open = $pools->keys()->filter(fn ($id) => ($taken[$id] ?? 0) < self::SUGGEST_PER_QARI);
+            $qariId = ($open->isEmpty() ? $pools->keys() : $open)->sortBy(fn ($id) => [$load[$id] ?? 0, $rank[$id] ?? PHP_INT_MAX])->first();
+            $taken[$qariId] = ($taken[$qariId] ?? 0) + 1;
+            $pool = $pools->get($qariId);
+            $choice = $pool->first(fn (Tilawa $tilawa) => ! isset($usedSurahs[$tilawa->surah_number])) ?? $pool->first();
+
+            $added[] = $choice->id;
+            $load[$qariId] = ($load[$qariId] ?? 0) + 1;
+
+            if ($choice->surah_number !== null) {
+                $usedSurahs[$choice->surah_number] = true;
+            }
+
+            $rest = $pool->reject(fn (Tilawa $tilawa) => $tilawa->id === $choice->id)->values();
+
+            if ($rest->isEmpty()) {
+                $pools->forget($qariId);
+            } else {
+                $pools->put($qariId, $rest);
+            }
+        }
+
+        $this->picked = array_values(array_merge($picked, $added));
+        $this->toast(
+            trans_choice('{0} Nothing left to pick.|{1} One recitation picked.|[2,*] :count recitations picked, spread across qaris.', count($added)),
+            $added === [] ? 'error' : 'success',
+        );
+    }
+
+    /**
+     * Take recitations that were just added back to the Pick list.
+     *
+     * @param  list<int|string>  $ids
+     */
+    #[On('long-videos-undo-add')]
+    public function undoAdd(array $ids): void
+    {
+        $undone = ContentItem::query()
+            ->ofType('long_video')
+            ->whereHasMorph('subject', [Tilawa::class], fn (Builder $q) => $q->whereIn('id', $this->ids($ids)))
+            ->with('subject')
+            ->get()
+            ->filter(fn (ContentItem $item) => $this->returnToPick($item))
+            ->count();
+
+        $this->toast(
+            trans_choice('{0} That is not possible at this stage.|{1} Moved back to Pick.|[2,*] :count moved back to Pick.', $undone),
+            $undone > 0 ? 'success' : 'error',
+        );
     }
 
     // ── Make ───────────────────────────────────────────────────────
@@ -399,20 +649,11 @@ class LongVideos extends Component
      */
     public function removeFromMake(int $itemId): void
     {
-        $item = $this->item($itemId);
-        $tilawa = $this->tilawaOf($item);
-
-        if ($tilawa->production_stage !== 'preparing' || $tilawa->brand_status === 'processing' || $item->deliveries()->exists()) {
+        if (! $this->returnToPick($this->item($itemId))) {
             $this->toast(__('That is not possible at this stage.'), 'error');
 
             return;
         }
-
-        $tilawa->update([
-            'production_stage' => null,
-            'brand_status' => $tilawa->brand_status === 'failed' ? 'none' : $tilawa->brand_status,
-            'brand_error' => null,
-        ]);
 
         if ($this->openId === $itemId) {
             $this->close();
@@ -627,14 +868,14 @@ class LongVideos extends Component
     /**
      * @return Builder<Tilawa>
      */
-    private function pickQuery(): Builder
+    private function pickQuery(bool $byQari = true): Builder
     {
         $needle = trim($this->search);
 
         return Tilawa::query()
             ->whereNull('production_stage')
             ->whereDoesntHave('longVideo')
-            ->when($this->qari, fn (Builder $q, int $qari) => $q->where('qari_id', $qari))
+            ->when($byQari && $this->qari, fn (Builder $q) => $q->where('qari_id', $this->qari))
             ->when($needle !== '', fn (Builder $q) => $q->where(function (Builder $q) use ($needle): void {
                 $q->where('title_ar', 'like', "%{$needle}%")
                     ->orWhereHas('qari', fn (Builder $q) => $q->where('name_ar', 'like', "%{$needle}%")->orWhere('name_en', 'like', "%{$needle}%"));
@@ -651,6 +892,45 @@ class LongVideos extends Component
         return $this->itemQuery()
             ->inStage('make')
             ->whereHasMorph('subject', [Tilawa::class], fn (Builder $q) => $q->where('brand_status', 'none'));
+    }
+
+    /**
+     * How many long videos of each qari are still on their way out.
+     *
+     * @return array<int, int>
+     */
+    private function queuedPerQari(): array
+    {
+        return ContentItem::query()
+            ->ofType('long_video')
+            ->whereIn('stage', self::QUEUED)
+            ->whereNotNull('qari_id')
+            ->selectRaw('qari_id, count(*) as total')
+            ->groupBy('qari_id')
+            ->pluck('total', 'qari_id')
+            ->map(fn ($total) => (int) $total)
+            ->all();
+    }
+
+    /**
+     * Send a video that is not rendering and never went out back to the Pick
+     * list. Its card settings are kept for when it is picked again.
+     */
+    private function returnToPick(ContentItem $item): bool
+    {
+        $tilawa = $item->subject;
+
+        if (! $tilawa instanceof Tilawa || $tilawa->production_stage !== 'preparing' || $tilawa->brand_status === 'processing' || $item->deliveries()->exists()) {
+            return false;
+        }
+
+        $tilawa->update([
+            'production_stage' => null,
+            'brand_status' => $tilawa->brand_status === 'failed' ? 'none' : $tilawa->brand_status,
+            'brand_error' => null,
+        ]);
+
+        return true;
     }
 
     private function defaultStage(): string
@@ -747,12 +1027,22 @@ class LongVideos extends Component
 
     private function forget(): void
     {
-        unset($this->counts, $this->pickList, $this->items, $this->plannedSlots, $this->missingCount, $this->notRenderedCount, $this->hasRendering, $this->openItem, $this->cardPreview);
+        unset($this->counts, $this->pickList, $this->pickQaris, $this->pickedTilawat, $this->items, $this->plannedSlots, $this->missingCount, $this->notRenderedCount, $this->hasRendering, $this->openItem, $this->cardPreview);
     }
 
-    private function toast(string $message, string $tone = 'success'): void
+    /**
+     * @param  list<int>|null  $undo  recitations the toast offers to take back to Pick
+     */
+    private function toast(string $message, string $tone = 'success', ?array $undo = null): void
     {
         $this->forget();
-        $this->dispatch('admin-toast', message: $message, tone: $tone);
+
+        $action = $undo === null || $undo === [] ? null : [
+            'label' => __('Undo'),
+            'event' => 'long-videos-undo-add',
+            'params' => ['ids' => array_values($undo)],
+        ];
+
+        $this->dispatch('admin-toast', message: $message, tone: $tone, action: $action);
     }
 }
