@@ -600,9 +600,7 @@ it('prefills the card editor from the recitation and its saved settings', functi
         ->assertSet('cardExtraText', 'وصف التلاوة')
         ->assertSet('cardRareBadge', 'تلاوة نادرة')
         ->assertSee('ما تيسر من سورة '.$tilawa->fresh()->surah_label)
-        ->assertSee('لأسطورة التلاوة')
-        ->assertSet('cardAnimatePhoto', true)
-        ->assertSet('cardAnimateText', true);
+        ->assertSee('لأسطورة التلاوة');
 });
 
 it('saves the card settings on the recitation', function () {
@@ -617,7 +615,6 @@ it('saves the card settings on the recitation', function () {
         ->set('cardSurahName', 'الفاتحة')
         ->set('cardExtraText', 'تلاوة نادرة من الستينات')
         ->set('cardRareBadge', 'نسخة إذاعية نادرة')
-        ->set('cardAnimateText', false)
         ->call('saveCard')
         ->assertSet('editingId', null);
 
@@ -626,8 +623,6 @@ it('saves the card settings on the recitation', function () {
         'surah_name' => 'الفاتحة',
         'extra_text' => 'تلاوة نادرة من الستينات',
         'rare_badge' => 'نسخة إذاعية نادرة',
-        'animate_photo' => true,
-        'animate_text' => false,
     ]);
 });
 

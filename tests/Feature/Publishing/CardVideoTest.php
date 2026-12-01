@@ -32,24 +32,20 @@ it('builds default card data from the recitation', function () {
         ->and($data['qariName'])->toBe('الشيخ مصطفى إسماعيل')
         ->and($data['surahName'])->toBe($tilawa->surah_label)
         ->and($data['extraText'])->toBe('تلاوة من حفل عام 1962')
-        ->and($data['rareBadge'])->toBe('تلاوة نادرة')
-        ->and($data['animate_photo'])->toBeTrue()
-        ->and($data['animate_text'])->toBeTrue();
+        ->and($data['rareBadge'])->toBe('تلاوة نادرة');
 });
 
 it('prefers saved card settings over the recitation defaults', function () {
     $tilawa = Tilawa::factory()->create([
         'description_ar' => 'الوصف الأصلي',
-        'brand_card' => ['qari_name' => 'اسم مخصص', 'extra_text' => 'نص مخصص', 'rare_badge' => '', 'animate_text' => false],
+        'brand_card' => ['qari_name' => 'اسم مخصص', 'extra_text' => 'نص مخصص', 'rare_badge' => ''],
     ]);
 
     $data = app(VideoCardService::class)->dataFor($tilawa->load('qari'));
 
     expect($data['qariName'])->toBe('اسم مخصص')
         ->and($data['extraText'])->toBe('نص مخصص')
-        ->and($data['rareBadge'])->toBe('')
-        ->and($data['animate_text'])->toBeFalse()
-        ->and($data['animate_photo'])->toBeTrue();
+        ->and($data['rareBadge'])->toBe('');
 });
 
 it('configures Browsershot to use the installed Chrome executable', function () {
@@ -73,7 +69,7 @@ it('configures Browsershot to use the installed Chrome executable', function () 
 // ── Motion filter graph ────────────────────────────────────────────
 
 it('animates the photo on a sine drift and rises the text in', function () {
-    $graph = app(CardVideoRenderer::class)->filterComplex(true, true, true, null);
+    $graph = app(CardVideoRenderer::class)->filterComplex(true, true, null);
 
     expect($graph)
         ->toContain('sin(2*PI*t/12)')
@@ -82,35 +78,28 @@ it('animates the photo on a sine drift and rises the text in', function () {
         ->toContain('format=yuv420p[v]');
 });
 
-it('keeps the photo still when photo animation is off', function () {
-    $graph = app(CardVideoRenderer::class)->filterComplex(true, false, false, null);
-
-    expect($graph)->not->toContain('sin(')
-        ->and($graph)->toContain('overlay=0:0');
-});
-
 it('skips the text layer when there is no animated text', function () {
-    $graph = app(CardVideoRenderer::class)->filterComplex(true, true, false, null);
+    $graph = app(CardVideoRenderer::class)->filterComplex(true, false, null);
 
     expect($graph)->not->toContain('fade=t=in');
 });
 
 it('composites the card over black even without a qari photo', function () {
-    $graph = app(CardVideoRenderer::class)->filterComplex(false, true, false, null);
+    $graph = app(CardVideoRenderer::class)->filterComplex(false, false, null);
 
     expect($graph)->toContain('[1:v][2:v]overlay=0:0')
         ->and($graph)->not->toContain('force_original_aspect_ratio');
 });
 
 it('burns subtitles when a subtitle file is given', function () {
-    $graph = app(CardVideoRenderer::class)->filterComplex(true, true, true, 'C:\\subs\\aya.vtt');
+    $graph = app(CardVideoRenderer::class)->filterComplex(true, true, 'C:\\subs\\aya.vtt');
 
     expect($graph)->toContain('subtitles=');
 });
 
 it('builds the ffmpeg command with looped image inputs and shortest output', function () {
     $command = app(CardVideoRenderer::class)->buildCommand(
-        'audio.mp3', 'photo.jpg', 'overlay.png', 'text.png', null, 'out.mp4', true,
+        'audio.mp3', 'photo.jpg', 'overlay.png', 'text.png', null, 'out.mp4',
     );
 
     $joined = implode(' ', $command);

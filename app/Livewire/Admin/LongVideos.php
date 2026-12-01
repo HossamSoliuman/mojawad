@@ -95,10 +95,6 @@ class LongVideos extends Component
 
     public string $cardRareBadge = '';
 
-    public bool $cardAnimatePhoto = true;
-
-    public bool $cardAnimateText = true;
-
     /** @var array<string, string> */
     public array $links = [];
 
@@ -382,8 +378,6 @@ class LongVideos extends Component
             'qariImage' => $tilawa->qari?->image_url,
         ], [
             'animatePreview' => true,
-            'animatePhoto' => $this->cardAnimatePhoto,
-            'animateText' => $this->cardAnimateText,
         ]);
     }
 
@@ -843,8 +837,6 @@ class LongVideos extends Component
         $this->cardSurahName = (string) ($data['surahName'] ?? '');
         $this->cardExtraText = (string) ($data['extraText'] ?? '');
         $this->cardRareBadge = $data['rareBadge'];
-        $this->cardAnimatePhoto = $data['animate_photo'];
-        $this->cardAnimateText = $data['animate_text'];
 
         $this->links = $item->deliveries->mapWithKeys(fn ($delivery) => [$delivery->channel => (string) $delivery->external_url])->all();
         $this->times = $this->plannedTimes($item);
@@ -1018,8 +1010,6 @@ class LongVideos extends Component
             'surah_name' => trim($this->cardSurahName) ?: null,
             'extra_text' => trim($this->cardExtraText) ?: null,
             'rare_badge' => trim($this->cardRareBadge),
-            'animate_photo' => $this->cardAnimatePhoto,
-            'animate_text' => $this->cardAnimateText,
         ])]);
 
         return $tilawa;

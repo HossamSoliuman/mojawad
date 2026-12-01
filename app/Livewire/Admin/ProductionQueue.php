@@ -40,10 +40,6 @@ class ProductionQueue extends Component
 
     public string $cardRareBadge = '';
 
-    public bool $cardAnimatePhoto = true;
-
-    public bool $cardAnimateText = true;
-
     // ── Publishing tab: videos are uploaded by hand, then marked as posted ──
     public const MANUAL_PLATFORMS = ['youtube', 'facebook'];
 
@@ -256,8 +252,6 @@ class ProductionQueue extends Component
         $this->cardSurahName = $data['surahName'] ?? '';
         $this->cardExtraText = $data['extraText'] ?? '';
         $this->cardRareBadge = $data['rareBadge'];
-        $this->cardAnimatePhoto = $data['animate_photo'];
-        $this->cardAnimateText = $data['animate_text'];
     }
 
     public function closeEditor(): void
@@ -283,8 +277,6 @@ class ProductionQueue extends Component
             'qariImage' => $tilawa?->qari?->image_url,
         ], [
             'animatePreview' => true,
-            'animatePhoto' => $this->cardAnimatePhoto,
-            'animateText' => $this->cardAnimateText,
         ]);
     }
 
@@ -320,8 +312,6 @@ class ProductionQueue extends Component
             'surah_name' => trim($this->cardSurahName) ?: null,
             'extra_text' => trim($this->cardExtraText) ?: null,
             'rare_badge' => trim($this->cardRareBadge),
-            'animate_photo' => $this->cardAnimatePhoto,
-            'animate_text' => $this->cardAnimateText,
         ])]);
     }
 

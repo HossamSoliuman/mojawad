@@ -24,8 +24,6 @@
 @php($qariDisplayName = $qariName !== '' && ! str_starts_with($qariName, 'الشيخ') ? 'الشيخ '.$qariName : $qariName)
 @php($holdTextSpace = $holdTextSpace ?? false)
 @php($animatePreview = $animatePreview ?? false)
-@php($animatePhoto = $animatePhoto ?? true)
-@php($animateText = $animateText ?? true)
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { width: {{ $width }}px; height: {{ $height }}px; background: {{ $layer === 'full' ? '#070705' : 'transparent' }}; }
@@ -166,14 +164,10 @@
   .extra { visibility: hidden; }
   @endif
   @if($animatePreview && $layer === 'full')
-  @if($animatePhoto)
   @keyframes cardPhotoDrift { 0%, 100% { transform: translateY(-{{ (int) round($height * 0.022) }}px); } 50% { transform: translateY({{ (int) round($height * 0.022) }}px); } }
   .photo img { animation: cardPhotoDrift 12s ease-in-out infinite; }
-  @endif
-  @if($animateText)
   @keyframes cardTextRise { from { opacity: 0; transform: translateY({{ (int) round($height * 0.083) }}px); } to { opacity: 1; transform: translateY(0); } }
   .extra { animation: cardTextRise 2.4s cubic-bezier(.22,.61,.36,1) both; animation-delay: .3s; }
-  @endif
   @endif
 </style>
 </head>

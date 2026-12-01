@@ -3265,8 +3265,6 @@ body.adm .lv-field .cb-input { width: 100%; font-weight: 400; }
 body.adm .lv-field textarea.cb-input { resize: vertical; line-height: 1.7; }
 body.adm .lv-field .cb-err { font-style: normal; font-weight: 500; }
 
-body.adm .lv-toggles { flex-direction: row; flex-wrap: wrap; gap: .5rem 1.2rem; }
-body.adm .lv-toggles label { display: inline-flex; align-items: center; gap: .45rem; font-weight: 500; color: var(--text); cursor: pointer; }
 
 body.adm .lv-slot-box {
   display: flex;

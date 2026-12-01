@@ -563,10 +563,6 @@
                                     <textarea wire:model.live.debounce.400ms="cardExtraText" rows="3" class="cb-input" placeholder="{{ __('e.g. where and when the tilawa was recorded') }}"></textarea>
                                     @error('cardExtraText')<em class="cb-err">{{ $message }}</em>@enderror
                                 </label>
-                                <div class="lv-field lv-field--wide lv-toggles">
-                                    <label><input type="checkbox" wire:model.live="cardAnimatePhoto"> {{ __('Photo drifts gently up & down') }}</label>
-                                    <label><input type="checkbox" wire:model.live="cardAnimateText"> {{ __('Text rises & fades in') }}</label>
-                                </div>
                             </div>
                             <div class="cb-panel-moves">
                                 <button type="button" class="btn {{ $item->stage === 'review' ? 'btn-ghost' : 'btn-primary' }}" wire:click="saveAndRender" wire:loading.attr="disabled" wire:target="saveAndRender">

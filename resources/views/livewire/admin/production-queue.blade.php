@@ -496,15 +496,6 @@
                         <textarea wire:model.live.debounce.400ms="cardExtraText" rows="4" class="form-control" style="width:100%;resize:vertical"
                                   placeholder="{{ __('e.g. where and when the tilawa was recorded') }}"></textarea>
                     </div>
-                    <div style="border:1px solid var(--border);border-radius:10px;padding:.7rem;display:flex;flex-direction:column;gap:.5rem">
-                        <div style="font-size:.78rem;font-weight:700"><i class="fas fa-film"></i> {{ __('Animation') }}</div>
-                        <label style="display:flex;align-items:center;gap:.45rem;font-size:.8rem;cursor:pointer">
-                            <input type="checkbox" wire:model.live="cardAnimatePhoto"> {{ __('Photo drifts gently up & down') }}
-                        </label>
-                        <label style="display:flex;align-items:center;gap:.45rem;font-size:.8rem;cursor:pointer">
-                            <input type="checkbox" wire:model.live="cardAnimateText"> {{ __('Text rises & fades in') }}
-                        </label>
-                    </div>
                 </div>
                 <div style="flex:1;min-width:320px">
                     <div style="font-size:.8rem;font-weight:600;margin-bottom:.4rem">

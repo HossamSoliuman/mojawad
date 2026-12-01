@@ -36,7 +36,7 @@ class CardVideoRenderer
             $photoAbs = null;
         }
 
-        $animateText = $data['animate_text'] && filled($data['extraText']);
+        $animateText = filled($data['extraText']);
 
         $htmlData = [
             'tilawaTitle' => $data['tilawaTitle'],
@@ -67,7 +67,6 @@ class CardVideoRenderer
                 $textRelative ? $disk->path($textRelative) : null,
                 $subtitleAbs,
                 $disk->path($videoRelative),
-                $data['animate_photo'],
             );
 
             $result = Process::timeout((int) config('publishing.render_timeout'))->run($command);
@@ -88,7 +87,7 @@ class CardVideoRenderer
      *
      * @return list<string>
      */
-    public function buildCommand(string $audioAbs, ?string $photoAbs, string $overlayAbs, ?string $textAbs, ?string $subtitleAbs, string $outAbs, bool $animatePhoto): array
+    public function buildCommand(string $audioAbs, ?string $photoAbs, string $overlayAbs, ?string $textAbs, ?string $subtitleAbs, string $outAbs): array
     {
         $w = (int) config('publishing.video.width');
         $h = (int) config('publishing.video.height');
@@ -105,7 +104,7 @@ class CardVideoRenderer
         }
 
         return array_merge($args, [
-            '-filter_complex', $this->filterComplex($photoAbs !== null, $animatePhoto, $textAbs !== null, $subtitleAbs),
+            '-filter_complex', $this->filterComplex($photoAbs !== null, $textAbs !== null, $subtitleAbs),
             '-map', '[v]',
             '-map', '0:a',
             '-c:v', 'libx264',
@@ -120,11 +119,11 @@ class CardVideoRenderer
 
     /**
      * The compositing graph. The photo is contained inside the card's photo
-     * window (right 48%, above the footer) and, when animated, drifts on a
+     * window (right 48%, above the footer) and drifts on a
      * slow sine wave; the text layer rises into place with an alpha fade-in
      * during the first seconds, mirroring the editor's CSS preview.
      */
-    public function filterComplex(bool $hasPhoto, bool $animatePhoto, bool $hasText, ?string $subtitleAbs): string
+    public function filterComplex(bool $hasPhoto, bool $hasText, ?string $subtitleAbs): string
     {
         $w = (int) config('publishing.video.width');
         $h = (int) config('publishing.video.height');
@@ -148,9 +147,7 @@ class CardVideoRenderer
         if ($hasPhoto) {
             $filters[] = "[{$photoIndex}:v]scale={$regionW}:{$regionH}:force_original_aspect_ratio=decrease[ph]";
 
-            $y = $animatePhoto
-                ? "({$regionH}-h)/2+{$drift}*sin(2*PI*t/{$period})"
-                : "({$regionH}-h)/2";
+            $y = "({$regionH}-h)/2+{$drift}*sin(2*PI*t/{$period})";
 
             $filters[] = "{$base}[ph]overlay=x='{$regionX}+({$regionW}-w)/2':y='{$y}'[card]";
             $base = '[card]';

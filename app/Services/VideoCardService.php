@@ -50,7 +50,7 @@ class VideoCardService
      * The extra text is the optional description/info line the admin can
      * animate into the video.
      *
-     * @return array{tilawaTitle: string, qariName: ?string, surahName: ?string, extraText: ?string, rareBadge: string, animate_photo: bool, animate_text: bool}
+     * @return array{tilawaTitle: string, qariName: ?string, surahName: ?string, extraText: ?string, rareBadge: string}
      */
     public function dataFor(Tilawa $tilawa): array
     {
@@ -62,8 +62,6 @@ class VideoCardService
             'surahName' => $saved['surah_name'] ?? $tilawa->surah_label,
             'extraText' => $saved['extra_text'] ?? $tilawa->description_ar,
             'rareBadge' => array_key_exists('rare_badge', $saved) ? (string) $saved['rare_badge'] : __('rare recitation'),
-            'animate_photo' => (bool) ($saved['animate_photo'] ?? true),
-            'animate_text' => (bool) ($saved['animate_text'] ?? true),
         ];
     }
 
@@ -117,7 +115,7 @@ class VideoCardService
      * gets rendered.
      *
      * @param  array{tilawaTitle?: ?string, qariName?: ?string, surahName?: ?string, extraText?: ?string, rareBadge?: ?string, qariImage?: ?string}  $data
-     * @param  array{layer?: string, holdTextSpace?: bool, animatePreview?: bool, animatePhoto?: bool, animateText?: bool}  $options
+     * @param  array{layer?: string, holdTextSpace?: bool, animatePreview?: bool}  $options
      */
     public function html(array $data, array $options = []): string
     {
@@ -134,8 +132,6 @@ class VideoCardService
             'layer' => $options['layer'] ?? 'full',
             'holdTextSpace' => (bool) ($options['holdTextSpace'] ?? false),
             'animatePreview' => (bool) ($options['animatePreview'] ?? false),
-            'animatePhoto' => (bool) ($options['animatePhoto'] ?? true),
-            'animateText' => (bool) ($options['animateText'] ?? true),
         ])->render();
     }
 
