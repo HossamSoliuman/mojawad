@@ -160,21 +160,42 @@ class ContentSpine
     }
 
     /**
+     * Re-work the stage of every item whose posts were scheduled ahead and
+     * have gone live since, so nothing waits in Scheduled after its time.
+     */
+    public function settleDue(): int
+    {
+        $due = ContentItem::query()
+            ->inStage('scheduled')
+            ->whereHas('deliveries', fn ($query) => $query->posted()->where('published_at', '<=', now()))
+            ->get();
+
+        $due->each(fn (ContentItem $item) => $this->refresh($item));
+
+        return $due->count();
+    }
+
+    /**
+     * A long video is live as soon as one channel shows it, scheduled while
+     * its posts only go live later, and ready until it is posted anywhere.
+     * Channels it still misses are flagged on the item, not given a stage.
+     *
      * @param  Collection<int, Delivery>  $deliveries
      */
     private function longVideoStage(Tilawa $tilawa, Collection $deliveries): string
     {
-        $posted = $deliveries->contains(fn (Delivery $delivery) => $delivery->isPosted());
-
-        return match ($tilawa->production_stage) {
-            'preparing' => match ($tilawa->brand_status) {
+        if ($tilawa->production_stage === 'preparing') {
+            return match ($tilawa->brand_status) {
                 'failed' => 'failed',
                 'ready' => 'review',
                 default => 'make',
-            },
-            'publishing' => $posted ? 'scheduled' : 'ready',
-            'published' => 'live',
-            default => $posted ? 'live' : 'ready',
+            };
+        }
+
+        return match (true) {
+            $deliveries->contains(fn (Delivery $delivery) => $delivery->isLive()) => 'live',
+            $deliveries->contains(fn (Delivery $delivery) => $delivery->isPosted()) => 'scheduled',
+            default => 'ready',
         };
     }
 

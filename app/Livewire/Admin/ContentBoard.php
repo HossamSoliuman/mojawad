@@ -7,6 +7,7 @@ use App\Models\ContentItem;
 use App\Models\Delivery;
 use App\Models\Qari;
 use App\Services\ContentActions;
+use App\Services\ContentSpine;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -57,6 +58,8 @@ class ContentBoard extends Component
         abort_unless($type === null || in_array($type, ContentItem::TYPES, true), 404);
 
         $this->type = $type;
+
+        app(ContentSpine::class)->settleDue();
 
         if ($startStage !== null && $this->stage === '') {
             $this->stage = $startStage;

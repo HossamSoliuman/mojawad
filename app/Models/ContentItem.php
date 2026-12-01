@@ -204,7 +204,9 @@ class ContentItem extends Model
         $subject = $this->subject;
 
         return match (true) {
-            $subject instanceof Tilawa => $subject->brand_card_image_url ?? $subject->brand_cover_url ?? $subject->cover_url,
+            $subject instanceof Tilawa => $subject->brand_card_image_url
+                ?? $subject->brand_cover_url
+                ?? ($subject->cover_image ? $subject->cover_url : $this->qari?->image_url),
             $subject instanceof VideoClip => $subject->poster_url,
             $subject instanceof FacebookPost => $subject->hasImage() ? route('admin.social.poster', $subject).'?v='.$subject->imageVersion() : null,
             default => null,
