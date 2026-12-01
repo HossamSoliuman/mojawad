@@ -359,7 +359,8 @@ html[dir="rtl"] .tbl th {
         align-items: stretch !important;
     }
     .admin-filter-bar input[type="text"],
-    .admin-filter-bar select {
+    .admin-filter-bar select,
+    .admin-filter-bar .xs {
         width: 100% !important;
         max-width: 100% !important;
     }

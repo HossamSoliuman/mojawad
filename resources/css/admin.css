@@ -2106,13 +2106,16 @@ body.adm .fbr-library-head p { max-width: 680px; white-space: nowrap; overflow: 
 body.adm .fbr-toolbar { display: flex; align-items: flex-end; gap: .45rem; padding: .7rem 1.05rem; border-top: 1px solid #f3f4ef; border-bottom: 1px solid #ebeee8; background: #f9faf7; }
 body.adm .fbr-toolbar label:not(.fbr-search) { display: grid; gap: .16rem; color: #98a39c; font-size: .59rem; font-weight: 800; text-transform: uppercase; }
 body.adm .fbr-toolbar select,
+body.adm .fbr-toolbar .xs-trigger,
 body.adm .fbr-toolbar input { height: 34px; border: 1px solid #dbe3ed; border-radius: 7px; background: #fff; color: #34403a; font-size: .72rem; outline: none; }
-body.adm .fbr-toolbar select { min-width: 120px; padding: 0 .5rem; }
+body.adm .fbr-toolbar select,
+body.adm .fbr-toolbar .xs-trigger { min-width: 120px; padding: 0 .5rem; min-height: 0; }
 body.adm .fbr-search { position: relative; flex: 1; min-width: 180px; }
 body.adm .fbr-search i { position: absolute; inset-inline-start: .65rem; top: 50%; color: #98a39c; font-size: .7rem; transform: translateY(-50%); }
 body.adm .fbr-search input { width: 100%; padding: 0 .65rem 0 2rem; }
 [dir="rtl"] body.adm .fbr-search input { padding: 0 2rem 0 .65rem; }
 body.adm .fbr-toolbar input:focus,
+body.adm .fbr-toolbar .xs-trigger:focus-visible,
 body.adm .fbr-toolbar select:focus { border-color: #e9c46a; box-shadow: 0 0 0 3px rgba(37, 99, 235, .08); }
 
 body.adm .fbr-post-list { display: grid; gap: .55rem; padding: .8rem; background: #f9faf7; }
@@ -2281,7 +2284,8 @@ body.adm .fbr-approve:hover:not(:disabled) { background: #047857; border-color: 
   body.adm .fbr-cat-list { grid-template-columns: 1fr; }
   body.adm .fbr-library-head { align-items: stretch; flex-direction: column; }
   body.adm .fbr-toolbar label:not(.fbr-search) { flex: 1; }
-  body.adm .fbr-toolbar select { width: 100%; }
+  body.adm .fbr-toolbar select,
+  body.adm .fbr-toolbar .xs { width: 100%; }
   body.adm .fbr-post-summary { align-items: stretch; flex-direction: column; }
   body.adm .fbr-post-actions .btn { flex: 1; justify-content: center; }
   body.adm .fbr-post-meta { display: none; }
@@ -2903,7 +2907,8 @@ body.adm .lv-sort {
   font-size: .75rem;
 }
 
-body.adm .lv-sort select {
+body.adm .lv-sort select,
+body.adm .lv-sort .xs-trigger {
   padding: .4rem 0;
   border: 0;
   background: none;
@@ -2913,6 +2918,8 @@ body.adm .lv-sort select {
   font-weight: 600;
   outline: none;
   cursor: pointer;
+  min-height: 0;
+  box-shadow: none;
 }
 
 body.adm .lv-sort:focus-within { border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold-faint); }
