@@ -4,9 +4,6 @@
 
 @section('topbar-actions')
   @switch($type)
-    @case('long_video')
-      <a href="{{ route('admin.publishing.production', ['tab' => 'selection']) }}" class="btn btn-primary btn-sm"><i class="fas fa-plus"></i> {{ __('Add recitations') }}</a>
-      @break
     @case('short')
       <a href="{{ route('admin.clips.index') }}" class="btn btn-primary btn-sm"><i class="fas fa-scissors"></i> {{ __('New short') }}</a>
       @break
@@ -17,7 +14,9 @@
 @endsection
 
 @section('content')
-  @if($stage)
+  @if($type === 'long_video')
+    <livewire:admin.long-videos />
+  @elseif($stage)
     <livewire:admin.content-board :type="$type" :start-stage="$stage" />
   @else
     <livewire:admin.content-board :type="$type" />

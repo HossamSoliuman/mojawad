@@ -184,13 +184,13 @@ class ContentItem extends Model
     }
 
     /**
-     * Where the piece itself is edited: the card editor, the clip editor or
-     * the post writer.
+     * Where the piece itself is edited: the long videos page with its panel
+     * open, the clip editor or the post writer.
      */
     public function editorUrl(): string
     {
         return match ($this->type) {
-            'long_video' => route('admin.publishing.production', ['edit' => $this->subject_id]),
+            'long_video' => route('admin.make.long-videos', ['item' => $this->id]),
             'post' => route('admin.social.facebook', ['edit' => $this->subject_id]),
             default => route('admin.clips.index'),
         };
