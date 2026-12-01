@@ -11,7 +11,6 @@
 @php($rareBadge = trim((string) ($rareBadge ?? '')))
 @php($extraText = trim((string) ($extraText ?? '')))
 @php($surahLine = $surahName !== '' ? 'سورة '.$surahName : $tilawaTitle)
-@php($hookLine = $extraText !== '' ? trim((string) (preg_split('/(?<=[.!؟?])\s+/u', $extraText)[0] ?? $extraText)) : '')
 @php($qariDisplayName = $qariName !== '' && ! str_starts_with($qariName, 'الشيخ') ? 'الشيخ '.$qariName : $qariName)
 @php($h = fn (float $ratio): int => (int) round($height * $ratio))
 @php($w = fn (float $ratio): int => (int) round($width * $ratio))
@@ -79,7 +78,7 @@
     width: 54%;
     display: flex; flex-direction: column; justify-content: center; align-items: flex-start;
     text-align: right;
-    padding: {{ $h(0.11) }}px {{ $w(0.045) }}px {{ $h(0.16) }}px {{ $w(0.09) }}px;
+    padding: {{ $h(0.07) }}px {{ $w(0.045) }}px {{ $h(0.27) }}px {{ $w(0.09) }}px;
   }
   .badge {
     display: inline-flex; align-items: center;
@@ -135,18 +134,24 @@
   }
   .wave { display: flex; align-items: center; gap: {{ $h(0.006) }}px; height: {{ $h(0.05) }}px; }
   .wave i { display: block; width: {{ $h(0.006) }}px; border-radius: 99px; background: #e9c46a; box-shadow: 0 0 {{ $h(0.01) }}px rgba(233,196,106,.6); }
-  .hook {
-    margin-top: {{ $h(0.034) }}px;
-    max-width: {{ $w(0.42) }}px;
-    padding: {{ $h(0.014) }}px {{ $w(0.014) }}px;
+  .desc {
+    position: absolute; z-index: 6;
+    left: {{ $w(0.09) }}px; right: {{ $w(0.045) }}px; bottom: {{ $h(0.065) }}px;
+    direction: rtl;
+    padding: {{ $h(0.022) }}px {{ $w(0.02) }}px;
     border-right: 3px solid #e1b84f;
-    background: linear-gradient(270deg, rgba(225,184,79,.12), rgba(225,184,79,0));
+    border-radius: {{ $h(0.01) }}px 0 0 {{ $h(0.01) }}px;
+    background: linear-gradient(270deg, rgba(20,15,8,.88), rgba(10,8,6,.72));
+    box-shadow: 0 {{ $h(0.012) }}px {{ $h(0.04) }}px rgba(0,0,0,.55), inset 0 1px 0 rgba(225,184,79,.18);
     font-family: 'Tajawal', sans-serif; font-weight: 500;
-    font-size: {{ $h(0.031) }}px;
-    line-height: 1.6;
-    color: rgba(255,255,255,.88);
+    font-size: {{ $h(0.029) }}px;
+    line-height: 1.7;
+    text-align: right;
+    color: rgba(255,255,255,.9);
+  }
+  .desc span {
     text-wrap: pretty;
-    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
   }
   .photo {
     position: relative; z-index: 2; width: 46%;
@@ -179,8 +184,8 @@
   .photo .corner.tr { top: {{ $h(0.045) }}px; right: {{ $h(0.045) }}px; border-width: 3px 3px 0 0; }
   .subtitle-shade {
     position: absolute; z-index: 4; left: 0; right: 0; bottom: 0;
-    height: {{ $h(0.2) }}px;
-    background: linear-gradient(0deg, rgba(4,4,3,.75), rgba(4,4,3,0));
+    height: {{ $h(0.4) }}px;
+    background: linear-gradient(0deg, rgba(4,4,3,.85), rgba(4,4,3,0));
     pointer-events: none;
   }
 </style>
@@ -229,9 +234,6 @@
           </div>
         </div>
       @endif
-      @if($hookLine !== '')
-        <div class="hook">{{ $hookLine }}</div>
-      @endif
     </div>
     <div class="photo">
       @if($qariImage)
@@ -242,6 +244,9 @@
       <div class="corner tr"></div>
     </div>
     <div class="subtitle-shade"></div>
+    @if($extraText !== '')
+      <div class="desc"><span>{{ $extraText }}</span></div>
+    @endif
   </div>
 </body>
 </html>
