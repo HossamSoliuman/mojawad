@@ -67,7 +67,6 @@
         @php($rows = $this->pickList->take($limit))
         @php($pickedIds = array_map('intval', $picked))
         @php($pickedRows = $this->pickedTilawat)
-        @php($filtered = trim($search) !== '' || $qari !== null)
         <div class="lv-pickdesk"
              x-data="{
                  last: null,
@@ -125,32 +124,73 @@
                  destroy() { this.$root._lvAudio?.pause() },
              }">
 
-            {{-- Qaris: filter, with what is left to pick and what is already on its way out --}}
-            @if($this->pickQaris->count() > 1 || $qari !== null)
-                <div class="lv-qaris" role="toolbar" aria-label="{{ __('Qari') }}">
-                    <button type="button" class="lv-qari {{ $qari === null ? 'is-active' : '' }}" wire:click="$set('qari', null)" aria-pressed="{{ $qari === null ? 'true' : 'false' }}">
-                        <span class="lv-qari-all"><i class="fas fa-users"></i></span>
-                        <span class="lv-qari-name">{{ __('All qaris') }}</span>
-                        <span class="cb-count">{{ $this->pickQaris->sum('pickable_count') }}</span>
-                    </button>
-                    @foreach($this->pickQaris as $q)
-                        <button type="button" wire:key="lv-pq-{{ $q->id }}"
-                                class="lv-qari {{ $qari === $q->id ? 'is-active' : '' }}"
-                                wire:click="$set('qari', {{ $qari === $q->id ? 'null' : $q->id }})"
-                                aria-pressed="{{ $qari === $q->id ? 'true' : 'false' }}"
-                                title="{{ trans_choice('{0} No long video of this qari is waiting to go out.|{1} One long video of this qari is on its way out.|[2,*] :count long videos of this qari are on their way out.', $q->queued_count) }}">
-                            <img src="{{ $q->image_url }}" alt="" loading="lazy">
-                            <span class="lv-qari-name">{{ $q->name }}</span>
-                            <span class="cb-count">{{ $q->pickable_count }}</span>
-                            @if($q->queued_count > 0)
-                                <span class="lv-qari-queued"><i class="fas fa-film"></i>{{ $q->queued_count }}</span>
-                            @endif
-                        </button>
-                    @endforeach
-                </div>
-            @endif
+            @php($showQaris = $qari === null && ! $allQaris && trim($search) === '')
+            @php($pickedPerQari = $pickedRows->countBy('qari_id'))
 
-            <div class="lv-pick" wire:loading.class="is-loading" wire:target="selectStage,search,qari,sort,clearFilters">
+            @if($showQaris)
+                {{-- Qari cards: choose a qari to see their recitations --}}
+                @php($qariCards = $this->pickQaris)
+                @if($qariCards->isEmpty())
+                    <div class="cb-empty">
+                        <i class="{{ \App\Livewire\Admin\LongVideos::STAGE_ICONS['pick'] }}"></i>
+                        <p>{{ __('Every recitation already has a long video.') }}</p>
+                    </div>
+                @else
+                    <div class="lv-pick-intro">
+                        <span>{{ trans_choice('{1} One recitation|[2,*] :count recitations', $qariCards->sum('pickable_count')) }}</span>
+                        <button type="button" class="btn btn-ghost btn-sm" wire:click="suggestPicks" wire:loading.attr="disabled" wire:target="suggestPicks"
+                                title="{{ __('Picks :count recitations, favouring the qaris and surahs least present in the queue.', ['count' => \App\Livewire\Admin\LongVideos::SUGGEST]) }}">
+                            <i class="fas fa-shuffle"></i> {{ __('Suggest a varied week') }}
+                        </button>
+                    </div>
+                    <div class="lv-qcards" wire:loading.class="is-loading" wire:target="qari,showAllQaris">
+                        @foreach($qariCards as $card)
+                            <button type="button" class="lv-qcard" wire:key="lv-qcard-{{ $card->id }}" wire:click="$set('qari', {{ $card->id }})">
+                                <span class="lv-qcard-photo">
+                                    <img src="{{ $card->image_url }}" alt="" loading="lazy">
+                                    @if($pickedPerQari->get($card->id))
+                                        <span class="lv-qcard-picked"><i class="fas fa-check"></i> {{ $pickedPerQari->get($card->id) }}</span>
+                                    @endif
+                                </span>
+                                <span class="lv-qcard-body">
+                                    <span class="lv-qcard-name">{{ $card->name }}</span>
+                                    <span class="lv-qcard-stats">
+                                        <span><strong>{{ $card->pickable_count }}</strong> {{ __('to pick') }}</span>
+                                        @if($card->queued_count > 0)
+                                            <span class="is-queued"><i class="fas fa-film"></i> {{ trans_choice('{1} One on its way out|[2,*] :count on their way out', $card->queued_count) }}</span>
+                                        @endif
+                                    </span>
+                                </span>
+                            </button>
+                        @endforeach
+                        <button type="button" class="lv-qcard lv-qcard--all" wire:key="lv-qcard-all" wire:click="showAllQaris">
+                            <span class="lv-qcard-photo"><i class="fas fa-users"></i></span>
+                            <span class="lv-qcard-body">
+                                <span class="lv-qcard-name">{{ __('All qaris') }}</span>
+                                <span class="lv-qcard-stats"><span><strong>{{ $qariCards->sum('pickable_count') }}</strong> {{ __('to pick') }}</span></span>
+                            </span>
+                        </button>
+                    </div>
+                @endif
+            @else
+            {{-- One qari's recitations, every qari's, or a search --}}
+            @php($current = $qari !== null ? $this->pickQaris->firstWhere('id', $qari) : null)
+            <div class="lv-qhead">
+                <button type="button" class="lv-back" wire:click="backToQaris" aria-label="{{ __('Back to the qaris') }}">
+                    <i class="fas fa-arrow-left"></i> {{ __('Qaris') }}
+                </button>
+                @if($current)
+                    <img src="{{ $current->image_url }}" alt="">
+                    <strong>{{ $current->name }}</strong>
+                    @if($current->queued_count > 0)
+                        <span class="lv-qhead-queued"><i class="fas fa-film"></i> {{ trans_choice('{1} One on its way out|[2,*] :count on their way out', $current->queued_count) }}</span>
+                    @endif
+                @else
+                    <strong>{{ trim($search) !== '' ? __('Search results') : __('All qaris') }}</strong>
+                @endif
+            </div>
+
+            <div class="lv-pick" wire:loading.class="is-loading" wire:target="selectStage,search,qari,sort,clearFilters,backToQaris">
                 <div class="lv-pick-head">
                     @if($rows->isNotEmpty())
                         <label class="lv-pick-all">
@@ -180,11 +220,17 @@
 
                 @if($rows->isEmpty())
                     <div class="lv-pick-empty">
-                        @if($filtered)
+                        @if(trim($search) !== '')
                             <i class="fas fa-magnifying-glass"></i>
                             <p>{{ __('No recitation matches.') }}</p>
-                            <button type="button" class="btn btn-ghost btn-sm" wire:click="clearFilters">
-                                <i class="fas fa-xmark"></i> {{ __('Clear filters') }}
+                            <button type="button" class="btn btn-ghost btn-sm" wire:click="$set('search', '')">
+                                <i class="fas fa-xmark"></i> {{ __('Clear search') }}
+                            </button>
+                        @elseif($qari !== null)
+                            <i class="{{ \App\Livewire\Admin\LongVideos::STAGE_ICONS['pick'] }}"></i>
+                            <p>{{ __('Every recitation of this qari already has a long video.') }}</p>
+                            <button type="button" class="btn btn-ghost btn-sm" wire:click="backToQaris">
+                                <i class="fas fa-users"></i> {{ __('Back to the qaris') }}
                             </button>
                         @else
                             <i class="{{ \App\Livewire\Admin\LongVideos::STAGE_ICONS['pick'] }}"></i>
@@ -257,7 +303,9 @@
                 </div>
             @endif
 
-            {{-- Picked: stays in view while scrolling and across filters --}}
+            @endif
+
+            {{-- Picked: stays in view while scrolling and across qaris --}}
             @if($pickedRows->isNotEmpty())
                 <div class="lv-dock" wire:key="lv-dock" x-data="{ open: false }" @keydown.escape="open = false">
                     <div class="lv-dock-tray" x-show="open" x-transition.opacity x-cloak>

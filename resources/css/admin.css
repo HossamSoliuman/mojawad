@@ -2715,66 +2715,146 @@ body.adm .lv-check {
   cursor: pointer;
 }
 
-/* Pick: qari filter */
-body.adm .lv-qaris {
+/* Pick: qari cards */
+body.adm .lv-pick-intro {
   display: flex;
-  gap: .45rem;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem 1rem;
   margin: -.2rem 0 1rem;
-  padding-bottom: .2rem;
-  overflow-x: auto;
+  font-size: .86rem;
+  font-weight: 600;
+  color: var(--text2);
 }
 
-body.adm .lv-qari {
+body.adm .lv-qcards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 1rem;
+  transition: opacity .15s;
+}
+
+body.adm .lv-qcards.is-loading { opacity: .55; }
+
+body.adm .lv-qcard {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--surface);
+  box-shadow: var(--adm-shadow);
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: transform .16s, box-shadow .16s, border-color .16s;
+}
+
+body.adm .lv-qcard:hover { transform: translateY(-2px); border-color: var(--border2); box-shadow: var(--adm-shadow-lg); }
+body.adm .lv-qcard:focus-visible { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold-faint); }
+
+body.adm .lv-qcard-photo {
+  position: relative;
+  display: block;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  background: var(--adm-ink);
+}
+
+body.adm .lv-qcard-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 18%;
+  transition: transform .3s;
+}
+
+body.adm .lv-qcard:hover .lv-qcard-photo img { transform: scale(1.04); }
+
+body.adm .lv-qcard--all .lv-qcard-photo {
+  display: grid;
+  place-items: center;
+  background: linear-gradient(160deg, var(--adm-ink2), var(--adm-ink));
+  color: var(--adm-gold);
+  font-size: 2.2rem;
+}
+
+body.adm .lv-qcard-picked {
+  position: absolute;
+  top: .6rem;
+  inset-inline-start: .6rem;
   display: inline-flex;
   align-items: center;
-  gap: .5rem;
-  flex-shrink: 0;
-  padding: .28rem;
-  padding-inline-end: .7rem;
-  border: 1px solid var(--border2);
+  gap: .3rem;
+  padding: .2rem .55rem;
   border-radius: 999px;
+  background: var(--gold);
+  color: #fff;
+  font-size: .72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 2px 8px rgba(0,0,0,.25);
+}
+
+body.adm .lv-qcard-body { display: flex; flex-direction: column; gap: .35rem; padding: .8rem .9rem .9rem; }
+body.adm .lv-qcard-name { font-size: .98rem; font-weight: 700; line-height: 1.4; }
+body.adm .lv-qcard-stats { display: flex; flex-wrap: wrap; gap: .25rem .8rem; font-size: .78rem; color: var(--text3); }
+body.adm .lv-qcard-stats strong { font-size: .92rem; color: var(--text); font-variant-numeric: tabular-nums; }
+
+body.adm .lv-qcard-stats .is-queued,
+body.adm .lv-qhead-queued {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  color: #8a6510;
+  font-weight: 600;
+}
+
+body.adm .lv-qcard-stats .is-queued i,
+body.adm .lv-qhead-queued i { font-size: .66rem; }
+
+/* Pick: the chosen qari above their recitations */
+body.adm .lv-qhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .6rem .85rem;
+  margin: -.2rem 0 1rem;
+}
+
+body.adm .lv-qhead img {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center 18%;
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--border2);
+}
+
+body.adm .lv-qhead strong { font-size: 1.02rem; font-weight: 700; }
+body.adm .lv-qhead-queued { font-size: .8rem; }
+
+body.adm .lv-back {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  padding: .42rem .8rem;
+  border: 1px solid var(--border2);
+  border-radius: 9px;
   background: var(--surface);
   color: var(--text2);
   font: inherit;
-  font-size: .8rem;
+  font-size: .82rem;
   font-weight: 600;
-  white-space: nowrap;
   cursor: pointer;
-  transition: border-color .14s, background .14s, color .14s;
 }
 
-body.adm .lv-qari:hover { border-color: var(--text3); color: var(--text); }
-body.adm .lv-qari.is-active { border-color: var(--gold); background: var(--gold-faint); color: var(--gold-dark); }
-body.adm .lv-qari.is-active .cb-count { background: var(--gold); color: #fff; }
-
-body.adm .lv-qari img,
-body.adm .lv-qari-all {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  object-fit: cover;
-  object-position: center 20%;
-  flex-shrink: 0;
-}
-
-body.adm .lv-qari-all {
-  display: grid;
-  place-items: center;
-  background: var(--surface3);
-  font-size: .68rem;
-}
-
-body.adm .lv-qari-queued {
-  display: inline-flex;
-  align-items: center;
-  gap: .25rem;
-  font-size: .7rem;
-  font-weight: 700;
-  color: #8a6510;
-  font-variant-numeric: tabular-nums;
-}
-
-body.adm .lv-qari-queued i { font-size: .62rem; opacity: .8; }
+body.adm .lv-back:hover { border-color: var(--text3); color: var(--text); }
+[dir="rtl"] body.adm .lv-back i { transform: scaleX(-1); }
 
 /* Pick list */
 body.adm .lv-pick {
@@ -3255,6 +3335,7 @@ body.adm .lv-copy-text {
   body.adm .lv-fields { grid-template-columns: 1fr; }
   body.adm .lv-toolbar-end { margin-inline-start: 0; }
   body.adm .lv-pick-tools { width: 100%; }
+  body.adm .lv-qcards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
 }
 
 

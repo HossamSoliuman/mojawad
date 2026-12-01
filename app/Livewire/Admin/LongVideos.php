@@ -72,6 +72,10 @@ class LongVideos extends Component
     #[Url(except: 'newest')]
     public string $sort = 'newest';
 
+    /** On Pick: list every qari's recitations instead of the qari cards. */
+    #[Url(as: 'all', except: false)]
+    public bool $allQaris = false;
+
     #[Url(as: 'item', except: null)]
     public ?int $openId = null;
 
@@ -391,6 +395,7 @@ class LongVideos extends Component
 
         $this->stage = $stage;
         $this->limit = self::PAGE;
+        $this->allQaris = false;
         $this->picked = [];
         $this->selected = [];
     }
@@ -419,6 +424,22 @@ class LongVideos extends Component
         $this->search = '';
         $this->qari = null;
         $this->limit = self::PAGE;
+    }
+
+    public function showAllQaris(): void
+    {
+        $this->qari = null;
+        $this->allQaris = true;
+        $this->limit = self::PAGE;
+    }
+
+    /**
+     * Leave a qari's recitations (or a search) for the qari cards.
+     */
+    public function backToQaris(): void
+    {
+        $this->clearFilters();
+        $this->allQaris = false;
     }
 
     public function toggleMissing(): void
