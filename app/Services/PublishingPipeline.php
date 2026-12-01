@@ -70,6 +70,32 @@ class PublishingPipeline
     }
 
     /**
+     * Stop a running render. Queued steps see the status change and skip, and a
+     * step already running throws its output away when it finishes. A video
+     * rendered before goes back to review; otherwise the card is editable again.
+     */
+    public function cancel(Tilawa $tilawa): bool
+    {
+        if ($tilawa->brand_status !== 'processing') {
+            return false;
+        }
+
+        Cache::forget(self::stepKey($tilawa->id));
+
+        $tilawa->update([
+            'brand_status' => $tilawa->brand_video_path ? 'ready' : 'none',
+            'brand_error' => null,
+        ]);
+
+        return true;
+    }
+
+    public static function isCancelled(int $tilawaId): bool
+    {
+        return Tilawa::query()->whereKey($tilawaId)->value('brand_status') !== 'processing';
+    }
+
+    /**
      * Create/refresh a delivery per selected platform and dispatch the
      * matching publisher. Podcast has no upload API — "publishing" just completes
      * the row so the RSS feed picks it up on its next poll. The per-platform meta

@@ -631,6 +631,19 @@ class LongVideos extends Component
         $this->toast(__('Rendering started.'));
     }
 
+    public function cancelRender(int $itemId, PublishingPipeline $pipeline): void
+    {
+        $tilawa = $this->tilawaOf($this->item($itemId));
+
+        if ($tilawa->production_stage !== 'preparing' || ! $pipeline->cancel($tilawa)) {
+            $this->toast(__('That is not possible at this stage.'), 'error');
+
+            return;
+        }
+
+        $this->toast(__('Render cancelled.'));
+    }
+
     /**
      * Render every selected video, or every one not rendered yet when none is
      * selected, each with its saved card or the card defaults.

@@ -520,6 +520,13 @@
                                 @endforeach
                             </ol>
                             <p class="cb-ch-note">{{ __('The card can be edited again once the render finishes.') }}</p>
+                            <div class="lv-progress-actions">
+                                <button type="button" class="btn btn-ghost btn-sm lv-cancel" wire:click="cancelRender({{ $item->id }})" wire:loading.attr="disabled" wire:target="cancelRender">
+                                    <i class="fas fa-ban" wire:loading.remove wire:target="cancelRender"></i>
+                                    <i class="fas fa-spinner fa-spin" wire:loading wire:target="cancelRender"></i>
+                                    {{ __('Cancel render') }}
+                                </button>
+                            </div>
                         </section>
                     @else
                         @if($item->stage === 'review' && $tilawa->brand_video_url)

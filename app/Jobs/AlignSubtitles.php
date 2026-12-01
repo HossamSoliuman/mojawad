@@ -26,6 +26,10 @@ class AlignSubtitles implements ShouldQueue
      */
     public function handle(SubtitleAlignService $aligner): void
     {
+        if (PublishingPipeline::isCancelled($this->tilawaId)) {
+            return;
+        }
+
         PublishingPipeline::markStep($this->tilawaId, 'subtitles');
 
         $tilawa = Tilawa::find($this->tilawaId);

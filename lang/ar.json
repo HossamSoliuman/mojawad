@@ -1201,5 +1201,7 @@
     "Back to the qaris": "العودة إلى القراء",
     "Search results": "نتائج البحث",
     "Clear search": "مسح البحث",
-    "Every recitation of this qari already has a long video.": "كل تلاوات هذا القارئ لها فيديو طويل بالفعل."
+    "Every recitation of this qari already has a long video.": "كل تلاوات هذا القارئ لها فيديو طويل بالفعل.",
+    "Cancel render": "إلغاء الإنتاج",
+    "Render cancelled.": "تم إلغاء الإنتاج."
 }

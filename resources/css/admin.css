@@ -3235,6 +3235,9 @@ body.adm .lv-progress li { display: flex; align-items: center; gap: .55rem; font
 body.adm .lv-progress li i { width: 16px; text-align: center; font-size: .7rem; }
 body.adm .lv-progress li.is-done { color: #0d6b3c; }
 body.adm .lv-progress li.is-current { color: #4338ca; font-weight: 600; }
+body.adm .lv-progress-actions { display: flex; justify-content: flex-end; margin-top: .85rem; padding-top: .85rem; border-top: 1px dashed #dfe3fb; }
+body.adm .lv-cancel { display: inline-flex; align-items: center; gap: .45rem; color: #b91c1c; border-color: rgba(239,68,68,.28); background: #fff; }
+body.adm .lv-cancel:hover:not(:disabled) { color: #fff; background: var(--red); border-color: var(--red); }
 
 body.adm .lv-card-preview {
   position: relative;

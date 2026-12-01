@@ -21,6 +21,10 @@ class RenderBrandCover implements ShouldQueue
 
     public function handle(BrandCoverService $covers): void
     {
+        if (PublishingPipeline::isCancelled($this->tilawaId)) {
+            return;
+        }
+
         PublishingPipeline::markStep($this->tilawaId, 'cover');
 
         $tilawa = Tilawa::with('qari')->find($this->tilawaId);
@@ -40,6 +44,10 @@ class RenderBrandCover implements ShouldQueue
 
     public function failed(Throwable $exception): void
     {
+        if (PublishingPipeline::isCancelled($this->tilawaId)) {
+            return;
+        }
+
         Tilawa::find($this->tilawaId)?->update([
             'brand_status' => 'failed',
             'brand_error' => Str::limit($exception->getMessage(), 1000),
