@@ -34,12 +34,12 @@
 
     <div class="form-group">
       <label class="form-label"><i class="fas fa-circle-check"></i> {{ __('Assign Role') }} <span style="color:var(--red)">*</span></label>
-      <select name="role" class="form-control" required>
+      <x-select name="role" class="form-control" required>
         <option value="" disabled selected>{{ __('Select Role') }}</option>
         @foreach($roles as $r)
         <option value="{{ $r->name }}" {{ old('role') === $r->name ? 'selected' : '' }}>{{ ucfirst($r->name) }}</option>
         @endforeach
-      </select>
+      </x-select>
       @error('role')<span class="form-error">{{ $message }}</span>@enderror
     </div>
 

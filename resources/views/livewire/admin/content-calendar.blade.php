@@ -9,12 +9,12 @@
             <button type="button" class="btn-icon" wire:click="next" aria-label="{{ __('Next month') }}"><i class="fas fa-chevron-right flip-rtl"></i></button>
             <button type="button" class="btn btn-ghost btn-sm" wire:click="today">{{ __('Today') }}</button>
         </div>
-        <select wire:model.live="channel" class="cb-select" aria-label="{{ __('Channel') }}">
+        <x-select wire:model.live="channel" class="cb-select" aria-label="{{ __('Channel') }}">
             <option value="">{{ __('All channels') }}</option>
             @foreach($this->channels as $option)
                 <option value="{{ $option->key }}" wire:key="cal-ch-{{ $option->key }}">{{ $option->name }}</option>
             @endforeach
-        </select>
+        </x-select>
     </div>
 
     <div class="cal-grid" role="grid" wire:loading.class="is-loading">

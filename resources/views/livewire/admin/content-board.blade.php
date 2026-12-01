@@ -21,12 +21,12 @@
                 <input type="search" wire:model.live.debounce.350ms="search" placeholder="{{ __('Search by title or qari') }}" aria-label="{{ __('Search') }}">
             </label>
             @if($this->qaris->isNotEmpty())
-                <select wire:model.live="qari" class="cb-select" aria-label="{{ __('Qari') }}">
+                <x-select wire:model.live="qari" class="cb-select" aria-label="{{ __('Qari') }}">
                     <option value="">{{ __('All qaris') }}</option>
                     @foreach($this->qaris as $q)
                         <option value="{{ $q->id }}" wire:key="qari-opt-{{ $q->id }}">{{ $q->name }}</option>
                     @endforeach
-                </select>
+                </x-select>
             @endif
         </div>
     </div>

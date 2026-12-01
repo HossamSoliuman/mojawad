@@ -16,11 +16,11 @@
       </button>
       @endif
     </div>
-    <select wire:model.live="sort" class="toolbar-select">
+    <x-select wire:model.live="sort" class="toolbar-select">
       <option value="featured">{{ __('Featured first') }}</option>
       <option value="count">{{ __('Most tilawat') }}</option>
       <option value="name">{{ __('Name A–Z') }}</option>
-    </select>
+    </x-select>
   </div>
 
   {{-- Skeleton while searching / sorting --}}

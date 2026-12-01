@@ -173,13 +173,13 @@
         <input type="hidden" name="qari" :value="value">
       </div>
 
-      <select name="sort" class="f-select" onchange="this.form.submit()">
+      <x-select name="sort" class="f-select" onchange="this.form.submit()">
         <option value="">{{ __('Newest') }}</option>
         <option value="oldest"    {{ request('sort') === 'oldest'    ? 'selected' : '' }}>{{ __('Oldest') }}</option>
         <option value="plays"     {{ request('sort') === 'plays'     ? 'selected' : '' }}>{{ __('Most played') }}</option>
         <option value="downloads" {{ request('sort') === 'downloads' ? 'selected' : '' }}>{{ __('Most downloaded') }}</option>
         <option value="likes"     {{ request('sort') === 'likes'     ? 'selected' : '' }}>{{ __('Most liked') }}</option>
-      </select>
+      </x-select>
 
       @if(request()->hasAny(['search', 'review', 'status', 'qari', 'featured', 'sort']))
       <a href="{{ route('admin.tilawat.index') }}" class="btn btn-ghost btn-sm"><i class="fas fa-xmark"></i> {{ __('Clear') }}</a>
@@ -247,11 +247,11 @@
             @role('admin')
             <form method="POST" action="{{ route('admin.tilawat.quick-update',$t) }}" style="display:inline">
               @csrf @method('PUT')
-              <select name="status" onchange="this.form.submit()" class="f-select f-select-sm">
+              <x-select name="status" onchange="this.form.submit()" class="f-select f-select-sm">
                 <option value="active"   {{ $t->status==='active'  ?'selected':'' }}>{{ __('Active') }}</option>
                 <option value="pending"  {{ $t->status==='pending' ?'selected':'' }}>{{ __('Pending') }}</option>
                 <option value="inactive" {{ $t->status==='inactive'?'selected':'' }}>{{ __('Inactive') }}</option>
-              </select>
+              </x-select>
             </form>
             @else
             <span class="badge {{ $t->status==='active'?'badge-green':($t->status==='pending'?'badge-amber':'badge-muted') }}">{{ __(ucfirst($t->status)) }}</span>

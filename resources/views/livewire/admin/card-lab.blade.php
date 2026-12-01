@@ -3,12 +3,12 @@
     <div style="flex:0 0 320px;max-width:100%;display:flex;flex-direction:column;gap:.9rem">
         <div>
             <label style="display:block;font-size:.8rem;font-weight:600;margin-bottom:.3rem">{{ __('Pick a recitation') }}</label>
-            <select wire:model.live="tilawaId" class="form-control" style="width:100%">
+            <x-select wire:model.live="tilawaId" class="form-control" style="width:100%">
                 <option value="">{{ __('— manual input —') }}</option>
                 @foreach($this->tilawat as $tilawa)
                     <option value="{{ $tilawa->id }}" wire:key="lab-t-{{ $tilawa->id }}">{{ $tilawa->title_ar }} · {{ $tilawa->qari?->name }}</option>
                 @endforeach
-            </select>
+            </x-select>
         </div>
 
         <div>

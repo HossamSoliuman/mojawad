@@ -18,12 +18,12 @@
     </div>
 
     @if($surahs->isNotEmpty())
-    <select wire:model.live="surah" class="toolbar-select">
+    <x-select wire:model.live="surah" class="toolbar-select">
       <option value="">{{ __('All surahs') }}</option>
       @foreach($surahs as $n)
       <option value="{{ $n }}">{{ config('surahs.'.$n, $n) }}</option>
       @endforeach
-    </select>
+    </x-select>
     @endif
 
     <div style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap">

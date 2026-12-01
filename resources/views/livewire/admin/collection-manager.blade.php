@@ -61,11 +61,11 @@
     <div class="cm-grid">
       <div class="form-group">
         <label class="form-label" for="cm-rule">{{ __('Rule') }} <span style="color:var(--red)">*</span></label>
-        <select id="cm-rule" class="form-control" wire:model.live="auto_rule">
+        <x-select id="cm-rule" class="form-control" wire:model.live="auto_rule">
           @foreach($this->ruleOptions as $key => $rule)
           <option value="{{ $key }}">{{ $rule['label'] }}</option>
           @endforeach
-        </select>
+        </x-select>
         <span class="form-hint">{{ $this->ruleOptions[$auto_rule]['hint'] ?? '' }}</span>
         @error('auto_rule')<span class="form-error">{{ $message }}</span>@enderror
       </div>

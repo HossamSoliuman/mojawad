@@ -12,12 +12,12 @@
     <i class="fas fa-magnifying-glass"></i>
     <input type="text" name="search" value="{{ request('search') }}" placeholder="{{ __('Search users…') }}">
   </div>
-  <select name="role" class="f-select" onchange="this.form.submit()">
+  <x-select name="role" class="f-select" onchange="this.form.submit()">
     <option value="">{{ __('Role') }}: {{ __('All') }}</option>
     @foreach($roles as $r)
     <option value="{{ $r->name }}" {{ request('role') === $r->name ? 'selected' : '' }}>{{ __(ucfirst($r->name)) }}</option>
     @endforeach
-  </select>
+  </x-select>
   @if(request('search') || request('role'))
   <a href="{{ route('admin.users.index') }}" class="btn btn-ghost btn-sm"><i class="fas fa-xmark"></i> {{ __('Clear') }}</a>
   @endif
@@ -49,11 +49,11 @@
           <div style="display:flex;align-items:center;gap:.75rem">
             <form method="POST" action="{{ route('admin.users.role',$u) }}" style="display:flex;align-items:center;gap:.45rem">
               @csrf @method('PUT')
-              <select name="role" class="f-select f-select-sm">
+              <x-select name="role" class="f-select f-select-sm">
                 @foreach($roles as $r)
                 <option value="{{ $r->name }}" {{ $u->hasRole($r->name)?'selected':'' }}>{{ __(ucfirst($r->name)) }}</option>
                 @endforeach
-              </select>
+              </x-select>
               <button type="submit" class="btn-icon" title="{{ __('Save role') }}"><i class="fas fa-check"></i></button>
             </form>
             @if($u->id !== auth()->id())

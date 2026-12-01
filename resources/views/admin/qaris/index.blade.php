@@ -12,12 +12,12 @@
     <i class="fas fa-magnifying-glass"></i>
     <input type="text" name="search" value="{{ request('search') }}" placeholder="{{ __('Search qaris…') }}">
   </div>
-  <select name="status" class="f-select" onchange="this.form.submit()">
+  <x-select name="status" class="f-select" onchange="this.form.submit()">
     <option value="">{{ __('Status') }}: {{ __('All') }}</option>
     <option value="active"   {{ request('status')==='active'   ? 'selected':'' }}>{{ __('Active') }}</option>
     <option value="pending"  {{ request('status')==='pending'  ? 'selected':'' }}>{{ __('Pending') }}</option>
     <option value="inactive" {{ request('status')==='inactive' ? 'selected':'' }}>{{ __('Inactive') }}</option>
-  </select>
+  </x-select>
   @if(request('search') || request('status'))
   <a href="{{ route('admin.qaris.index') }}" class="btn btn-ghost btn-sm"><i class="fas fa-xmark"></i> {{ __('Clear') }}</a>
   @endif

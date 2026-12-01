@@ -295,12 +295,12 @@
       @csrf
       <label style="display:flex;flex-direction:column;gap:.3rem;font-size:.8rem;font-weight:600;flex:1;min-width:220px">
         {{ __('Qari') }}
-        <select name="qari_id" class="form-control" required>
+        <x-select name="qari_id" class="form-control" required>
           <option value="">{{ __('Choose a qari') }}</option>
           @foreach($autoQaris as $autoQari)
           <option value="{{ $autoQari->id }}" @selected(old('qari_id') == $autoQari->id)>{{ $autoQari->name }}</option>
           @endforeach
-        </select>
+        </x-select>
       </label>
       <label style="display:flex;flex-direction:column;gap:.3rem;font-size:.8rem;font-weight:600;width:120px">
         {{ __('Shorts') }}

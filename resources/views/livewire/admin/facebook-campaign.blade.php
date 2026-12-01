@@ -118,23 +118,23 @@
                 @if($this->campaigns->count() > 1)
                     <label>
                         <span>{{ __('Campaign') }}</span>
-                        <select wire:model.live="campaign">
+                        <x-select wire:model.live="campaign">
                             <option value="all">{{ __('Every campaign') }}</option>
                             @foreach($this->campaigns as $campaignItem)
                                 <option value="{{ $campaignItem->id }}">{{ $campaignItem->name }}</option>
                             @endforeach
-                        </select>
+                        </x-select>
                     </label>
                 @endif
                 @if(count($this->statusOptions) > 1)
                     <label>
                         <span>{{ __('Status') }}</span>
-                        <select wire:model.live="status">
+                        <x-select wire:model.live="status">
                             <option value="all">{{ __('Any status') }}</option>
                             @foreach($this->statusOptions as $statusOption)
                                 <option value="{{ $statusOption }}">{{ __(str($statusOption)->title()->toString()) }}</option>
                             @endforeach
-                        </select>
+                        </x-select>
                     </label>
                 @endif
                 @if($status !== 'all' || $category !== 'all' || trim($search) !== '')
@@ -294,11 +294,11 @@
                             <small class="fbr-field-hint">{{ __('Saved with the edited fields into the post instructions, so the next generated post learns from it.') }}</small>
                         </label>
                     @endif
-                    <label class="fbr-field fbr-span-2"><span>{{ __('Campaign') }} *</span><select wire:model="postCampaignId" class="form-control">@foreach($this->campaigns as $campaignItem)<option value="{{ $campaignItem->id }}">{{ $campaignItem->name }}</option>@endforeach</select>@error('postCampaignId')<small>{{ $message }}</small>@enderror</label>
+                    <label class="fbr-field fbr-span-2"><span>{{ __('Campaign') }} *</span><x-select wire:model="postCampaignId" class="form-control">@foreach($this->campaigns as $campaignItem)<option value="{{ $campaignItem->id }}">{{ $campaignItem->name }}</option>@endforeach</x-select>@error('postCampaignId')<small>{{ $message }}</small>@enderror</label>
                     <label class="fbr-field fbr-span-2"><span>{{ __('Internal title') }} *</span><input type="text" wire:model="postTitle" class="form-control" placeholder="{{ __('A clear title for the repository') }}">@error('postTitle')<small>{{ $message }}</small>@enderror</label>
-                    <label class="fbr-field"><span>{{ __('Status') }}</span><select wire:model.live="postStatus" class="form-control">@foreach(\App\Models\FacebookPost::STATUSES as $statusOption)<option value="{{ $statusOption }}">{{ __(str($statusOption)->title()->toString()) }}</option>@endforeach</select>@error('postStatus')<small>{{ $message }}</small>@enderror</label>
+                    <label class="fbr-field"><span>{{ __('Status') }}</span><x-select wire:model.live="postStatus" class="form-control">@foreach(\App\Models\FacebookPost::STATUSES as $statusOption)<option value="{{ $statusOption }}">{{ __(str($statusOption)->title()->toString()) }}</option>@endforeach</x-select>@error('postStatus')<small>{{ $message }}</small>@enderror</label>
                     <label class="fbr-field"><span>{{ __('Category') }}</span><input type="text" wire:model="postCategory" list="facebook-categories" class="form-control" placeholder="hadith"><datalist id="facebook-categories">@foreach(array_keys(\App\Models\FacebookPost::CATEGORIES) as $categoryOption)<option value="{{ $categoryOption }}"></option>@endforeach</datalist>@error('postCategory')<small>{{ $message }}</small>@enderror</label>
-                    <label class="fbr-field"><span>{{ __('Post length') }}</span><select wire:model="postLength" class="form-control"><option value="short">{{ __('Short') }}</option><option value="long">{{ __('Long') }}</option></select></label>
+                    <label class="fbr-field"><span>{{ __('Post length') }}</span><x-select wire:model="postLength" class="form-control"><option value="short">{{ __('Short') }}</option><option value="long">{{ __('Long') }}</option></x-select></label>
                     <label class="fbr-field"><span>{{ __('Suggested slot') }}</span><input type="text" wire:model="postPublishSlot" class="form-control" placeholder="{{ __('Monday evening') }}"></label>
                     @if($postStatus === 'scheduled')
                         <label class="fbr-field fbr-span-2"><span>{{ __('Scheduled for') }} * <em>({{ \App\Models\FacebookPost::slotTimezone() }})</em></span><input type="datetime-local" wire:model="postScheduledFor" class="form-control">@error('postScheduledFor')<small>{{ $message }}</small>@enderror</label>
@@ -312,7 +312,7 @@
                 <details class="fbr-form-advanced">
                     <summary><span><i class="fas fa-wand-magic-sparkles"></i> {{ __('Creative asset details') }}</span><small>{{ __('Optional') }}</small></summary>
                     <div class="fbr-form-grid">
-                        <label class="fbr-field"><span>{{ __('Aspect ratio') }}</span><select wire:model="postAspectRatio" class="form-control">@foreach(\App\Models\FacebookPost::ASPECT_RATIOS as $ratio)<option value="{{ $ratio }}">{{ $ratio }}</option>@endforeach</select></label>
+                        <label class="fbr-field"><span>{{ __('Aspect ratio') }}</span><x-select wire:model="postAspectRatio" class="form-control">@foreach(\App\Models\FacebookPost::ASPECT_RATIOS as $ratio)<option value="{{ $ratio }}">{{ $ratio }}</option>@endforeach</x-select></label>
                         <label class="fbr-field"><span>{{ __('Image file name') }}</span><input type="text" wire:model="postImageFile" class="form-control" placeholder="campaign-post.png">@error('postImageFile')<small>{{ $message }}</small>@enderror</label>
                         <label class="fbr-field fbr-span-2"><span>{{ __('Visual brief') }}</span><textarea wire:model="postVisualBrief" rows="3" class="form-control"></textarea></label>
                         <label class="fbr-field fbr-span-2"><span>{{ __('Image prompt') }}</span><textarea wire:model="postImagePrompt" rows="5" class="form-control" dir="ltr"></textarea></label>

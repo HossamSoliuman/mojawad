@@ -14,16 +14,16 @@
     <i class="fas fa-magnifying-glass"></i>
     <input type="text" name="search" value="{{ request('search') }}" placeholder="{{ __('Search shorts…') }}">
   </div>
-  <select name="type" class="f-select" onchange="this.form.submit()">
+  <x-select name="type" class="f-select" onchange="this.form.submit()">
     <option value="">{{ __('Type') }}: {{ __('All') }}</option>
     <option value="video" {{ request('type')==='video' ? 'selected':'' }}>{{ __('Video') }}</option>
     <option value="audio" {{ request('type')==='audio' ? 'selected':'' }}>{{ __('Audio') }}</option>
-  </select>
-  <select name="status" class="f-select" onchange="this.form.submit()">
+  </x-select>
+  <x-select name="status" class="f-select" onchange="this.form.submit()">
     <option value="">{{ __('Status') }}: {{ __('All') }}</option>
     <option value="active"   {{ request('status')==='active'   ? 'selected':'' }}>{{ __('Active') }}</option>
     <option value="inactive" {{ request('status')==='inactive' ? 'selected':'' }}>{{ __('Inactive') }}</option>
-  </select>
+  </x-select>
   @if(request('search') || request('status') || request('type'))
   <a href="{{ route('admin.shorts.index') }}" class="btn btn-ghost btn-sm"><i class="fas fa-xmark"></i> {{ __('Clear') }}</a>
   @endif

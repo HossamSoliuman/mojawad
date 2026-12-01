@@ -27,12 +27,12 @@
                 <input type="search" wire:model.live.debounce.350ms="search" placeholder="{{ __('Search by title or qari') }}" aria-label="{{ __('Search') }}">
             </label>
             @if($stage !== 'pick')
-                <select wire:model.live="qari" class="cb-select" aria-label="{{ __('Qari') }}">
+                <x-select wire:model.live="qari" class="cb-select" aria-label="{{ __('Qari') }}">
                     <option value="">{{ __('All qaris') }}</option>
                     @foreach($this->qaris as $q)
                         <option value="{{ $q->id }}" wire:key="lv-qari-{{ $q->id }}">{{ $q->name }}</option>
                     @endforeach
-                </select>
+                </x-select>
             @endif
         </div>
     </div>
@@ -209,11 +209,11 @@
                         </button>
                         <label class="lv-sort">
                             <i class="fas fa-arrow-down-wide-short" aria-hidden="true"></i>
-                            <select wire:model.live="sort" aria-label="{{ __('Sort') }}">
+                            <x-select wire:model.live="sort" aria-label="{{ __('Sort') }}">
                                 @foreach(\App\Livewire\Admin\LongVideos::SORTS as $key)
                                     <option value="{{ $key }}" wire:key="lv-sort-{{ $key }}">{{ \App\Livewire\Admin\LongVideos::sortName($key) }}</option>
                                 @endforeach
-                            </select>
+                            </x-select>
                         </label>
                     </div>
                 </div>

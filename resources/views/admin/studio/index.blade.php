@@ -32,12 +32,12 @@
     @csrf
     <div class="form-group">
       <label class="form-label"><i class="fas fa-microphone-lines"></i> {{ __('Qari') }} <span style="color:var(--red)">*</span></label>
-      <select name="qari_id" class="form-control" required>
+      <x-select name="qari_id" class="form-control" required>
         <option value="">{{ __('Select a qari…') }}</option>
         @foreach($qaris as $q)
         <option value="{{ $q->id }}" {{ old('qari_id') == $q->id ? 'selected' : '' }}>{{ $q->name }}</option>
         @endforeach
-      </select>
+      </x-select>
       @error('qari_id')<span class="form-error">{{ $message }}</span>@enderror
     </div>
 
@@ -56,12 +56,12 @@
     @csrf
     <div class="form-group">
       <label class="form-label"><i class="fas fa-microphone-lines"></i> {{ __('Qari') }} <span style="color:var(--red)">*</span></label>
-      <select name="qari_id" class="form-control" required>
+      <x-select name="qari_id" class="form-control" required>
         <option value="">{{ __('Select a qari…') }}</option>
         @foreach($qaris as $q)
         <option value="{{ $q->id }}" {{ old('qari_id') == $q->id ? 'selected' : '' }}>{{ $q->name }}</option>
         @endforeach
-      </select>
+      </x-select>
       @error('qari_id')<span class="form-error">{{ $message }}</span>@enderror
     </div>
 

@@ -32,19 +32,19 @@
     <div class="admin-form-grid">
       <div class="form-group" x-show="source==='upload'">
         <label class="form-label"><i class="fas fa-clapperboard"></i> {{ __('Type') }} <span style="color:var(--red)">*</span></label>
-        <select name="type" class="form-control" x-model="type">
+        <x-select name="type" class="form-control" x-model="type">
           <option value="video" {{ old('type','video')==='video' ? 'selected':'' }}>{{ __('Video') }}</option>
           <option value="audio" {{ old('type')==='audio' ? 'selected':'' }}>{{ __('Audio') }}</option>
-        </select>
+        </x-select>
       </div>
       <div class="form-group">
         <label class="form-label"><i class="fas fa-microphone-lines"></i> {{ __('Qari') }} <span style="color:var(--red)">*</span></label>
-        <select name="qari_id" class="form-control" required>
+        <x-select name="qari_id" class="form-control" required>
           <option value="">{{ __('Select a qari…') }}</option>
           @foreach($qaris as $q)
           <option value="{{ $q->id }}" {{ old('qari_id') == $q->id ? 'selected' : '' }}>{{ $q->name }}</option>
           @endforeach
-        </select>
+        </x-select>
         @error('qari_id')<span class="form-error">{{ $message }}</span>@enderror
       </div>
       <div class="form-group">
@@ -55,10 +55,10 @@
       </div>
       <div class="form-group">
         <label class="form-label"><i class="fas fa-circle-check"></i> {{ __('Status') }}</label>
-        <select name="status" class="form-control">
+        <x-select name="status" class="form-control">
           <option value="active"   {{ old('status','active')==='active'   ? 'selected':'' }}>{{ __('Active') }}</option>
           <option value="inactive" {{ old('status')==='inactive' ? 'selected':'' }}>{{ __('Inactive') }}</option>
-        </select>
+        </x-select>
       </div>
     </div>
 
