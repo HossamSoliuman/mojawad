@@ -3119,6 +3119,21 @@ body.adm .adm-toast {
 body.adm .adm-toast i { color: var(--adm-gold); }
 body.adm .adm-toast.is-error i { color: #fca5a5; }
 
+body.adm .adm-toast-action {
+  margin-inline-start: .3rem;
+  padding: .22rem .65rem;
+  border: 1px solid rgba(255,255,255,.22);
+  border-radius: 8px;
+  background: rgba(255,255,255,.08);
+  color: var(--adm-gold);
+  font: inherit;
+  font-size: .8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+body.adm .adm-toast-action:hover { background: rgba(255,255,255,.16); }
+
 
 /* Arabic letters must stay joined: no tracking in RTL */
 [dir="rtl"] body.adm .badge,

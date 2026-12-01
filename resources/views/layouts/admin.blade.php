@@ -150,14 +150,26 @@
   </div>{{-- /.admin-main --}}
 </div>{{-- /.admin-wrap --}}
 
-{{-- Toasts: Livewire components dispatch `admin-toast` with a message and a tone --}}
+{{-- Toasts: Livewire components dispatch `admin-toast` with a message, a tone and an optional action ({ label, event, params }) --}}
 <div class="adm-toasts" aria-live="polite"
-     x-data="{ toasts: [], push(detail) { const id = Date.now() + Math.random(); this.toasts.push({ id, message: detail.message, tone: detail.tone || 'success' }); setTimeout(() => this.toasts = this.toasts.filter(t => t.id !== id), 3600); } }"
+     x-data="{
+       toasts: [],
+       push(detail) {
+         const id = Date.now() + Math.random();
+         this.toasts.push({ id, message: detail.message, tone: detail.tone || 'success', action: detail.action || null });
+         setTimeout(() => this.dismiss(id), detail.action ? 7000 : 3600);
+       },
+       dismiss(id) { this.toasts = this.toasts.filter(t => t.id !== id) },
+       run(toast) { Livewire.dispatch(toast.action.event, toast.action.params || {}); this.dismiss(toast.id) },
+     }"
      @admin-toast.window="push($event.detail)">
   <template x-for="toast in toasts" :key="toast.id">
     <div class="adm-toast" :class="toast.tone === 'error' ? 'is-error' : ''" x-transition.opacity>
       <i class="fas" :class="toast.tone === 'error' ? 'fa-circle-exclamation' : 'fa-circle-check'"></i>
       <span x-text="toast.message"></span>
+      <template x-if="toast.action">
+        <button type="button" class="adm-toast-action" @click="run(toast)" x-text="toast.action.label"></button>
+      </template>
     </div>
   </template>
 </div>
