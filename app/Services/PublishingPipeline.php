@@ -17,6 +17,39 @@ class PublishingPipeline
 {
     public const PLATFORMS = ['youtube', 'facebook', 'podcast'];
 
+    /** The render steps in the order the chain runs them. */
+    public const STEPS = ['subtitles', 'cover', 'audio', 'video'];
+
+    /**
+     * Record the step a recitation's render has reached, so the long videos
+     * page can show its progress. Kept in the cache: it only matters while
+     * the render runs.
+     */
+    public static function markStep(int $tilawaId, string $step): void
+    {
+        Cache::put(self::stepKey($tilawaId), $step, now()->addDay());
+    }
+
+    /**
+     * The step a running render has reached, or null while it still waits in
+     * the queue.
+     */
+    public static function stepOf(int $tilawaId): ?string
+    {
+        return Cache::get(self::stepKey($tilawaId));
+    }
+
+    public static function stepLabel(string $step): string
+    {
+        return match ($step) {
+            'subtitles' => __('Aligning the subtitles'),
+            'cover' => __('Drawing the cover'),
+            'audio' => __('Mastering the audio'),
+            'video' => __('Rendering the video'),
+            default => $step,
+        };
+    }
+
     /**
      * Dispatch the brand chain. Subtitles + cover only need the ayah range, the
      * master embeds the cover, and the video needs the master + subtitles — so
@@ -24,6 +57,8 @@ class PublishingPipeline
      */
     public function prepare(Tilawa $tilawa): void
     {
+        Cache::forget(self::stepKey($tilawa->id));
+
         $tilawa->update(['brand_status' => 'processing', 'brand_error' => null]);
 
         Bus::chain([
@@ -63,6 +98,11 @@ class PublishingPipeline
                 'podcast' => $this->completePodcast($tilawa, $publication),
             };
         }
+    }
+
+    private static function stepKey(int $tilawaId): string
+    {
+        return "long-video:render-step:{$tilawaId}";
     }
 
     private function completePodcast(Tilawa $tilawa, Delivery $publication): void

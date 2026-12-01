@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\Tilawa;
 use App\Services\AudioMasteringService;
+use App\Services\PublishingPipeline;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Storage;
@@ -20,6 +21,8 @@ class MasterTilawaAudio implements ShouldQueue
 
     public function handle(AudioMasteringService $mastering): void
     {
+        PublishingPipeline::markStep($this->tilawaId, 'audio');
+
         $tilawa = Tilawa::with('qari')->find($this->tilawaId);
 
         if ($tilawa === null) {

@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\Tilawa;
 use App\Services\BrandCoverService;
+use App\Services\PublishingPipeline;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Storage;
@@ -20,6 +21,8 @@ class RenderBrandCover implements ShouldQueue
 
     public function handle(BrandCoverService $covers): void
     {
+        PublishingPipeline::markStep($this->tilawaId, 'cover');
+
         $tilawa = Tilawa::with('qari')->find($this->tilawaId);
 
         if ($tilawa === null) {

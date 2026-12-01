@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\Tilawa;
 use App\Services\CardVideoRenderer;
+use App\Services\PublishingPipeline;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Storage;
@@ -25,6 +26,8 @@ class RenderBrandedVideo implements ShouldQueue
      */
     public function handle(CardVideoRenderer $renderer): void
     {
+        PublishingPipeline::markStep($this->tilawaId, 'video');
+
         $tilawa = Tilawa::with('qari')->find($this->tilawaId);
 
         if ($tilawa === null) {

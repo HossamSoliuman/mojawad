@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\Tilawa;
+use App\Services\PublishingPipeline;
 use App\Services\SubtitleAlignService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -25,6 +26,8 @@ class AlignSubtitles implements ShouldQueue
      */
     public function handle(SubtitleAlignService $aligner): void
     {
+        PublishingPipeline::markStep($this->tilawaId, 'subtitles');
+
         $tilawa = Tilawa::find($this->tilawaId);
 
         if ($tilawa === null) {
