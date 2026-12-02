@@ -1,0 +1,1906 @@
+/**
+ * The short editor. The timeline runs over the whole recitation: the short
+ * is the stretch between `in` and `out` with the cut ranges taken out. Two
+ * players share the playhead: the recitation itself (free listening, cuts
+ * skipped inside the short) and a server-made copy of the cut short, which
+ * plays the joins gaplessly exactly as the render will.
+ */
+
+const PEAK_RATE = 100;
+const MIN_SPAN = 1.5;
+const SNAP_PX = 8;
+const HISTORY_LIMIT = 150;
+const SAVE_DELAY = 900;
+const PREVIEW_DELAY = 450;
+const POLL_DELAY = 2500;
+const LINE_GAP = 1.6;
+const HOLD = 6;
+const HOLD_SINGLE = 1.2;
+const MIN_REGION = 0.5;
+const MIN_CUT = 0.05;
+
+const INDIC = { '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4', '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9', '٫': '.', '،': ',' };
+
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+const round3 = (value) => Math.round(value * 1000) / 1000;
+
+function shortEditor(config, i18n) {
+    let peaks = null;
+    let pauses = [];
+    let srcAudio = null;
+    let shortAudio = null;
+    let frame = null;
+    let drag = null;
+    let saveTimer = null;
+    let previewTimer = null;
+    let pollTimer = null;
+    let clockTimer = null;
+    let drawQueued = false;
+    let saving = false;
+    let saveAgain = false;
+    let wire = null;
+    let engine = null;
+    let stopAt = null;
+    let previewKey = null;
+    let wordsVersion = 0;
+    let linesCache = { key: null, lines: [] };
+    let stageKey = '';
+    let observer = null;
+    let loopId = 0;
+
+    return {
+        config,
+        i18n,
+        edit: { in: config.edit.in, out: config.edit.out, cuts: config.edit.cuts.map((cut) => [cut[0], cut[1]]) },
+        look: JSON.parse(JSON.stringify(config.look)),
+        words: (config.words || []).map((word) => ({ ...word })),
+        subtitles: { state: config.subtitles.state, error: config.subtitles.error, covered: config.subtitles.covered },
+        backgrounds: config.backgrounds,
+        tab: 'audio',
+        view: { start: 0, end: 60 },
+        playhead: config.edit.in,
+        playing: false,
+        selection: null,
+        selectedCut: null,
+        cutMark: null,
+        hoverTime: null,
+        snap: true,
+        pauseKeep: 0.35,
+        history: [],
+        future: [],
+        saveState: 'saved',
+        previewLoading: false,
+        peaksReady: false,
+        peaksFailed: false,
+        currentWordId: null,
+        currentLine: null,
+        stageScale: 0.25,
+        tap: { on: false, index: 0 },
+        making: false,
+        uploading: false,
+        confirmDiscard: false,
+        removingBackground: null,
+        shortcutsOpen: false,
+        workingSince: null,
+        now: Date.now(),
+
+        // ── Setup ───────────────────────────────────────────────────
+
+        init() {
+            wire = this.$wire;
+            frame = config.frame;
+
+            srcAudio = new Audio();
+            srcAudio.preload = 'auto';
+            srcAudio.src = config.tilawa.audio;
+            shortAudio = new Audio();
+            shortAudio.preload = 'auto';
+
+            this.normalizeEdit();
+            this.fitRegion(false);
+            this.loadPeaks();
+            this.schedulePreview(0);
+
+            observer = new ResizeObserver(() => this.resize());
+            observer.observe(this.$refs.track);
+            observer.observe(this.$refs.overview);
+            observer.observe(this.$refs.stage);
+
+            this.$watch('look', () => {
+                this.markDirty();
+                this.updateStage(true);
+            });
+            this.$watch('view', () => this.requestDraw());
+
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'hidden' && this.saveState !== 'saved') {
+                    this.saveNow();
+                }
+            });
+
+            if (this.subtitles.state === 'working') {
+                this.pollSubtitles();
+            }
+
+            this.$nextTick(() => {
+                this.resize();
+                this.updateHeads();
+                this.updateStage(true);
+            });
+        },
+
+        async loadPeaks() {
+            try {
+                const response = await fetch(config.tilawa.peaks, { credentials: 'same-origin' });
+
+                if (! response.ok) {
+                    throw new Error(response.statusText);
+                }
+
+                peaks = new Uint8Array(await response.arrayBuffer());
+                pauses = this.detectPauses(peaks);
+                this.peaksReady = true;
+                this.requestDraw();
+            } catch (error) {
+                this.peaksFailed = true;
+            }
+        },
+
+        /**
+         * Quiet stretches of at least 0.45s, well under the reciter's voice
+         * level (the 80th percentile of the envelope, less 10 dB).
+         */
+        detectPauses(values) {
+            const sample = [];
+
+            for (let i = 0; i < values.length; i += 7) {
+                sample.push(values[i]);
+            }
+
+            sample.sort((a, b) => a - b);
+
+            const voice = sample[Math.floor(sample.length * 0.8)] || 1;
+            const threshold = voice * 0.316;
+            const found = [];
+            let open = null;
+
+            for (let i = 0; i < values.length; i++) {
+                if (values[i] < threshold) {
+                    if (open === null) {
+                        open = i;
+                    }
+                } else if (open !== null) {
+                    found.push([open, i]);
+                    open = null;
+                }
+            }
+
+            if (open !== null) {
+                found.push([open, values.length]);
+            }
+
+            const merged = [];
+
+            for (const stretch of found) {
+                const last = merged[merged.length - 1];
+
+                if (last && stretch[0] - last[1] <= 15) {
+                    last[1] = stretch[1];
+                } else {
+                    merged.push([...stretch]);
+                }
+            }
+
+            return merged
+                .filter((stretch) => stretch[1] - stretch[0] >= 45)
+                .map((stretch) => [stretch[0] / PEAK_RATE, stretch[1] / PEAK_RATE]);
+        },
+
+        resize() {
+            const dpr = window.devicePixelRatio || 1;
+
+            for (const [ref, canvasRef] of [['track', 'wave'], ['overview', 'overviewCanvas']]) {
+                const box = this.$refs[ref].getBoundingClientRect();
+                const canvas = this.$refs[canvasRef];
+
+                canvas.width = Math.max(1, Math.round(box.width * dpr));
+                canvas.height = Math.max(1, Math.round(box.height * dpr));
+                canvas.style.width = box.width + 'px';
+                canvas.style.height = box.height + 'px';
+            }
+
+            this.stageScale = this.$refs.stage.getBoundingClientRect().width / frame.width;
+            this.requestDraw();
+            this.updateHeads();
+        },
+
+        // ── The cut ─────────────────────────────────────────────────
+
+        segments() {
+            const segments = [];
+            let cursor = this.edit.in;
+
+            for (const [from, to] of this.edit.cuts) {
+                if (from > cursor) {
+                    segments.push([cursor, from]);
+                }
+
+                cursor = Math.max(cursor, to);
+            }
+
+            if (this.edit.out > cursor) {
+                segments.push([cursor, this.edit.out]);
+            }
+
+            return segments;
+        },
+
+        shortLength() {
+            return this.segments().reduce((sum, [from, to]) => sum + to - from, 0);
+        },
+
+        toOutput(time) {
+            let offset = 0;
+
+            for (const [from, to] of this.segments()) {
+                if (time >= from && time <= to) {
+                    return offset + time - from;
+                }
+
+                offset += to - from;
+            }
+
+            return null;
+        },
+
+        toSource(output) {
+            let offset = 0;
+            const segments = this.segments();
+
+            for (const [from, to] of segments) {
+                if (output < offset + to - from) {
+                    return from + Math.max(0, output - offset);
+                }
+
+                offset += to - from;
+            }
+
+            return segments.length ? segments[segments.length - 1][1] : this.edit.in;
+        },
+
+        outputSpan(from, to) {
+            let start = null;
+            let end = null;
+            let offset = 0;
+
+            for (const [segmentFrom, segmentTo] of this.segments()) {
+                const overlapFrom = Math.max(from, segmentFrom);
+                const overlapTo = Math.min(to, segmentTo);
+
+                if (overlapTo > overlapFrom) {
+                    if (start === null) {
+                        start = offset + overlapFrom - segmentFrom;
+                    }
+
+                    end = offset + overlapTo - segmentFrom;
+                }
+
+                offset += segmentTo - segmentFrom;
+            }
+
+            return start === null ? null : [start, end];
+        },
+
+        cutAt(time) {
+            return this.edit.cuts.find(([from, to]) => time >= from && time < to) || null;
+        },
+
+        inRegion(time) {
+            return time >= this.edit.in - 0.001 && time < this.edit.out;
+        },
+
+        editKey() {
+            return JSON.stringify([round3(this.edit.in), round3(this.edit.out), this.edit.cuts.map((cut) => [round3(cut[0]), round3(cut[1])])]);
+        },
+
+        lengthState() {
+            const length = this.shortLength();
+
+            if (length > config.maxLength + 0.01) {
+                return 'long';
+            }
+
+            return length < config.minLength ? 'short' : 'ok';
+        },
+
+        lengthNote() {
+            const state = this.lengthState();
+
+            if (state === 'long') {
+                return i18n.tooLong + ' · ' + (this.shortLength() - config.maxLength).toFixed(1) + 's';
+            }
+
+            return state === 'short' ? i18n.tooShort : '/ ' + config.maxLength + 's';
+        },
+
+        normalizeEdit() {
+            const total = config.tilawa.duration;
+
+            this.edit.in = round3(clamp(this.edit.in, 0, Math.max(0, total - MIN_REGION)));
+            this.edit.out = round3(clamp(this.edit.out, this.edit.in + MIN_REGION, total));
+
+            const cuts = this.edit.cuts
+                .map(([a, b]) => [clamp(Math.min(a, b), this.edit.in, this.edit.out), clamp(Math.max(a, b), this.edit.in, this.edit.out)])
+                .filter(([a, b]) => b - a >= MIN_CUT)
+                .sort((a, b) => a[0] - b[0]);
+            const merged = [];
+
+            for (const cut of cuts) {
+                const last = merged[merged.length - 1];
+
+                if (last && cut[0] <= last[1] + 0.02) {
+                    last[1] = Math.max(last[1], cut[1]);
+                } else {
+                    merged.push([round3(cut[0]), round3(cut[1])]);
+                }
+            }
+
+            this.edit.cuts = merged.map(([a, b]) => [round3(a), round3(b)]);
+
+            if (this.selectedCut !== null && this.selectedCut >= this.edit.cuts.length) {
+                this.selectedCut = null;
+            }
+        },
+
+        // ── History ─────────────────────────────────────────────────
+
+        snapshot() {
+            this.history.push(JSON.stringify({ edit: this.edit, words: this.words }));
+
+            if (this.history.length > HISTORY_LIMIT) {
+                this.history.shift();
+            }
+
+            this.future = [];
+        },
+
+        change(mutate) {
+            this.snapshot();
+            mutate();
+            this.afterEdit();
+        },
+
+        afterEdit() {
+            this.normalizeEdit();
+            this.touchWords(false);
+            this.markDirty();
+            this.schedulePreview();
+            this.requestDraw();
+            this.updateStage(true);
+        },
+
+        restore(state) {
+            const parsed = JSON.parse(state);
+
+            this.edit = parsed.edit;
+            this.words = parsed.words;
+            this.selectedCut = null;
+            this.selection = null;
+            this.afterEdit();
+        },
+
+        undo() {
+            if (! this.history.length) {
+                return this.toast(i18n.nothingToUndo, 'error');
+            }
+
+            this.future.push(JSON.stringify({ edit: this.edit, words: this.words }));
+            this.restore(this.history.pop());
+            this.toast(i18n.undone);
+        },
+
+        redo() {
+            if (! this.future.length) {
+                return this.toast(i18n.nothingToRedo, 'error');
+            }
+
+            this.history.push(JSON.stringify({ edit: this.edit, words: this.words }));
+            this.restore(this.future.pop());
+            this.toast(i18n.redone);
+        },
+
+        // ── Saving ──────────────────────────────────────────────────
+
+        payload() {
+            const payload = {
+                edit: { in: this.edit.in, out: this.edit.out, cuts: this.edit.cuts },
+                look: this.look,
+            };
+
+            if (this.subtitles.state !== 'working') {
+                payload.words = this.words;
+            }
+
+            return JSON.parse(JSON.stringify(payload));
+        },
+
+        markDirty() {
+            this.saveState = 'dirty';
+            clearTimeout(saveTimer);
+            saveTimer = setTimeout(() => this.saveNow(), SAVE_DELAY);
+        },
+
+        touchLook() {
+            this.markDirty();
+        },
+
+        async saveNow() {
+            clearTimeout(saveTimer);
+
+            if (saving) {
+                saveAgain = true;
+
+                return;
+            }
+
+            saving = true;
+            this.saveState = 'saving';
+
+            try {
+                await wire.save(this.payload());
+                this.saveState = saveAgain ? 'dirty' : 'saved';
+            } catch (error) {
+                this.saveState = 'error';
+                saveTimer = setTimeout(() => this.saveNow(), 4000);
+            } finally {
+                saving = false;
+
+                if (saveAgain) {
+                    saveAgain = false;
+                    this.saveNow();
+                }
+            }
+        },
+
+        saveLabel() {
+            return {
+                saved: i18n.saved,
+                saving: i18n.saving,
+                dirty: i18n.unsaved,
+                error: i18n.saveFailed,
+            }[this.saveState];
+        },
+
+        async make() {
+            if (this.making) {
+                return;
+            }
+
+            this.pause();
+            this.making = true;
+            clearTimeout(saveTimer);
+
+            try {
+                await wire.make(this.payload());
+            } finally {
+                this.making = false;
+            }
+        },
+
+        discardDraft() {
+            clearTimeout(saveTimer);
+            wire.discard();
+        },
+
+        // ── Preview audio ───────────────────────────────────────────
+
+        schedulePreview(delay = PREVIEW_DELAY) {
+            const key = this.editKey();
+
+            clearTimeout(previewTimer);
+
+            if (key === previewKey) {
+                return;
+            }
+
+            if (engine === 'short') {
+                this.pause();
+            }
+
+            previewTimer = setTimeout(async () => {
+                if (this.shortLength() <= 0) {
+                    return;
+                }
+
+                this.previewLoading = true;
+
+                try {
+                    const url = await wire.previewAudio({ in: this.edit.in, out: this.edit.out, cuts: this.edit.cuts });
+
+                    if (url && key === this.editKey()) {
+                        shortAudio.src = url;
+                        shortAudio.load();
+                        previewKey = key;
+                    }
+                } finally {
+                    this.previewLoading = false;
+                }
+            }, delay);
+        },
+
+        previewReady() {
+            return previewKey !== null && previewKey === this.editKey();
+        },
+
+        // ── Playback ────────────────────────────────────────────────
+
+        togglePlay() {
+            if (this.playing) {
+                return this.pause();
+            }
+
+            this.play(this.playhead >= this.edit.out - 0.05 && this.playhead < this.edit.out + 0.05 ? this.edit.in : this.playhead);
+        },
+
+        play(from) {
+            if (this.inRegion(from) && this.previewReady()) {
+                const output = this.toOutput(from) ?? this.toOutput(this.cutAt(from)?.[1] ?? from) ?? 0;
+
+                return this.startShort(output);
+            }
+
+            this.startSource(from, this.inRegion(from) ? this.edit.out : null);
+        },
+
+        playShort() {
+            if (this.playing) {
+                return this.pause();
+            }
+
+            if (this.previewReady()) {
+                return this.startShort(0);
+            }
+
+            this.startSource(this.edit.in, this.edit.out);
+        },
+
+        startShort(output) {
+            this.stopAudio();
+            engine = 'short';
+            stopAt = null;
+            shortAudio.currentTime = Math.max(0, output);
+            shortAudio.play().catch(() => this.pause());
+            this.playing = true;
+            this.loop();
+        },
+
+        startSource(time, until = null) {
+            this.stopAudio();
+            engine = 'source';
+            stopAt = until;
+            srcAudio.currentTime = clamp(time, 0, config.tilawa.duration);
+            srcAudio.play().catch(() => this.pause());
+            this.playing = true;
+            this.loop();
+        },
+
+        stopAudio() {
+            srcAudio.pause();
+            shortAudio.pause();
+        },
+
+        pause() {
+            this.stopAudio();
+            this.playing = false;
+            engine = null;
+            stopAt = null;
+        },
+
+        loop() {
+            const id = ++loopId;
+            const tick = () => {
+                if (! this.playing || id !== loopId) {
+                    return;
+                }
+
+                if (engine === 'short') {
+                    const output = shortAudio.currentTime;
+
+                    this.playhead = this.toSource(output);
+
+                    if (shortAudio.ended || output >= this.shortLength() - 0.02) {
+                        this.pause();
+                        this.playhead = this.edit.out;
+                    }
+                } else if (engine === 'source') {
+                    let time = srcAudio.currentTime;
+                    const cut = this.inRegion(time) ? this.cutAt(time) : null;
+
+                    if (cut) {
+                        srcAudio.currentTime = cut[1];
+                        time = cut[1];
+                    }
+
+                    this.playhead = time;
+
+                    if ((stopAt !== null && time >= stopAt) || srcAudio.ended) {
+                        this.pause();
+                        this.playhead = stopAt ?? time;
+                    }
+                }
+
+                this.followPlayhead();
+                this.updateHeads();
+                this.updateStage();
+
+                requestAnimationFrame(tick);
+            };
+
+            requestAnimationFrame(tick);
+        },
+
+        seek(time) {
+            const wasPlaying = this.playing;
+
+            this.playhead = clamp(time, 0, config.tilawa.duration);
+
+            if (wasPlaying) {
+                this.play(this.playhead);
+            }
+
+            this.ensureVisible(this.playhead);
+            this.updateHeads();
+            this.updateStage();
+        },
+
+        outputNow() {
+            if (engine === 'short') {
+                return shortAudio.currentTime;
+            }
+
+            return this.toOutput(this.playhead);
+        },
+
+        // ── Timeline view ───────────────────────────────────────────
+
+        span() {
+            return this.view.end - this.view.start;
+        },
+
+        pct(time) {
+            return (time - this.view.start) / this.span() * 100;
+        },
+
+        spanStyle(from, to) {
+            const span = this.span();
+            const a = Math.max(from, this.view.start - span);
+            const b = Math.min(to, this.view.end + span);
+
+            if (b <= a) {
+                return 'display:none';
+            }
+
+            return `left:${this.pct(a)}%;width:${(b - a) / span * 100}%`;
+        },
+
+        overviewStyle(from, to) {
+            const total = config.tilawa.duration || 1;
+
+            return `left:${from / total * 100}%;width:${Math.max(0.15, (to - from) / total * 100)}%`;
+        },
+
+        setView(start, span) {
+            const total = config.tilawa.duration;
+
+            span = clamp(span, Math.min(MIN_SPAN, total), total);
+            start = clamp(start, 0, Math.max(0, total - span));
+            this.view = { start, end: start + span };
+            this.updateHeads();
+        },
+
+        zoomBy(factor, center = null) {
+            const span = this.span();
+            const anchor = center ?? (this.playhead >= this.view.start && this.playhead <= this.view.end ? this.playhead : this.view.start + span / 2);
+            const next = clamp(span * factor, Math.min(MIN_SPAN, config.tilawa.duration), config.tilawa.duration);
+
+            this.setView(anchor - (anchor - this.view.start) * (next / span), next);
+        },
+
+        fitRegion(pad = true) {
+            const length = this.edit.out - this.edit.in;
+            const span = pad ? length * 1.12 + 2 : length * 1.25 + 4;
+
+            this.setView(this.edit.in - (span - length) / 2, span);
+        },
+
+        fitAll() {
+            this.setView(0, config.tilawa.duration);
+        },
+
+        ensureVisible(time) {
+            const span = this.span();
+
+            if (time < this.view.start || time > this.view.end) {
+                this.setView(time - span * 0.2, span);
+            }
+        },
+
+        followPlayhead() {
+            const span = this.span();
+
+            if (this.playhead > this.view.end - span * 0.04 || this.playhead < this.view.start) {
+                this.setView(this.playhead - span * 0.1, span);
+            }
+        },
+
+        timeAt(clientX, element = this.$refs.track) {
+            const box = element.getBoundingClientRect();
+
+            return this.view.start + clamp((clientX - box.left) / box.width, 0, 1) * this.span();
+        },
+
+        updateHeads() {
+            const line = this.$refs.playheadLine;
+            const inView = this.playhead >= this.view.start && this.playhead <= this.view.end;
+
+            if (line) {
+                line.style.display = inView ? 'block' : 'none';
+                line.style.left = this.pct(this.playhead) + '%';
+            }
+
+            if (this.$refs.overviewHead) {
+                this.$refs.overviewHead.style.left = (this.playhead / (config.tilawa.duration || 1) * 100) + '%';
+            }
+
+            if (this.$refs.srcTime) {
+                this.$refs.srcTime.textContent = this.clock(this.playhead, 2);
+            }
+
+            if (this.$refs.outTime) {
+                const output = this.outputNow();
+
+                this.$refs.outTime.textContent = output === null ? '—' : this.clock(output, 1);
+            }
+        },
+
+        // ── Drawing ─────────────────────────────────────────────────
+
+        requestDraw() {
+            if (drawQueued) {
+                return;
+            }
+
+            drawQueued = true;
+            requestAnimationFrame(() => {
+                drawQueued = false;
+                this.drawWave();
+                this.drawOverview();
+            });
+        },
+
+        colorAt(time) {
+            if (time < this.edit.in || time > this.edit.out) {
+                return 0;
+            }
+
+            return this.cutAt(time) ? 2 : 1;
+        },
+
+        drawColumns(canvas, start, end, top) {
+            const context = canvas.getContext('2d');
+            const width = canvas.width;
+            const height = canvas.height;
+            const middle = top + (height - top) / 2;
+            const reach = (height - top) / 2 - 2;
+            const palette = ['rgba(255,255,255,.2)', '#e9c46a', 'rgba(239,68,68,.55)'];
+            const span = end - start;
+
+            context.clearRect(0, 0, width, height);
+
+            if (! peaks) {
+                return context;
+            }
+
+            const runs = [[], [], []];
+
+            for (let x = 0; x < width; x++) {
+                const t0 = start + x / width * span;
+                const t1 = start + (x + 1) / width * span;
+                const from = Math.max(0, Math.floor(t0 * PEAK_RATE));
+                const to = Math.min(peaks.length, Math.max(from + 1, Math.ceil(t1 * PEAK_RATE)));
+                let peak = 0;
+
+                for (let i = from; i < to; i++) {
+                    if (peaks[i] > peak) {
+                        peak = peaks[i];
+                    }
+                }
+
+                const half = Math.max(0.5, peak / 255 * reach);
+
+                runs[this.colorAt((t0 + t1) / 2)].push([x, middle - half, half * 2]);
+            }
+
+            runs.forEach((bars, index) => {
+                context.fillStyle = palette[index];
+
+                for (const [x, y, h] of bars) {
+                    context.fillRect(x, y, 1, h);
+                }
+            });
+
+            return context;
+        },
+
+        drawWave() {
+            const canvas = this.$refs.wave;
+            const dpr = window.devicePixelRatio || 1;
+            const rulerHeight = Math.round(18 * dpr);
+            const context = this.drawColumns(canvas, this.view.start, this.view.end, rulerHeight);
+            const span = this.span();
+            const width = canvas.width;
+            const steps = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800];
+            const step = steps.find((candidate) => candidate / span * width >= 80 * dpr) ?? 1800;
+            const decimals = step < 1 ? 1 : 0;
+
+            context.fillStyle = 'rgba(255,255,255,.04)';
+            context.fillRect(0, 0, width, rulerHeight);
+            context.fillStyle = 'rgba(255,255,255,.45)';
+            context.strokeStyle = 'rgba(255,255,255,.18)';
+            context.font = `${10 * dpr}px system-ui, sans-serif`;
+            context.textBaseline = 'middle';
+            context.lineWidth = 1;
+
+            for (let tick = Math.ceil(this.view.start / step) * step; tick <= this.view.end; tick += step) {
+                const x = Math.round((tick - this.view.start) / span * width) + 0.5;
+
+                context.beginPath();
+                context.moveTo(x, rulerHeight - 6 * dpr);
+                context.lineTo(x, rulerHeight);
+                context.stroke();
+                context.fillText(this.clock(tick, decimals), x + 4 * dpr, rulerHeight / 2);
+            }
+        },
+
+        drawOverview() {
+            this.drawColumns(this.$refs.overviewCanvas, 0, config.tilawa.duration, 0);
+        },
+
+        // ── Pauses ──────────────────────────────────────────────────
+
+        regionPauses() {
+            if (! this.peaksReady) {
+                return [];
+            }
+
+            const keep = this.pauseKeep;
+
+            return pauses
+                .map(([from, to]) => [Math.max(from, this.edit.in), Math.min(to, this.edit.out)])
+                .filter(([from, to]) => to - from > keep + 0.1)
+                .map(([from, to]) => [from, to, this.uncutLength(from, to)])
+                .filter(([, , kept]) => kept > keep + 0.1)
+                .map(([from, to]) => [from, to]);
+        },
+
+        visiblePauses() {
+            return this.regionPauses().filter(([from, to]) => to > this.view.start && from < this.view.end).slice(0, 400);
+        },
+
+        uncutLength(from, to) {
+            let cut = 0;
+
+            for (const [a, b] of this.edit.cuts) {
+                cut += Math.max(0, Math.min(b, to) - Math.max(a, from));
+            }
+
+            return to - from - cut;
+        },
+
+        cutPause(pause, record = true) {
+            const half = this.pauseKeep / 2;
+            const range = [pause[0] + half, pause[1] - half];
+
+            if (range[1] - range[0] < MIN_CUT) {
+                return false;
+            }
+
+            if (record) {
+                this.change(() => this.edit.cuts.push(range));
+                this.toast(i18n.cutAdded);
+            } else {
+                this.edit.cuts.push(range);
+            }
+
+            return true;
+        },
+
+        shortenPauses() {
+            const found = this.regionPauses();
+
+            if (! found.length) {
+                return this.toast(i18n.noPauses, 'error');
+            }
+
+            let count = 0;
+
+            this.change(() => {
+                for (const pause of found) {
+                    count += this.cutPause(pause, false) ? 1 : 0;
+                }
+            });
+
+            this.toast(i18n.pausesShortened.replace(':count', count));
+        },
+
+        // ── Cuts and bounds ─────────────────────────────────────────
+
+        addCut(from, to) {
+            if (Math.abs(to - from) < MIN_CUT) {
+                return;
+            }
+
+            this.change(() => this.edit.cuts.push([Math.min(from, to), Math.max(from, to)]));
+            this.toast(i18n.cutAdded);
+        },
+
+        cutKey() {
+            if (this.selection) {
+                return this.cutSelection();
+            }
+
+            if (this.cutMark === null) {
+                this.cutMark = this.playhead;
+
+                return this.toast(i18n.markCut);
+            }
+
+            this.addCut(this.cutMark, this.playhead);
+            this.cutMark = null;
+        },
+
+        cutSelection() {
+            if (! this.selection) {
+                return this.toast(i18n.selectFirst, 'error');
+            }
+
+            this.addCut(this.selection.from, this.selection.to);
+            this.selection = null;
+        },
+
+        keepSelection() {
+            if (! this.selection) {
+                return this.toast(i18n.selectFirst, 'error');
+            }
+
+            const { from, to } = this.selection;
+
+            this.change(() => {
+                this.edit.in = from;
+                this.edit.out = to;
+            });
+            this.selection = null;
+            this.toast(i18n.keptSelection);
+        },
+
+        playSelection() {
+            if (! this.selection) {
+                return this.toast(i18n.selectFirst, 'error');
+            }
+
+            this.startSource(this.selection.from, this.selection.to);
+        },
+
+        removeCut(index) {
+            this.change(() => this.edit.cuts.splice(index, 1));
+            this.selectedCut = null;
+            this.toast(i18n.cutRemoved);
+        },
+
+        clearCuts() {
+            this.change(() => {
+                this.edit.cuts = [];
+            });
+            this.selectedCut = null;
+        },
+
+        selectCut(index) {
+            this.selectedCut = index;
+            this.ensureVisible(this.edit.cuts[index][0]);
+        },
+
+        hearCut(index) {
+            const [from, to] = this.edit.cuts[index];
+
+            this.selectedCut = index;
+            this.startSource(Math.max(this.edit.in, from - 2), Math.min(this.edit.out, to + 2));
+        },
+
+        setBound(which, time) {
+            this.change(() => {
+                if (which === 'in') {
+                    this.edit.in = clamp(time, 0, this.edit.out - MIN_REGION);
+                } else {
+                    this.edit.out = clamp(time, this.edit.in + MIN_REGION, config.tilawa.duration);
+                }
+            });
+            this.toast(which === 'in' ? i18n.inSet : i18n.outSet);
+        },
+
+        nudgeBound(which, delta) {
+            this.change(() => {
+                this.edit[which] += delta;
+
+                if (which === 'in') {
+                    this.edit.in = clamp(this.edit.in, 0, this.edit.out - MIN_REGION);
+                } else {
+                    this.edit.out = clamp(this.edit.out, this.edit.in + MIN_REGION, config.tilawa.duration);
+                }
+            });
+            this.ensureVisible(this.edit[which]);
+        },
+
+        typeBound(which, text) {
+            const time = this.parseClock(text);
+
+            if (time !== null) {
+                this.setBound(which, time);
+                this.ensureVisible(this.edit[which]);
+            }
+        },
+
+        // ── Pointer work on the timeline ────────────────────────────
+
+        trackDown(event) {
+            if (event.button !== 0) {
+                return;
+            }
+
+            const time = this.timeAt(event.clientX);
+
+            drag = { kind: 'pending', x: event.clientX, time };
+            this.listen();
+        },
+
+        trackHover(event) {
+            if (! drag) {
+                this.hoverTime = this.timeAt(event.clientX);
+            }
+        },
+
+        trackDouble(event) {
+            this.selection = null;
+            this.play(this.timeAt(event.clientX));
+        },
+
+        cutDown(event, index) {
+            this.selectedCut = index;
+            drag = { kind: 'pending', x: event.clientX, time: this.timeAt(event.clientX) };
+            this.listen();
+        },
+
+        wordDown(event, id) {
+            this.seek(this.words[id].start);
+        },
+
+        dragStart(event, kind, index = null) {
+            if (event.button !== 0) {
+                return;
+            }
+
+            this.snapshot();
+            drag = { kind, index };
+
+            if (kind === 'word') {
+                const previous = this.words[index - 1];
+
+                drag.joined = previous && previous.end >= this.words[index].start - 0.06;
+            }
+
+            this.listen();
+        },
+
+        listen() {
+            const move = (event) => this.dragMove(event);
+            const up = (event) => {
+                window.removeEventListener('pointermove', move);
+                window.removeEventListener('pointerup', up);
+                this.dragEnd(event);
+            };
+
+            window.addEventListener('pointermove', move);
+            window.addEventListener('pointerup', up);
+        },
+
+        snapTime(time, event) {
+            if (! this.snap || event.altKey) {
+                return time;
+            }
+
+            const reach = SNAP_PX / this.$refs.track.getBoundingClientRect().width * this.span();
+            const targets = [this.playhead];
+
+            for (const [from, to] of pauses) {
+                if (to >= this.view.start && from <= this.view.end) {
+                    targets.push(from, to);
+                }
+            }
+
+            let best = time;
+            let distance = reach;
+
+            for (const target of targets) {
+                if (Math.abs(target - time) < distance) {
+                    distance = Math.abs(target - time);
+                    best = target;
+                }
+            }
+
+            return best;
+        },
+
+        dragMove(event) {
+            if (! drag) {
+                return;
+            }
+
+            const raw = this.timeAt(event.clientX);
+
+            if (drag.kind === 'pending') {
+                if (Math.abs(event.clientX - drag.x) > 4) {
+                    drag.kind = 'select';
+                    this.cutMark = null;
+                } else {
+                    return;
+                }
+            }
+
+            if (drag.kind === 'select') {
+                this.selection = { from: Math.min(drag.time, raw), to: Math.max(drag.time, raw) };
+
+                return;
+            }
+
+            const time = this.snapTime(raw, event);
+            const index = drag.index;
+
+            if (drag.kind === 'in') {
+                this.edit.in = round3(clamp(time, 0, this.edit.out - MIN_REGION));
+            } else if (drag.kind === 'out') {
+                this.edit.out = round3(clamp(time, this.edit.in + MIN_REGION, config.tilawa.duration));
+            } else if (drag.kind === 'cut-start') {
+                this.edit.cuts[index][0] = round3(clamp(time, this.edit.in, this.edit.cuts[index][1] - MIN_CUT));
+            } else if (drag.kind === 'cut-end') {
+                this.edit.cuts[index][1] = round3(clamp(time, this.edit.cuts[index][0] + MIN_CUT, this.edit.out));
+            } else if (drag.kind === 'word') {
+                const word = this.words[index];
+                const previous = this.words[index - 1];
+                const start = round3(clamp(time, previous ? previous.start + 0.05 : 0, word.end - 0.05));
+
+                word.start = start;
+
+                if (previous && (drag.joined || previous.end > start)) {
+                    previous.end = start;
+                }
+
+                this.touchWords(false);
+            }
+
+            this.requestDraw();
+            this.updateStage(true);
+        },
+
+        dragEnd(event) {
+            const current = drag;
+
+            drag = null;
+
+            if (! current) {
+                return;
+            }
+
+            if (current.kind === 'pending') {
+                this.selection = null;
+                this.seek(current.time);
+
+                return;
+            }
+
+            if (current.kind === 'select') {
+                if (this.selection && this.selection.to - this.selection.from < MIN_CUT) {
+                    this.selection = null;
+                }
+
+                return;
+            }
+
+            this.afterEdit();
+        },
+
+        overviewDown(event) {
+            const box = this.$refs.overview.getBoundingClientRect();
+            const centre = (clientX) => {
+                const time = clamp((clientX - box.left) / box.width, 0, 1) * config.tilawa.duration;
+
+                this.setView(time - this.span() / 2, this.span());
+            };
+            const move = (moveEvent) => centre(moveEvent.clientX);
+            const up = () => {
+                window.removeEventListener('pointermove', move);
+                window.removeEventListener('pointerup', up);
+            };
+
+            centre(event.clientX);
+            window.addEventListener('pointermove', move);
+            window.addEventListener('pointerup', up);
+        },
+
+        onWheel(event) {
+            const box = this.$refs.track.getBoundingClientRect();
+
+            if (event.ctrlKey || event.metaKey) {
+                return this.zoomBy(Math.exp(event.deltaY * 0.0015), this.timeAt(event.clientX));
+            }
+
+            const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+
+            this.setView(this.view.start + delta / box.width * this.span(), this.span());
+        },
+
+        // ── Preview stage ───────────────────────────────────────────
+
+        backgroundUrl() {
+            return this.backgrounds.find((item) => item.key === this.look.background)?.url ?? '';
+        },
+
+        frameStyle() {
+            return `width:${frame.width}px;height:${frame.height}px;transform:scale(${this.stageScale})`;
+        },
+
+        ayahStyle() {
+            const factor = this.look.subtitle.mode === 'single' ? 1.45 : 1;
+            const size = config.ayahSize * this.look.subtitle.size / 100 * factor;
+
+            return `top:${this.look.subtitle.y * frame.height}px;font-size:${size * config.emRatio.ayah}px;line-height:${size}px;--se-hl:${this.look.subtitle.color}`;
+        },
+
+        stageDown(event) {
+            if (event.button !== 0) {
+                return;
+            }
+
+            const box = this.$refs.stage.getBoundingClientRect();
+
+            if (this.tab === 'subtitles') {
+                const place = (clientY) => {
+                    this.look.subtitle.y = Math.round(clamp((clientY - box.top) / box.height, 0.25, 0.85) * 100) / 100;
+                };
+
+                place(event.clientY);
+
+                return this.follow((moveEvent) => place(moveEvent.clientY));
+            }
+
+            if (this.tab === 'background') {
+                const image = this.$refs.frame.querySelector('.se-frame-bg');
+
+                if (! image || ! image.naturalWidth) {
+                    return;
+                }
+
+                const scale = Math.max(box.width / image.naturalWidth, box.height / image.naturalHeight);
+                const overflowX = image.naturalWidth * scale - box.width;
+                const overflowY = image.naturalHeight * scale - box.height;
+                const start = { x: event.clientX, y: event.clientY, focus: [...this.look.focus] };
+
+                return this.follow((moveEvent) => {
+                    this.look.focus = [
+                        overflowX > 1 ? Math.round(clamp(start.focus[0] - (moveEvent.clientX - start.x) / overflowX, 0, 1) * 1000) / 1000 : 0.5,
+                        overflowY > 1 ? Math.round(clamp(start.focus[1] - (moveEvent.clientY - start.y) / overflowY, 0, 1) * 1000) / 1000 : 0.5,
+                    ];
+                });
+            }
+
+            this.playShort();
+        },
+
+        follow(onMove) {
+            const up = () => {
+                window.removeEventListener('pointermove', onMove);
+                window.removeEventListener('pointerup', up);
+            };
+
+            window.addEventListener('pointermove', onMove);
+            window.addEventListener('pointerup', up);
+        },
+
+        /**
+         * Draw the subtitle line at the current moment of the short, the same
+         * way the render's ASS events do.
+         */
+        updateStage(force = false) {
+            const element = this.$refs.ayah;
+
+            if (! element) {
+                return;
+            }
+
+            const output = this.outputNow();
+            const lines = this.captionLines();
+            const mode = this.look.subtitle.mode;
+            let state = null;
+
+            if (output !== null) {
+                for (let index = 0; index < lines.length; index++) {
+                    const line = lines[index];
+
+                    if (output >= line.start && output < line.end) {
+                        let k = 0;
+
+                        for (let i = 0; i < line.words.length; i++) {
+                            if (line.words[i].start <= output) {
+                                k = i;
+                            }
+                        }
+
+                        const last = line.words[line.words.length - 1];
+                        const tail = mode !== 'single' && output >= Math.max(last.end, last.start + 0.3);
+
+                        state = { index, k: tail ? -1 : k };
+                        break;
+                    }
+                }
+            }
+
+            const key = state ? `${state.index}:${state.k}:${mode}:${linesCache.key}` : 'none';
+            const wordId = state && state.k >= 0 ? lines[state.index].words[state.k].id : null;
+
+            this.currentWordId = wordId;
+            this.currentLine = state ? state.index : null;
+
+            if (! force && key === stageKey) {
+                return;
+            }
+
+            stageKey = key;
+            element.replaceChildren();
+
+            if (! state) {
+                return;
+            }
+
+            const line = lines[state.index];
+
+            if (mode === 'single') {
+                const span = document.createElement('span');
+
+                span.className = 'is-now';
+                span.textContent = line.words[state.k].text;
+                element.append(span);
+
+                return;
+            }
+
+            line.words.forEach((word, i) => {
+                const span = document.createElement('span');
+
+                span.textContent = word.text;
+                span.className = state.k < 0 || i < state.k ? 'is-done' : (i === state.k ? 'is-now' : 'is-next');
+                element.append(span);
+
+                if (i < line.words.length - 1) {
+                    element.append(document.createTextNode(' '));
+                }
+            });
+        },
+
+        // ── Words ───────────────────────────────────────────────────
+
+        touchWords(record = true) {
+            if (record) {
+                this.markDirty();
+            }
+
+            wordsVersion++;
+        },
+
+        captionLines() {
+            const mode = this.look.subtitle.mode;
+            const perLine = Math.max(1, this.look.subtitle.per_line);
+            const key = `${wordsVersion}|${this.editKey()}|${perLine}|${mode}`;
+
+            if (linesCache.key === key) {
+                return linesCache.lines;
+            }
+
+            const runs = [];
+            let run = [];
+            let previousEnd = null;
+
+            this.words.forEach((word, id) => {
+                const span = this.outputSpan(word.start, word.end);
+
+                if (! span || ! String(word.text).trim()) {
+                    return;
+                }
+
+                if (run.length && previousEnd !== null && span[0] - previousEnd > LINE_GAP) {
+                    runs.push(run);
+                    run = [];
+                }
+
+                run.push({ id, text: String(word.text).trim(), start: span[0], end: Math.max(span[1], span[0] + 0.05) });
+                previousEnd = span[1];
+
+                if (word.br) {
+                    runs.push(run);
+                    run = [];
+                }
+            });
+
+            if (run.length) {
+                runs.push(run);
+            }
+
+            const lines = [];
+
+            for (const words of runs) {
+                const parts = Math.ceil(words.length / perLine);
+                let from = 0;
+
+                for (let part = 1; part <= parts; part++) {
+                    const to = Math.round(part * words.length / parts);
+
+                    if (to > from) {
+                        lines.push({ words: words.slice(from, to) });
+                    }
+
+                    from = to;
+                }
+            }
+
+            const length = this.shortLength();
+            const hold = mode === 'single' ? HOLD_SINGLE : HOLD;
+
+            lines.forEach((line, index) => {
+                const next = lines[index + 1]?.words[0].start ?? null;
+                const last = line.words[line.words.length - 1];
+
+                line.start = line.words[0].start;
+                line.end = Math.min(length, last.end + hold, next !== null ? next - 0.04 : length);
+            });
+
+            linesCache = { key, lines };
+
+            return lines;
+        },
+
+        wordLines() {
+            return this.captionLines().map((line) => ({ ids: line.words.map((word) => word.id), start: line.start }));
+        },
+
+        visibleWordCount() {
+            return this.captionLines().reduce((sum, line) => sum + line.words.length, 0);
+        },
+
+        visibleWordChips() {
+            const chips = [];
+
+            this.words.forEach((word, id) => {
+                if (word.end < this.view.start || word.start > this.view.end || ! this.inRegion(word.start) && ! this.inRegion(word.end - 0.001)) {
+                    return;
+                }
+
+                chips.push({ id, start: word.start, end: word.end, cut: this.outputSpan(word.start, word.end) === null });
+            });
+
+            return chips.slice(0, 500);
+        },
+
+        wordsCover() {
+            const covered = this.subtitles.covered;
+
+            return Array.isArray(covered) && covered[0] <= this.edit.in + 0.05 && covered[1] >= this.edit.out - 0.05;
+        },
+
+        subtitleBadge() {
+            if (this.subtitles.state === 'working' || this.subtitles.state === 'failed') {
+                return this.subtitles.state;
+            }
+
+            if (! this.words.length) {
+                return 'none';
+            }
+
+            return this.wordsCover() ? 'ready' : 'warn';
+        },
+
+        seekWord(id, playIt = false) {
+            const word = this.words[id];
+
+            if (! word) {
+                return;
+            }
+
+            this.ensureVisible(word.start);
+            this.seek(word.start);
+
+            if (playIt && ! this.playing) {
+                this.play(word.start);
+            }
+        },
+
+        shiftWords(delta) {
+            this.snapshot();
+            this.words.forEach((word) => {
+                word.start = round3(Math.max(0, word.start + delta));
+                word.end = round3(Math.max(word.start + 0.05, word.end + delta));
+            });
+            this.touchWords();
+            this.requestDraw();
+            this.updateStage(true);
+            this.toast(i18n.shifted.replace(':ms', (delta > 0 ? '+' : '') + Math.round(delta * 1000)));
+        },
+
+        removeLine(ids) {
+            this.snapshot();
+
+            const remove = new Set(ids);
+            const previous = ids[0] - 1;
+
+            if (this.words[previous]) {
+                this.words[previous].br = true;
+            }
+
+            this.words = this.words.filter((word, id) => ! remove.has(id));
+            this.touchWords();
+            this.updateStage(true);
+            this.toast(i18n.lineRemoved);
+        },
+
+        async generateSubtitles() {
+            this.pause();
+            clearTimeout(saveTimer);
+
+            const result = await wire.generateSubtitles(this.payload());
+
+            this.saveState = 'saved';
+            this.subtitles.state = result.state;
+            this.subtitles.error = null;
+
+            if (result.state === 'working') {
+                this.pollSubtitles();
+            }
+        },
+
+        pollSubtitles() {
+            this.workingSince = this.workingSince ?? Date.now();
+            clearInterval(clockTimer);
+            clockTimer = setInterval(() => {
+                this.now = Date.now();
+            }, 1000);
+
+            const poll = async () => {
+                const state = await wire.subtitleState();
+
+                if (state.state === 'working') {
+                    pollTimer = setTimeout(poll, POLL_DELAY);
+
+                    return;
+                }
+
+                clearInterval(clockTimer);
+                this.workingSince = null;
+                this.subtitles.state = state.state;
+                this.subtitles.error = state.error;
+                this.subtitles.covered = state.covered;
+
+                if (state.state === 'ready' && Array.isArray(state.words)) {
+                    this.snapshot();
+                    this.words = state.words.map((word) => ({ ...word }));
+                    this.touchWords(false);
+                    this.updateStage(true);
+                }
+            };
+
+            clearTimeout(pollTimer);
+            pollTimer = setTimeout(poll, POLL_DELAY);
+        },
+
+        elapsed() {
+            if (! this.workingSince) {
+                return '';
+            }
+
+            return Math.max(0, Math.round((this.now - this.workingSince) / 1000)) + 's';
+        },
+
+        // ── Tap timing ──────────────────────────────────────────────
+
+        tapOrder() {
+            return this.captionLines().flatMap((line) => line.words.map((word) => word.id));
+        },
+
+        startTap() {
+            const order = this.tapOrder();
+
+            if (! order.length) {
+                return;
+            }
+
+            const fromLine = this.currentLine !== null ? this.captionLines()[this.currentLine]?.words[0].id : null;
+
+            this.snapshot();
+            this.tap = { on: true, index: fromLine ?? order[0] };
+            this.startSource(Math.max(this.edit.in, this.words[this.tap.index].start - 1.2), this.edit.out);
+        },
+
+        tapNow() {
+            const order = this.tapOrder();
+            const id = this.tap.index;
+            const word = this.words[id];
+
+            if (! word) {
+                return this.stopTap();
+            }
+
+            const time = round3(this.playhead);
+            const previous = this.words[id - 1];
+
+            word.start = time;
+
+            if (previous && previous.end > time - 0.6) {
+                previous.end = time;
+            }
+
+            if (word.end < time + 0.1) {
+                word.end = time + 0.3;
+            }
+
+            this.touchWords(false);
+
+            const next = order[order.indexOf(id) + 1];
+
+            if (next === undefined) {
+                this.stopTap();
+                this.toast(i18n.tapDone);
+
+                return;
+            }
+
+            this.tap.index = next;
+        },
+
+        stopTap() {
+            this.tap = { on: false, index: 0 };
+            this.pause();
+
+            for (let i = 1; i < this.words.length; i++) {
+                if (this.words[i].start < this.words[i - 1].start + 0.05) {
+                    this.words[i].start = round3(this.words[i - 1].start + 0.05);
+                }
+            }
+
+            this.words.forEach((word) => {
+                word.end = Math.max(word.end, word.start + 0.05);
+            });
+
+            this.touchWords();
+            this.updateStage(true);
+        },
+
+        tapWord() {
+            return this.words[this.tap.index]?.text ?? '';
+        },
+
+        // ── Backgrounds ─────────────────────────────────────────────
+
+        pickBackground(key) {
+            this.look.background = key;
+        },
+
+        addBackground(item) {
+            if (! item) {
+                return;
+            }
+
+            const libraryCount = this.backgrounds.filter((one) => one.kind === 'library').length;
+
+            this.backgrounds.splice(libraryCount, 0, item);
+            this.look.background = item.key;
+        },
+
+        askRemoveBackground(key) {
+            this.removingBackground = key;
+        },
+
+        async removeBackground() {
+            const key = this.removingBackground;
+
+            this.removingBackground = null;
+
+            if (key && await wire.removeBackground(key)) {
+                this.backgrounds = this.backgrounds.filter((item) => item.key !== key);
+
+                if (this.look.background === key) {
+                    this.look.background = this.backgrounds[0]?.key ?? null;
+                }
+            }
+        },
+
+        // ── Keyboard ────────────────────────────────────────────────
+
+        onKey(event) {
+            const target = event.target;
+            const typing = target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) && target.type !== 'checkbox' && target.type !== 'range';
+
+            if (this.confirmDiscard || this.removingBackground || this.shortcutsOpen || typing) {
+                return;
+            }
+
+            const code = event.code;
+            const mod = event.ctrlKey || event.metaKey;
+            const handled = () => event.preventDefault();
+
+            if (mod && code === 'KeyZ') {
+                handled();
+
+                return event.shiftKey ? this.redo() : this.undo();
+            }
+
+            if (mod && code === 'KeyY') {
+                handled();
+
+                return this.redo();
+            }
+
+            if (mod || event.altKey && ! ['ArrowLeft', 'ArrowRight'].includes(code)) {
+                return;
+            }
+
+            switch (code) {
+                case 'Space':
+                    handled();
+
+                    return this.togglePlay();
+                case 'Enter':
+                case 'NumpadEnter':
+                    if (target && target.tagName === 'BUTTON') {
+                        return;
+                    }
+
+                    handled();
+
+                    return this.playShort();
+                case 'KeyI':
+                    handled();
+
+                    return this.setBound('in', this.playhead);
+                case 'KeyO':
+                    handled();
+
+                    return this.setBound('out', this.playhead);
+                case 'KeyX':
+                    handled();
+
+                    return this.cutKey();
+                case 'KeyS':
+                    handled();
+
+                    return this.keepSelection();
+                case 'KeyP':
+                    handled();
+
+                    return this.selection ? this.playSelection() : this.togglePlay();
+                case 'KeyT':
+                    handled();
+
+                    if (this.tap.on) {
+                        return this.tapNow();
+                    }
+
+                    this.tab = 'subtitles';
+
+                    return this.startTap();
+                case 'KeyF':
+                    handled();
+
+                    return event.shiftKey ? this.fitAll() : this.fitRegion();
+                case 'Equal':
+                case 'NumpadAdd':
+                    handled();
+
+                    return this.zoomBy(1 / 1.6);
+                case 'Minus':
+                case 'NumpadSubtract':
+                    handled();
+
+                    return this.zoomBy(1.6);
+                case 'ArrowLeft':
+                case 'ArrowRight': {
+                    handled();
+                    const step = event.shiftKey ? 1 : (event.altKey ? 1 / 30 : 0.1);
+
+                    return this.seek(this.playhead + (code === 'ArrowRight' ? step : -step));
+                }
+                case 'Home':
+                    handled();
+
+                    return this.seek(this.edit.in);
+                case 'End':
+                    handled();
+
+                    return this.seek(this.edit.out);
+                case 'Delete':
+                case 'Backspace':
+                    if (this.selectedCut !== null) {
+                        handled();
+
+                        return this.removeCut(this.selectedCut);
+                    }
+
+                    return;
+                case 'Escape':
+                    if (this.tap.on) {
+                        return this.stopTap();
+                    }
+
+                    this.selection = null;
+                    this.cutMark = null;
+                    this.selectedCut = null;
+
+                    return;
+                case 'Slash':
+                    if (event.shiftKey) {
+                        handled();
+                        this.shortcutsOpen = true;
+                    }
+
+                    return;
+            }
+        },
+
+        // ── Helpers ─────────────────────────────────────────────────
+
+        clock(seconds, decimals = 1) {
+            let value = Number(seconds) || 0;
+            const negative = value < 0;
+
+            value = Math.abs(value);
+
+            const factor = 10 ** decimals;
+            const total = Math.round(value * factor) / factor;
+            const hours = Math.floor(total / 3600);
+            const minutes = Math.floor((total % 3600) / 60);
+            const rest = total - hours * 3600 - minutes * 60;
+            const secondsText = rest.toFixed(decimals).padStart(decimals ? 3 + decimals : 2, '0');
+
+            return (negative ? '-' : '') + (hours ? hours + ':' + String(minutes).padStart(2, '0') : minutes) + ':' + secondsText;
+        },
+
+        parseClock(text) {
+            const clean = String(text).replace(/[٠-٩٫،]/g, (char) => INDIC[char]).replace(',', '.').trim();
+
+            if (! /^[\d:.]+$/.test(clean)) {
+                return null;
+            }
+
+            const parts = clean.split(':').map(Number);
+
+            if (parts.some((part) => Number.isNaN(part))) {
+                return null;
+            }
+
+            return parts.reduce((sum, part) => sum * 60 + part, 0);
+        },
+
+        toast(message, tone = 'success') {
+            window.dispatchEvent(new CustomEvent('admin-toast', { detail: { message, tone } }));
+        },
+    };
+}
+
+document.addEventListener('alpine:init', () => {
+    window.Alpine.data('shortEditor', shortEditor);
+});
