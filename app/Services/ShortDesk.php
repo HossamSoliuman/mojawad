@@ -111,18 +111,30 @@ class ShortDesk
         $tilawa = $clip->tilawa;
         $qari = $tilawa?->qari?->name_ar;
         $headline = trim((string) $clip->caption_ar) ?: trim(($tilawa?->title_ar ?? '').($qari ? ' | '.$qari : ''));
-        $link = $tilawa !== null && $tilawa->status === 'active'
-            ? route('tilawa.show', $tilawa).'?'.http_build_query((array) config('clips.utm'))
-            : url('/');
-        $invite = __('Listen to the full recitation on Mojawad:', [], 'ar')."\n".$link;
+        $invite = fn (string $source): string => __('Listen to the full recitation on Mojawad:', [], 'ar')."\n".$this->listenLink($clip, $source);
         $tags = '#القرآن_الكريم #تلاوة #مجود #quran';
 
         return [
             'youtube_title' => Str::limit($headline, 85, '').' #shorts',
-            'youtube_description' => $headline."\n\n".$invite."\n\n".$tags.' #shorts',
+            'youtube_description' => $headline."\n\n".$invite('youtube')."\n\n".$tags.' #shorts',
             'tiktok_caption' => $headline."\n".$tags,
-            'facebook_text' => $headline."\n\n".$invite."\n\n".$tags,
+            'facebook_text' => $headline."\n\n".$invite('facebook')."\n\n".$tags,
         ];
+    }
+
+    /**
+     * The recitation's page on the site, tagged with the platform the visit
+     * comes from.
+     */
+    public function listenLink(VideoClip $clip, string $source): string
+    {
+        $tilawa = $clip->tilawa;
+
+        if ($tilawa === null || $tilawa->status !== 'active') {
+            return url('/');
+        }
+
+        return route('tilawa.show', $tilawa).'?'.http_build_query(['utm_source' => $source] + (array) config('clips.utm'));
     }
 
     /**
