@@ -4,7 +4,11 @@ namespace App\Jobs;
 
 use App\Models\Tilawa;
 use App\Models\VideoClip;
+use App\Services\ShortBackgrounds;
 use App\Services\ShortSubtitleWriter;
+use App\Support\ShortCaptions;
+use App\Support\ShortEdit;
+use App\Support\ShortLook;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\File;
@@ -45,7 +49,15 @@ class RenderVideoClip implements ShouldQueue
             throw new RuntimeException("Source audio not found: {$tilawa->audio_path}");
         }
 
-        $duration = min((int) $clip->clip_duration, (int) config('clips.max_duration'));
+        $still = $clip->usesStillLook();
+        $edit = ShortEdit::forClip($clip);
+        $duration = $still
+            ? min($edit->length(), (float) config('clips.max_duration'))
+            : min((int) $clip->clip_duration, (int) config('clips.max_duration'));
+
+        if ($duration <= 0) {
+            throw new RuntimeException('The short has no audio left after its cuts.');
+        }
 
         $outputRelative = config('clips.output_dir').'/'.Str::uuid()->toString().'.mp4';
         $posterRelative = config('clips.poster_dir').'/'.Str::uuid()->toString().'.jpg';
@@ -56,17 +68,17 @@ class RenderVideoClip implements ShouldQueue
         $outputPath = $disk->path($outputRelative);
         $posterPath = $disk->path($posterRelative);
 
-        if ($clip->template === 'mosque') {
-            $this->renderMosque($clip, $tilawa, $audioPath, $outputPath, $duration);
+        if ($still) {
+            $this->renderStill($clip, $tilawa, $edit, $audioPath, $outputPath, $duration);
         } else {
-            $this->runFfmpeg($this->buildRenderCommand($clip, $tilawa, $audioPath, $outputPath, $duration));
+            $this->runFfmpeg($this->buildRenderCommand($clip, $tilawa, $audioPath, $outputPath, (int) $duration));
         }
 
         if (! is_file($outputPath)) {
             throw new RuntimeException('ffmpeg produced no output file.');
         }
 
-        $this->runFfmpeg($this->buildPosterCommand($outputPath, $posterPath, $clip->template === 'mosque' ? min(3, $duration / 3) : 1));
+        $this->runFfmpeg($this->buildPosterCommand($outputPath, $posterPath, $still ? min(3, $duration / 3) : 1));
 
         if (! $clip->stillExists()) {
             $disk->delete([$outputRelative, $posterRelative]);
@@ -74,13 +86,19 @@ class RenderVideoClip implements ShouldQueue
             return;
         }
 
+        $previous = array_filter([$clip->output_path, $clip->poster_path]);
+
         $clip->update([
             'status' => 'completed',
             'output_path' => $outputRelative,
             'poster_path' => is_file($posterPath) ? $posterRelative : null,
-            'duration' => $duration,
+            'duration' => (int) round($duration),
             'error' => null,
         ]);
+
+        if ($previous !== []) {
+            $disk->delete($previous);
+        }
     }
 
     /**
@@ -175,12 +193,13 @@ class RenderVideoClip implements ShouldQueue
     }
 
     /**
-     * The auto-short look: a mosque photo slowly zooming in, darkened for
-     * legibility, with the qari, surah and recited ayat burned in by libass
-     * from an ASS script. ffmpeg runs inside a scratch directory holding the
-     * script and the fonts so the filter needs no escaped absolute paths.
+     * The still look shared by auto and edited shorts: one photo that never
+     * moves, darkened for legibility, with the qari, surah and recited words
+     * burned in by libass, over the audio as cut in the editor. ffmpeg runs
+     * inside a scratch directory holding the script and the fonts so the
+     * filter needs no escaped absolute paths.
      */
-    private function renderMosque(VideoClip $clip, Tilawa $tilawa, string $audioPath, string $outputPath, int $duration): void
+    private function renderStill(VideoClip $clip, Tilawa $tilawa, ShortEdit $edit, string $audioPath, string $outputPath, float $duration): void
     {
         $workDir = storage_path('app/clip-work/'.Str::uuid()->toString());
         File::ensureDirectoryExists($workDir.'/fonts');
@@ -192,96 +211,84 @@ class RenderVideoClip implements ShouldQueue
                 }
             }
 
-            $surahNumber = (int) ($clip->subtitles['surah'] ?? $tilawa->surah_number);
+            $surahNumber = (int) ($clip->subtitles['surah'] ?? $tilawa->surah_number) ?: null;
+            $look = ShortLook::from(is_array($clip->edit) ? $clip->edit : [], $tilawa, $surahNumber);
+            $writer = app(ShortSubtitleWriter::class);
+            $words = $clip->subtitles['words'] ?? null;
 
-            File::put($workDir.'/subs.ass', app(ShortSubtitleWriter::class)->ass(
-                $clip->subtitles['cues'] ?? [],
-                $tilawa->qari?->name_ar ? __('Sheikh :name', ['name' => $tilawa->qari->name_ar], 'ar') : '',
-                $surahNumber ? __('Surah :name', ['name' => config('surahs.'.$surahNumber)], 'ar') : '',
-                $duration,
-            ));
+            File::put($workDir.'/subs.ass', is_array($words)
+                ? $writer->wordsAss(ShortCaptions::lines($words, $edit, $look['subtitle']['per_line']), $look, $duration)
+                : $writer->ass(
+                    $clip->subtitles['cues'] ?? [],
+                    $look['show']['qari'] ? $look['texts']['qari'] : '',
+                    $look['show']['surah'] ? $look['texts']['surah'] : '',
+                    $duration,
+                ));
 
-            $this->runFfmpeg($this->buildMosqueCommand($clip, $tilawa, $audioPath, $outputPath, $duration), $workDir);
+            $background = app(ShortBackgrounds::class)->path(
+                app(ShortBackgrounds::class)->resolveKey($look['background'] ?? $clip->background_path, $tilawa, $clip->id),
+                $tilawa,
+            ) ?? $this->resolveCoverPath($tilawa);
+
+            $this->runFfmpeg($this->buildStillCommand($edit, $look, $background, $audioPath, $outputPath, $duration), $workDir);
         } finally {
             File::deleteDirectory($workDir);
         }
     }
 
     /**
+     * The photo is scaled to fill the frame, cropped around its focus point,
+     * darkened once and then held as a single frame; only the subtitles
+     * change from frame to frame.
+     *
+     * @param  array{focus: array{0: float, 1: float}, dim: float}  $look
      * @return list<string>
      */
-    private function buildMosqueCommand(VideoClip $clip, Tilawa $tilawa, string $audioPath, string $outputPath, int $duration): array
+    private function buildStillCommand(ShortEdit $edit, array $look, ?string $background, string $audioPath, string $outputPath, float $duration): array
     {
         $width = (int) config('clips.width');
         $height = (int) config('clips.height');
         $fps = (int) config('clips.fps');
-        $zoom = (float) config('clips.zoom') - 1;
-        $background = $this->resolveBackgroundPath($clip) ?? $this->resolveCoverPath($tilawa);
+        $light = round(1 - $look['dim'], 3);
+        [$focusX, $focusY] = $look['focus'];
 
         $args = [
             config('youtube.ffmpeg_path'),
             '-y',
-            '-ss', (string) $clip->clip_start,
-            '-t', (string) $duration,
+            '-ss', (string) $edit->in,
+            '-t', (string) round($edit->out - $edit->in, 3),
             '-i', $audioPath,
         ];
 
-        $shade = 'format=rgb24,colorchannelmixer=rr=0.54:gg=0.54:bb=0.54,eq=saturation=1.1,vignette=PI/4.5';
-
         if ($background !== null) {
-            $coverWidth = (int) (ceil($width * (1 + $zoom) / 2) * 2);
-            $coverHeight = (int) (ceil($height * (1 + $zoom) / 2) * 2);
-
             array_push($args, '-i', $background);
-            $base = "[1:v]scale={$coverWidth}:{$coverHeight}:force_original_aspect_ratio=increase,crop={$coverWidth}:{$coverHeight},{$shade},"
-                ."loop=loop=-1:size=1:start=0,fps={$fps},"
-                ."scale=w='trunc({$width}*(1+{$zoom}*t/{$duration})/2)*2':h='trunc({$height}*(1+{$zoom}*t/{$duration})/2)*2':eval=frame,crop={$width}:{$height}";
+            $base = "[1:v]scale={$width}:{$height}:force_original_aspect_ratio=increase,"
+                ."crop={$width}:{$height}:(iw-{$width})*{$focusX}:(ih-{$height})*{$focusY},"
+                ."format=rgb24,colorchannelmixer=rr={$light}:gg={$light}:bb={$light},eq=saturation=1.1,vignette=PI/4.5,"
+                ."loop=loop=-1:size=1:start=0,fps={$fps}";
         } else {
             $base = "color=c=0x0b0f14:s={$width}x{$height}:r={$fps}:d={$duration}";
         }
 
-        $filter = $base
-            .',ass=subs.ass:fontsdir=fonts:shaping=complex'
-            .',format=yuv420p[v]';
-
-        $fadeOut = max(0, $duration - 1.5);
+        $filter = $base.',ass=subs.ass:fontsdir=fonts:shaping=complex,format=yuv420p[v];'
+            .$edit->audioGraph('0:a', 'a');
 
         return array_merge($args, [
             '-filter_complex', $filter,
             '-map', '[v]',
-            '-map', '0:a',
-            '-af', "loudnorm,afade=t=in:d=0.3,afade=t=out:st={$fadeOut}:d=1.5",
+            '-map', '[a]',
             '-c:v', 'libx264',
             '-preset', 'veryfast',
+            '-tune', 'stillimage',
             '-crf', '21',
             '-pix_fmt', 'yuv420p',
             '-r', (string) $fps,
             '-c:a', 'aac',
             '-b:a', '192k',
-            '-t', (string) $duration,
+            '-t', (string) round($duration, 3),
             '-movflags', '+faststart',
-            '-shortest',
             $outputPath,
         ]);
-    }
-
-    /**
-     * The clip's chosen background photo, or the first photo of the
-     * template's set when none (or a missing one) was stored.
-     */
-    private function resolveBackgroundPath(VideoClip $clip): ?string
-    {
-        $directory = config('clips.backgrounds.'.$clip->template);
-
-        if (! is_string($directory) || ! is_dir($directory)) {
-            return null;
-        }
-
-        if ($clip->background_path && is_file($directory.'/'.basename($clip->background_path))) {
-            return $directory.'/'.basename($clip->background_path);
-        }
-
-        return collect(File::files($directory))->map(fn ($file) => $file->getPathname())->sort()->first();
     }
 
     /**

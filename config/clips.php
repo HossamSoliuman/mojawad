@@ -54,15 +54,17 @@ return [
     | Templates
     |--------------------------------------------------------------------------
     |
-    | "cover-blur" uses the tilawa's cover image behind the editor's overlay.
-    | "mosque" is the auto-short look: a slowly zooming mosque photo with the
-    | recited ayat burned in as subtitles.
+    | "cover-blur" uses the tilawa's cover image behind the old editor's
+    | overlay. "mosque" (auto shorts) and "still" (shorts cut in the short
+    | editor) share one look: a still photo that never moves, with the
+    | recited words burned in as subtitles.
     |
     */
 
     'templates' => [
         'cover-blur',
         'mosque',
+        'still',
     ],
 
     'default_template' => 'cover-blur',
@@ -72,9 +74,9 @@ return [
     | Backgrounds & Fonts
     |--------------------------------------------------------------------------
     |
-    | Photo backgrounds per template, pre-cropped to 9:16 with a little room
-    | for the slow zoom. The bundled photos are CC0 (Wikimedia Commons). The
-    | fonts directory is handed to libass for the burned-in Arabic text.
+    | The bundled photo library, pre-cropped to 9:16. The photos are CC0
+    | (Wikimedia Commons). The fonts directory is handed to libass for the
+    | burned-in Arabic text.
     |
     */
 
@@ -83,8 +85,6 @@ return [
     ],
 
     'fonts_dir' => resource_path('fonts'),
-
-    'zoom' => 1.08,
 
     /*
     |--------------------------------------------------------------------------

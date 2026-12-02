@@ -33,7 +33,7 @@ class AutoShortPlanner
      * Transcribe a window of the recitation, align it to the Quran text and
      * pick the best passage in it for a short.
      *
-     * @return array{start: float, duration: int, surah: ?int, cues: list<array{start: float, end: float, text: string}>}|null
+     * @return array{start: float, duration: int, surah: ?int, cues: list<array{start: float, end: float, text: string}>, words: list<array{text: string, start: float, end: float, ayah: int, br: bool}>}|null
      */
     public function plan(Tilawa $tilawa, float $windowStart): ?array
     {
@@ -70,7 +70,7 @@ class AutoShortPlanner
      * been cut off.
      *
      * @param  list<array{start: float, end: float, score: float, matched?: bool, barrier?: bool, surah: ?int, opens: bool, closes: bool, cues: list<array{start: float, end: float, text: string}>}>  $segments
-     * @return array{start: float, duration: int, surah: ?int, cues: list<array{start: float, end: float, text: string}>}|null
+     * @return array{start: float, duration: int, surah: ?int, cues: list<array{start: float, end: float, text: string}>, words: list<array{text: string, start: float, end: float, ayah: int, br: bool}>}|null
      */
     public function choose(array $segments, float $windowStart, float $windowEnd, bool $windowReachesEnd = false): ?array
     {
@@ -141,11 +141,17 @@ class AutoShortPlanner
         $duration = (int) floor($best['length']);
         $surahs = array_values(array_filter(array_column($chosen, 'surah')));
 
+        $clipEnd = $best['start'] + $duration;
+
         return [
             'start' => round($best['start'], 2),
             'duration' => $duration,
             'surah' => $surahs[0] ?? null,
             'cues' => $this->cues($chosen, $best['start'], $duration),
+            'words' => array_values(array_filter(
+                array_merge(...array_map(fn (array $segment) => $segment['words'] ?? [], $chosen)),
+                fn (array $word) => $word['start'] < $clipEnd,
+            )),
         ];
     }
 

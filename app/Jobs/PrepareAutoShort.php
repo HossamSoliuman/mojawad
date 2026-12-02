@@ -5,6 +5,8 @@ namespace App\Jobs;
 use App\Models\Tilawa;
 use App\Models\VideoClip;
 use App\Services\AutoShortPlanner;
+use App\Services\ShortBackgrounds;
+use App\Support\ShortLook;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Str;
@@ -62,11 +64,22 @@ class PrepareAutoShort implements ShouldQueue
         }
 
         $surah = $plan['surah'] ?? $tilawa->surah_number;
+        $end = round($plan['start'] + $plan['duration'], 3);
+        $backgrounds = app(ShortBackgrounds::class);
 
         $clip->update([
             'clip_start' => $plan['start'],
             'clip_duration' => $plan['duration'],
-            'subtitles' => ['surah' => $surah, 'cues' => $plan['cues']],
+            'subtitles' => ['surah' => $surah, 'cues' => $plan['cues']] + (($plan['words'] ?? []) === [] ? [] : [
+                'words' => $plan['words'],
+                'covered' => [$plan['start'], $end],
+                'state' => 'ready',
+            ]),
+            'edit' => array_merge(ShortLook::defaults($tilawa, $backgrounds->resolveKey($clip->background_path, $tilawa, $clip->id), $surah), [
+                'in' => $plan['start'],
+                'out' => $end,
+                'cuts' => [],
+            ]),
             'caption_ar' => collect([
                 $surah ? __('Surah :name', ['name' => config('surahs.'.$surah)], 'ar') : null,
                 $tilawa->qari?->name_ar ? __('Sheikh :name', ['name' => $tilawa->qari->name_ar], 'ar') : null,

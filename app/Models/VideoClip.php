@@ -3,8 +3,10 @@
 namespace App\Models;
 
 use App\Jobs\PrepareAutoShort;
+use App\Jobs\PrepareShortSubtitles;
 use App\Jobs\RenderVideoClip;
 use App\Observers\ContentSubjectObserver;
+use App\Support\ShortEdit;
 use Database\Factories\VideoClipFactory;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Builder;
@@ -75,6 +77,60 @@ class VideoClip extends Model
         return $this->template === 'mosque';
     }
 
+    /**
+     * Auto shorts and shorts made in the editor share one look: a still
+     * photo with the recited words burned in.
+     */
+    public function usesStillLook(): bool
+    {
+        return in_array($this->template, ['mosque', 'still'], true);
+    }
+
+    /**
+     * A short still being put together in the editor.
+     */
+    public function isDraft(): bool
+    {
+        return $this->status === 'draft';
+    }
+
+    /**
+     * Whether the editor may open the short: drafts, failed ones and those
+     * waiting for review, as long as the recitation is still there.
+     */
+    public function isEditable(): bool
+    {
+        return $this->usesStillLook()
+            && $this->tilawa_id !== null
+            && in_array($this->status, ['draft', 'failed', 'completed'], true)
+            && ! ($this->status === 'completed' && $this->isApproved());
+    }
+
+    /**
+     * Whether the short has been approved for posting.
+     */
+    public function isApproved(): bool
+    {
+        return ContentItem::query()
+            ->where('subject_type', $this->getMorphClass())
+            ->where('subject_id', $this->getKey())
+            ->whereNotNull('approved_at')
+            ->exists();
+    }
+
+    /**
+     * Whether the timed words cover the whole short as it is cut now.
+     */
+    public function hasWordsFor(ShortEdit $edit): bool
+    {
+        $covered = $this->subtitles['covered'] ?? null;
+
+        return is_array($this->subtitles['words'] ?? null)
+            && is_array($covered)
+            && (float) $covered[0] <= $edit->in + 0.05
+            && (float) $covered[1] >= $edit->out - 0.05;
+    }
+
     public function isStuck(): bool
     {
         return $this->status === 'processing'
@@ -109,6 +165,12 @@ class VideoClip extends Model
 
         if ($this->isAuto() && empty($this->subtitles)) {
             PrepareAutoShort::dispatch($this->id);
+
+            return;
+        }
+
+        if ($this->template === 'still' && ! $this->hasWordsFor(ShortEdit::forClip($this))) {
+            PrepareShortSubtitles::dispatch($this->id, render: true);
 
             return;
         }
