@@ -89,6 +89,26 @@ class ContentActions
     }
 
     /**
+     * Undo the approval of a long video and keep its render, so it waits in
+     * review again.
+     */
+    public function backToReview(ContentItem $item): bool
+    {
+        $subject = $item->subject;
+
+        if (! $subject instanceof Tilawa || ! $this->canSendBack($item) || blank($subject->brand_video_path)) {
+            return false;
+        }
+
+        $subject->update(['production_stage' => 'preparing', 'brand_status' => 'ready', 'brand_error' => null]);
+
+        $item->deliveries()->whereNot('status', 'completed')->get()->each->delete();
+        $this->spine->refresh($item->refresh());
+
+        return true;
+    }
+
+    /**
      * Undo an approval: a long video goes back to its card (its render is
      * dropped), a short back to review, a post back to review with its slot freed.
      */

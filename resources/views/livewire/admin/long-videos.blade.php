@@ -463,6 +463,7 @@
                                     <button type="button" class="btn btn-primary btn-sm" wire:click="open({{ $item->id }})">
                                         <i class="fas fa-paper-plane"></i> {{ __('Post') }}
                                     </button>
+                                    <button type="button" class="btn-icon" wire:click="backToReview({{ $item->id }})" wire:loading.attr="disabled" wire:target="backToReview({{ $item->id }})" title="{{ __('Back to Review') }}" aria-label="{{ __('Back to Review') }}"><i class="fas fa-rotate-left"></i></button>
                                     @break
                                 @default
                                     <button type="button" class="btn btn-ghost btn-sm" wire:click="open({{ $item->id }})">
@@ -703,6 +704,11 @@
 
                     @if(app(\App\Services\ContentActions::class)->canSendBack($item))
                         <div class="cb-panel-moves">
+                            @if($tilawa->brand_video_path)
+                                <button type="button" class="btn btn-ghost" wire:click="backToReview({{ $item->id }})" wire:loading.attr="disabled" wire:target="backToReview">
+                                    <i class="fas fa-eye"></i> {{ __('Back to Review') }}
+                                </button>
+                            @endif
                             <button type="button" class="btn btn-ghost cb-danger" wire:click="confirmSendBack({{ $item->id }})">
                                 <i class="fas fa-rotate-left"></i> {{ __('Back to the card') }}
                             </button>

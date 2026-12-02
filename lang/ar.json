@@ -1207,5 +1207,7 @@
     "No matches": "لا توجد نتائج",
     "Remove this video?": "إزالة هذا الفيديو؟",
     "The rendered video is deleted and the recitation goes back to Make. Its card settings are kept.": "يُحذف الفيديو المُصيَّر وتعود التلاوة إلى التجهيز. تُحفظ إعدادات البطاقة.",
-    "Video removed and moved back to Make.": "أُزيل الفيديو وعاد إلى التجهيز."
+    "Video removed and moved back to Make.": "أُزيل الفيديو وعاد إلى التجهيز.",
+    "Back to Review": "رجوع إلى المراجعة",
+    "Moved back to Review.": "عاد إلى المراجعة."
 }

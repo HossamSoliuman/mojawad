@@ -798,6 +798,17 @@ class LongVideos extends Component
         $this->toast(__('Video removed and moved back to Make.'));
     }
 
+    public function backToReview(int $itemId, ContentActions $actions): void
+    {
+        $done = $actions->backToReview($this->item($itemId));
+
+        $this->toast($done ? __('Moved back to Review.') : __('That is not possible at this stage.'), $done ? 'success' : 'error');
+
+        if ($done && $this->openId === $itemId) {
+            $this->close();
+        }
+    }
+
     public function confirmSendBack(int $itemId): void
     {
         $this->confirmingSendBackId = $itemId;
