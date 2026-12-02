@@ -11,6 +11,7 @@ use App\Services\AutoShortQueue;
 use App\Services\ContentActions;
 use App\Services\ContentSpine;
 use App\Services\ShortDesk;
+use App\Services\ShortDrafts;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -156,9 +157,11 @@ class Shorts extends Component
     public static function makeState(VideoClip $clip): string
     {
         return match (true) {
+            $clip->isDraft() => 'draft',
             $clip->status === 'failed' => 'failed',
             $clip->isStuck() => 'stuck',
             $clip->status === 'processing' && $clip->isAuto() && empty($clip->subtitles) => 'finding',
+            $clip->status === 'processing' && ($clip->subtitles['state'] ?? null) === 'working' => 'timing',
             $clip->status === 'processing' => 'rendering',
             default => 'waiting',
         };
@@ -500,6 +503,48 @@ class Shorts extends Component
         $clip = $queue->queueForTilawa($tilawa, Auth::user());
 
         $this->toast(__('Short queued. It appears in Make while it renders.'), undo: [$clip->id]);
+    }
+
+    /**
+     * Open a recitation in the short editor, on a new draft.
+     */
+    public function editShort(int $tilawaId, ShortDrafts $drafts): void
+    {
+        $tilawa = Tilawa::query()->find($tilawaId);
+
+        if ($tilawa === null || $tilawa->status !== 'active' || (int) $tilawa->duration < ShortEditor::MIN_LENGTH) {
+            $this->toast(__('That is not possible at this stage.'), 'error');
+
+            return;
+        }
+
+        $this->picked = array_values(array_diff($this->ids($this->picked), [$tilawaId]));
+
+        $this->redirectRoute('admin.make.shorts.edit', ['clip' => $drafts->start($tilawa, Auth::user())]);
+    }
+
+    /**
+     * Open a draft for every picked recitation and start editing the first;
+     * the editor moves on to the next draft after each short is made.
+     */
+    public function editPicked(ShortDrafts $drafts): void
+    {
+        $clips = Tilawa::query()
+            ->whereIn('id', $this->ids($this->picked))
+            ->where('status', 'active')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (Tilawa $tilawa) => $drafts->start($tilawa, Auth::user()));
+
+        $this->picked = [];
+
+        if ($clips->isEmpty()) {
+            $this->toast(__('That is not possible at this stage.'), 'error');
+
+            return;
+        }
+
+        $this->redirectRoute('admin.make.shorts.edit', ['clip' => $clips->first()]);
     }
 
     /**

@@ -296,13 +296,13 @@
                         </label>
 
                         <div class="lv-row-actions">
-                            <button type="button" class="btn btn-ghost btn-sm" wire:click="makeShort({{ $tilawa->id }})" wire:loading.attr="disabled" wire:target="makeShort({{ $tilawa->id }})">
-                                <i class="fas fa-wand-magic-sparkles"></i> {{ __('Make a short') }}
+                            <button type="button" class="btn btn-ghost btn-sm" wire:click="editShort({{ $tilawa->id }})" wire:loading.attr="disabled" wire:target="editShort({{ $tilawa->id }})">
+                                <i class="fas fa-scissors"></i> {{ __('Edit a short') }}
                             </button>
-                            <a href="{{ route('admin.clips.index', ['tilawa' => $tilawa->id]) }}" class="btn-icon"
-                               title="{{ __('Cut by hand in the clip editor') }}" aria-label="{{ __('Cut by hand in the clip editor') }}: {{ $tilawa->title_ar }}">
-                                <i class="fas fa-scissors"></i>
-                            </a>
+                            <button type="button" class="btn-icon" wire:click="makeShort({{ $tilawa->id }})" wire:loading.attr="disabled" wire:target="makeShort({{ $tilawa->id }})"
+                                    title="{{ __('Make one automatically') }}" aria-label="{{ __('Make one automatically') }}: {{ $tilawa->title_ar }}">
+                                <i class="fas fa-wand-magic-sparkles"></i>
+                            </button>
                         </div>
                     </div>
                 @endforeach
@@ -346,8 +346,12 @@
                         </button>
                         <button type="button" class="lv-dock-clear" wire:click="clearPicked">{{ __('Clear') }}</button>
                         <div class="lv-dock-end">
-                            <button type="button" class="btn btn-primary btn-sm" wire:click="makePicked" wire:loading.attr="disabled" wire:target="makePicked">
-                                <i class="fas fa-wand-magic-sparkles"></i> {{ trans_choice('{1} Make one short|[2,*] Make :count shorts', $pickedRows->count()) }}
+                            <button type="button" class="btn btn-ghost btn-sm" wire:click="makePicked" wire:loading.attr="disabled" wire:target="makePicked"
+                                    title="{{ __('Make them automatically') }}">
+                                <i class="fas fa-wand-magic-sparkles"></i> {{ __('Automatically') }}
+                            </button>
+                            <button type="button" class="btn btn-primary btn-sm" wire:click="editPicked" wire:loading.attr="disabled" wire:target="editPicked">
+                                <i class="fas fa-scissors"></i> {{ trans_choice('{1} Edit one short|[2,*] Edit :count shorts one by one', $pickedRows->count()) }}
                             </button>
                         </div>
                     </div>
@@ -389,7 +393,7 @@
                                     <span class="sh-play" aria-hidden="true"><i class="fas fa-play"></i></span>
                                 @elseif($makeState)
                                     <span class="sh-veil" aria-hidden="true">
-                                        <i class="fas {{ match ($makeState) { 'failed', 'stuck' => 'fa-triangle-exclamation', 'waiting' => 'fa-hourglass-half', default => 'fa-spinner fa-spin' } }}"></i>
+                                        <i class="fas {{ match ($makeState) { 'failed', 'stuck' => 'fa-triangle-exclamation', 'waiting' => 'fa-hourglass-half', 'draft' => 'fa-pen-ruler', default => 'fa-spinner fa-spin' } }}"></i>
                                     </span>
                                 @endif
                                 @if($length > 0)
@@ -415,11 +419,13 @@
                             </div>
 
                             @if($makeState)
-                                <div class="lv-state {{ in_array($makeState, ['failed', 'stuck'], true) ? 'is-failed' : (in_array($makeState, ['finding', 'rendering'], true) ? 'is-rendering' : '') }}">
+                                <div class="lv-state {{ in_array($makeState, ['failed', 'stuck'], true) ? 'is-failed' : (in_array($makeState, ['finding', 'timing', 'rendering'], true) ? 'is-rendering' : '') }}">
                                     @switch($makeState)
+                                        @case('draft') <i class="fas fa-pen-ruler"></i> {{ __('Draft in the editor') }} @break
                                         @case('failed') <i class="fas fa-triangle-exclamation"></i> {{ __('Failed') }} @break
                                         @case('stuck') <i class="fas fa-triangle-exclamation"></i> {{ __('Stuck. Retry or remove it.') }} @break
                                         @case('finding') <i class="fas fa-spinner fa-spin"></i> {{ __('Finding a clean passage') }} @break
+                                        @case('timing') <i class="fas fa-spinner fa-spin"></i> {{ __('Timing the words') }} @break
                                         @case('rendering') <i class="fas fa-spinner fa-spin"></i> {{ __('Rendering') }} @break
                                         @default <i class="far fa-clock"></i> {{ __('Waiting in the queue') }}
                                     @endswitch
@@ -462,7 +468,11 @@
                         <div class="cb-actions">
                             @switch($stage)
                                 @case('make')
-                                    @if(\App\Livewire\Admin\Shorts::canRetry($clip))
+                                    @if($makeState === 'draft')
+                                        <a href="{{ route('admin.make.shorts.edit', $clip) }}" class="btn btn-primary btn-sm">
+                                            <i class="fas fa-pen-ruler"></i> {{ __('Continue editing') }}
+                                        </a>
+                                    @elseif(\App\Livewire\Admin\Shorts::canRetry($clip))
                                         <button type="button" class="btn btn-primary btn-sm" wire:click="retry({{ $item->id }})" wire:loading.attr="disabled" wire:target="retry({{ $item->id }})">
                                             <i class="fas fa-rotate-right"></i> {{ __('Retry') }}
                                         </button>
@@ -479,6 +489,9 @@
                                     <button type="button" class="btn btn-primary btn-sm" wire:click="approve({{ $item->id }})" wire:loading.attr="disabled" wire:target="approve({{ $item->id }})">
                                         <i class="fas fa-check"></i> {{ __('Approve') }}
                                     </button>
+                                    @if($clip->usesStillLook() && $clip->tilawa_id)
+                                        <a href="{{ route('admin.make.shorts.edit', $clip) }}" class="btn-icon" title="{{ __('Edit in the editor') }}" aria-label="{{ __('Edit in the editor') }}"><i class="fas fa-pen-ruler"></i></a>
+                                    @endif
                                     @if($clip->isAuto())
                                         <button type="button" class="btn-icon" wire:click="anotherPassage({{ $item->id }})" wire:loading.attr="disabled" wire:target="anotherPassage({{ $item->id }})"
                                                 title="{{ __('Another passage') }}" aria-label="{{ __('Another passage') }}"><i class="fas fa-shuffle"></i></button>
@@ -542,8 +555,12 @@
                         <div class="alert alert-error">
                             {{ $state === 'stuck' ? __('Stuck. Retry or remove it.') : \Illuminate\Support\Str::limit($clip->error ?: __('The render failed'), 400) }}
                         </div>
+                    @elseif($state === 'draft')
+                        <section class="lv-progress">
+                            <h3><i class="fas fa-pen-ruler"></i> {{ __('Draft in the editor') }}</h3>
+                        </section>
                     @else
-                        @php($steps = $clip->isAuto() ? ['waiting', 'finding', 'rendering'] : ['waiting', 'rendering'])
+                        @php($steps = $clip->isAuto() ? ['waiting', 'finding', 'rendering'] : ($clip->template === 'still' ? ['waiting', 'timing', 'rendering'] : ['waiting', 'rendering']))
                         @php($currentStep = array_search($state, $steps, true))
                         <section class="lv-progress" aria-live="polite">
                             <h3><i class="fas {{ $state === 'waiting' ? 'fa-hourglass-half' : 'fa-spinner fa-spin' }}"></i> {{ $state === 'waiting' ? __('Waiting in the queue') : __('Being made') }}</h3>
@@ -554,6 +571,7 @@
                                         @switch($key)
                                             @case('waiting') {{ __('Waiting in the queue') }} @break
                                             @case('finding') {{ __('Finding a clean passage') }} @break
+                                            @case('timing') {{ __('Timing the words') }} @break
                                             @default {{ __('Rendering') }}
                                         @endswitch
                                     </li>
@@ -567,8 +585,10 @@
                                 <i class="fas fa-rotate-right"></i> {{ __('Retry') }}
                             </button>
                         @endif
-                        @if($tilawa)
-                            <a href="{{ route('admin.clips.index', ['tilawa' => $tilawa->id]) }}" class="btn btn-ghost"><i class="fas fa-scissors"></i> {{ __('Cut by hand in the clip editor') }}</a>
+                        @if($tilawa && $clip->usesStillLook() && ($clip->isDraft() || $clip->status === 'failed'))
+                            <a href="{{ route('admin.make.shorts.edit', $clip) }}" class="btn {{ $clip->isDraft() ? 'btn-primary' : 'btn-ghost' }}"><i class="fas fa-pen-ruler"></i> {{ $clip->isDraft() ? __('Continue editing') : __('Edit in the editor') }}</a>
+                        @elseif($tilawa)
+                            <button type="button" class="btn btn-ghost" wire:click="editShort({{ $tilawa->id }})"><i class="fas fa-scissors"></i> {{ __('Edit a short') }}</button>
                         @endif
                         <button type="button" class="btn btn-ghost cb-danger" wire:click="removeShort({{ $item->id }})" wire:loading.attr="disabled" wire:target="removeShort">
                             <i class="fas fa-xmark"></i> {{ $clip->isBusy() ? __('Cancel') : __('Remove') }}
@@ -587,6 +607,9 @@
                             <button type="button" class="btn btn-primary" wire:click="approve({{ $item->id }})" wire:loading.attr="disabled" wire:target="approve">
                                 <i class="fas fa-check"></i> {{ __('Approve') }}
                             </button>
+                            @if($clip->usesStillLook() && $tilawa)
+                                <a href="{{ route('admin.make.shorts.edit', $clip) }}" class="btn btn-ghost"><i class="fas fa-pen-ruler"></i> {{ __('Edit') }}</a>
+                            @endif
                             @if($clip->isAuto())
                                 <button type="button" class="btn btn-ghost" wire:click="anotherPassage({{ $item->id }})" wire:loading.attr="disabled" wire:target="anotherPassage">
                                     <i class="fas fa-shuffle"></i> {{ __('Another passage') }}
@@ -751,7 +774,7 @@
         @php($playingClip = $playing->subject)
         @php($position = array_search($playing->id, $this->reviewIds, true))
         @php($playingCues = collect($playingClip->subtitles['cues'] ?? []))
-        <div class="sh-player" role="dialog" aria-modal="true" aria-labelledby="sh-player-title" wire:key="sh-player" data-item="{{ $playing->id }}" data-auto="{{ $playingClip->isAuto() ? '1' : '0' }}"
+        <div class="sh-player" role="dialog" aria-modal="true" aria-labelledby="sh-player-title" wire:key="sh-player" data-item="{{ $playing->id }}" data-auto="{{ $playingClip->isAuto() ? '1' : '0' }}" data-edit="{{ $playingClip->usesStillLook() && $playingClip->tilawa_id ? route('admin.make.shorts.edit', $playingClip) : '' }}"
              x-data="{
                  armed: false,
                  timer: null,
@@ -770,6 +793,7 @@
                          case 'KeyA': $wire.playerApprove(this.item()); break;
                          case 'KeyD': this.arm(); break;
                          case 'KeyR': if ($root.dataset.auto === '1') $wire.playerAnotherPassage(this.item()); break;
+                         case 'KeyE': if ($root.dataset.edit) window.location.href = $root.dataset.edit; break;
                          case 'KeyN': $wire.playNext(); break;
                          case 'KeyP': $wire.playPrevious(); break;
                          case 'ArrowLeft': rtl ? $wire.playNext() : $wire.playPrevious(); break;
@@ -819,6 +843,11 @@
                         <button type="button" class="btn btn-primary" wire:click="playerApprove({{ $playing->id }})" wire:loading.attr="disabled" wire:target="playerApprove,playerDiscard,playerAnotherPassage">
                             <i class="fas fa-check"></i> {{ __('Approve') }} <kbd>A</kbd>
                         </button>
+                        @if($playingClip->usesStillLook() && $playingClip->tilawa_id)
+                            <a href="{{ route('admin.make.shorts.edit', $playingClip) }}" class="btn btn-ghost">
+                                <i class="fas fa-pen-ruler"></i> {{ __('Edit') }} <kbd>E</kbd>
+                            </a>
+                        @endif
                         @if($playingClip->isAuto())
                             <button type="button" class="btn btn-ghost" wire:click="playerAnotherPassage({{ $playing->id }})" wire:loading.attr="disabled" wire:target="playerApprove,playerDiscard,playerAnotherPassage">
                                 <i class="fas fa-shuffle"></i> {{ __('Another passage') }} <kbd>R</kbd>
