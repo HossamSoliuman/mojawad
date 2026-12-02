@@ -65,9 +65,9 @@
                             <button type="button" class="rt-add" wire:click="autoShort" wire:loading.attr="disabled" wire:target="autoShort" @disabled(! $this->canAutoShort)>
                                 <i class="fas fa-wand-magic-sparkles"></i> {{ __('Auto short') }}
                             </button>
-                            <a href="{{ route('admin.clips.index', ['tilawa' => $tilawa->id]) }}" class="rt-add">
+                            <button type="button" class="rt-add" wire:click="editShort" wire:loading.attr="disabled" wire:target="editShort">
                                 <i class="fas fa-scissors"></i> {{ __('Cut by hand') }}
-                            </a>
+                            </button>
                         </div>
                     @elseif($type === 'post')
                         <a href="{{ route('admin.social.facebook') }}" class="rt-add">

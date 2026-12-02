@@ -7,6 +7,7 @@ use App\Models\ContentItem;
 use App\Models\Tilawa;
 use App\Services\AutoShortQueue;
 use App\Services\ContentActions;
+use App\Services\ShortDrafts;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -86,6 +87,22 @@ class RecitationTree extends Component
 
         unset($this->branches);
         $this->dispatch('admin-toast', message: __('Short queued. It appears in Make while it renders.'), tone: 'success');
+    }
+
+    /**
+     * Open the short editor on a new draft cut from this recitation.
+     */
+    public function editShort(ShortDrafts $drafts): void
+    {
+        $tilawa = $this->tilawa;
+
+        if ($tilawa->status !== 'active' || (int) $tilawa->duration < ShortEditor::MIN_LENGTH) {
+            $this->dispatch('admin-toast', message: __('That is not possible at this stage.'), tone: 'error');
+
+            return;
+        }
+
+        $this->redirectRoute('admin.make.shorts.edit', ['clip' => $drafts->start($tilawa, Auth::user())]);
     }
 
     public function render(): View
