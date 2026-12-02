@@ -456,7 +456,8 @@
                                     <button type="button" class="btn btn-primary btn-sm" wire:click="approve({{ $item->id }})" wire:loading.attr="disabled" wire:target="approve({{ $item->id }})">
                                         <i class="fas fa-check"></i> {{ __('Approve') }}
                                     </button>
-                                    <button type="button" class="btn-icon" wire:click="open({{ $item->id }})" title="{{ __('Watch') }}" aria-label="{{ __('Watch') }}"><i class="fas fa-play"></i></button>
+                                    <button type="button" class="btn-icon" wire:click="preview({{ $item->id }})" title="{{ __('Preview') }}" aria-label="{{ __('Preview') }}"><i class="fas fa-play"></i></button>
+                                    <button type="button" class="btn-icon cb-danger" wire:click="confirmRemove({{ $item->id }})" title="{{ __('Remove') }}" aria-label="{{ __('Remove') }}"><i class="fas fa-trash-can"></i></button>
                                     @break
                                 @case('ready')
                                     <button type="button" class="btn btn-primary btn-sm" wire:click="open({{ $item->id }})">
@@ -537,6 +538,9 @@
                                 <button type="button" class="btn btn-primary" wire:click="approve({{ $item->id }})" wire:loading.attr="disabled" wire:target="approve">
                                     <i class="fas fa-check"></i> {{ __('Approve') }}
                                 </button>
+                                <button type="button" class="btn btn-ghost cb-danger" wire:click="confirmRemove({{ $item->id }})">
+                                    <i class="fas fa-trash-can"></i> {{ __('Remove') }}
+                                </button>
                             </div>
                         @endif
 
@@ -544,6 +548,7 @@
                             <div class="alert alert-error">{{ \Illuminate\Support\Str::limit($tilawa->brand_error, 400) }}</div>
                         @endif
 
+                        @if($item->stage !== 'review')
                         <section class="lv-card-editor" aria-labelledby="lv-card-title">
                             <h3 id="lv-card-title" class="lv-section-title"><i class="fas fa-wand-magic-sparkles"></i> {{ __('Video card') }}</h3>
                             <div class="lv-card-preview" x-data x-init="const fit = () => $el.style.setProperty('--lv-scale', $el.clientWidth / 1920); fit(); new ResizeObserver(fit).observe($el)">
@@ -572,19 +577,18 @@
                                 </label>
                             </div>
                             <div class="cb-panel-moves">
-                                <button type="button" class="btn {{ $item->stage === 'review' ? 'btn-ghost' : 'btn-primary' }}" wire:click="saveAndRender" wire:loading.attr="disabled" wire:target="saveAndRender">
+                                <button type="button" class="btn btn-primary" wire:click="saveAndRender" wire:loading.attr="disabled" wire:target="saveAndRender">
                                     <i class="fas fa-clapperboard"></i> {{ $item->stage === 'make' ? __('Save and render') : __('Save and render again') }}
                                 </button>
                                 <button type="button" class="btn btn-ghost" wire:click="saveCard" wire:loading.attr="disabled" wire:target="saveCard">
                                     <i class="fas fa-floppy-disk"></i> {{ __('Save only') }}
                                 </button>
-                                @if($item->stage !== 'review')
-                                    <button type="button" class="btn btn-ghost cb-danger" wire:click="removeFromMake({{ $item->id }})">
-                                        <i class="fas fa-xmark"></i> {{ __('Back to Pick') }}
-                                    </button>
-                                @endif
+                                <button type="button" class="btn btn-ghost cb-danger" wire:click="removeFromMake({{ $item->id }})">
+                                    <i class="fas fa-xmark"></i> {{ __('Back to Pick') }}
+                                </button>
                             </div>
                         </section>
+                        @endif
                     @endif
                 @else
                     {{-- Approved: post it, then follow it --}}
@@ -730,6 +734,47 @@
                     <button type="button" wire:click="cancelSendBack" class="btn btn-ghost">{{ __('Cancel') }}</button>
                     <button type="button" wire:click="sendBack" class="btn btn-danger" wire:loading.attr="disabled" wire:target="sendBack">
                         <i class="fas fa-rotate-left"></i> {{ __('Back to the card') }}
+                    </button>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    {{-- Video preview --}}
+    @if($this->previewItem)
+        @php($previewing = $this->previewItem)
+        <div class="modal-backdrop" wire:click.self="closePreview" x-data @keydown.escape.window="$wire.closePreview()" wire:key="lv-preview-{{ $previewing->id }}">
+            <div class="modal lv-preview-modal">
+                <div class="modal-title">
+                    <i class="fas fa-play"></i>
+                    <span class="lv-preview-title">{{ $previewing->title ?: __('Untitled') }}</span>
+                    <button type="button" class="btn-icon" wire:click="closePreview" aria-label="{{ __('Close') }}"><i class="fas fa-xmark"></i></button>
+                </div>
+                <div class="cb-preview">
+                    <video src="{{ $previewing->subject->brand_video_url }}" poster="{{ $previewing->thumbnailUrl() }}" controls autoplay preload="metadata"></video>
+                </div>
+                <div class="cb-modal-actions">
+                    <button type="button" wire:click="confirmRemove({{ $previewing->id }})" class="btn btn-ghost cb-danger">
+                        <i class="fas fa-trash-can"></i> {{ __('Remove') }}
+                    </button>
+                    <button type="button" wire:click="approve({{ $previewing->id }})" class="btn btn-primary" wire:loading.attr="disabled" wire:target="approve">
+                        <i class="fas fa-check"></i> {{ __('Approve') }}
+                    </button>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    {{-- Remove confirmation --}}
+    @if($confirmingRemoveId !== null)
+        <div class="modal-backdrop" wire:click.self="cancelRemove" x-data @keydown.escape.window="$wire.cancelRemove()">
+            <div class="modal" style="max-width:480px">
+                <div class="modal-title"><i class="fas fa-trash-can" style="color:var(--red)"></i> {{ __('Remove this video?') }}</div>
+                <p class="cb-modal-text">{{ __('The rendered video is deleted and the recitation goes back to Pick. Its card settings are kept.') }}</p>
+                <div class="cb-modal-actions">
+                    <button type="button" wire:click="cancelRemove" class="btn btn-ghost">{{ __('Cancel') }}</button>
+                    <button type="button" wire:click="removeVideo" class="btn btn-danger" wire:loading.attr="disabled" wire:target="removeVideo">
+                        <i class="fas fa-trash-can"></i> {{ __('Remove') }}
                     </button>
                 </div>
             </div>

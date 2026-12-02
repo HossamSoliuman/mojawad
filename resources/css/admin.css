@@ -2684,6 +2684,10 @@ body.adm .cb-modal-text { color: var(--text2); font-size: .9rem; margin: 0 0 1.4
 body.adm .cb-modal-actions { display: flex; gap: .6rem; }
 body.adm .cb-modal-actions .btn { flex: 1; justify-content: center; }
 
+body.adm .lv-preview-modal { width: min(960px, calc(100vw - 2rem)); max-width: none; display: grid; gap: 1rem; }
+body.adm .lv-preview-modal .modal-title { display: flex; align-items: center; gap: .6rem; margin: 0; }
+body.adm .lv-preview-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 
 /* ============================================================
    LONG VIDEOS — pick, make, review, post and follow on one page

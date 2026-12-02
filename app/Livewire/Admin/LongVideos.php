@@ -103,6 +103,10 @@ class LongVideos extends Component
 
     public ?int $confirmingSendBackId = null;
 
+    public ?int $previewingId = null;
+
+    public ?int $confirmingRemoveId = null;
+
     public function mount(ContentSpine $spine): void
     {
         $spine->settleDue();
@@ -716,9 +720,82 @@ class LongVideos extends Component
 
         $this->toast($done ? __('Approved. It is booked into the next free slot.') : __('That is not possible at this stage.'), $done ? 'success' : 'error');
 
+        if ($done) {
+            $this->previewingId = null;
+        }
+
         if ($done && $this->openId === $itemId) {
             $this->open($itemId);
         }
+    }
+
+    public function preview(int $itemId): void
+    {
+        $this->previewingId = $itemId;
+    }
+
+    public function closePreview(): void
+    {
+        $this->previewingId = null;
+    }
+
+    #[Computed]
+    public function previewItem(): ?ContentItem
+    {
+        if ($this->previewingId === null) {
+            return null;
+        }
+
+        $item = ContentItem::query()->ofType('long_video')->with('subject')->find($this->previewingId);
+
+        return $item?->subject instanceof Tilawa && $item->subject->brand_video_url ? $item : null;
+    }
+
+    public function confirmRemove(int $itemId): void
+    {
+        $this->previewingId = null;
+        $this->confirmingRemoveId = $itemId;
+    }
+
+    public function cancelRemove(): void
+    {
+        $this->confirmingRemoveId = null;
+    }
+
+    /**
+     * Drop a rendered video waiting for review and take it back to the Pick
+     * list. Its card settings are kept for when it is picked again.
+     */
+    public function removeVideo(): void
+    {
+        if ($this->confirmingRemoveId === null) {
+            return;
+        }
+
+        $itemId = $this->confirmingRemoveId;
+        $this->confirmingRemoveId = null;
+        $item = $this->item($itemId);
+        $tilawa = $this->tilawaOf($item);
+        $videoPath = $tilawa->brand_video_path;
+
+        if ($item->stage !== 'review' || ! $this->returnToPick($item)) {
+            $this->toast(__('That is not possible at this stage.'), 'error');
+
+            return;
+        }
+
+        $tilawa->update(['brand_video_path' => null, 'brand_status' => 'none']);
+
+        if ($videoPath) {
+            Storage::disk(config('publishing.disk'))->delete($videoPath);
+        }
+
+        if ($this->openId === $itemId) {
+            $this->close();
+        }
+
+        $this->selected = array_values(array_diff($this->ids($this->selected), [$itemId]));
+        $this->toast(__('Video removed and moved back to Pick.'));
     }
 
     public function confirmSendBack(int $itemId): void
