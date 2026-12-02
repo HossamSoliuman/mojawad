@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\AutoShortStoreRequest;
 use App\Http\Requests\ClipStoreRequest;
 use App\Http\Requests\ClipTiktokRequest;
-use App\Jobs\PrepareAutoShort;
 use App\Jobs\RenderVideoClip;
 use App\Models\Qari;
 use App\Models\Tilawa;
@@ -111,15 +110,7 @@ class ClipController extends Controller
 
     public function retry(VideoClip $clip): RedirectResponse
     {
-        $clip->update(['status' => 'pending', 'error' => null]);
-
-        if ($clip->template === 'mosque' && empty($clip->subtitles)) {
-            PrepareAutoShort::dispatch($clip->id);
-
-            return redirect()->route('admin.clips.index')->with('success', __('Render re-queued.'));
-        }
-
-        RenderVideoClip::dispatch($clip->id);
+        $clip->requeue();
 
         return redirect()->route('admin.clips.index')->with('success', __('Render re-queued.'));
     }

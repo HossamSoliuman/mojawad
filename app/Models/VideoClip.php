@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Jobs\PrepareAutoShort;
+use App\Jobs\RenderVideoClip;
 use App\Observers\ContentSubjectObserver;
 use Database\Factories\VideoClipFactory;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
@@ -58,6 +60,49 @@ class VideoClip extends Model
     public function scopeProcessing(Builder $query): Builder
     {
         return $query->whereIn('status', ['pending', 'processing']);
+    }
+
+    /**
+     * A clip still marked as being made long after any job could still be on
+     * it: its worker died, so it can be retried or removed.
+     */
+    public const STUCK_AFTER_MINUTES = 120;
+
+    public function isAuto(): bool
+    {
+        return $this->template === 'mosque';
+    }
+
+    public function isStuck(): bool
+    {
+        return $this->status === 'processing'
+            && $this->updated_at !== null
+            && $this->updated_at->lt(now()->subMinutes(self::STUCK_AFTER_MINUTES));
+    }
+
+    /**
+     * Whether a queued job may still pick the clip up or is working on it.
+     */
+    public function isBusy(): bool
+    {
+        return $this->status === 'processing' && ! $this->isStuck();
+    }
+
+    /**
+     * Queue the clip to be made again: an auto short that never found its
+     * passage is planned from the start, any other clip is rendered again.
+     */
+    public function requeue(): void
+    {
+        $this->update(['status' => 'pending', 'error' => null]);
+
+        if ($this->isAuto() && empty($this->subtitles)) {
+            PrepareAutoShort::dispatch($this->id);
+
+            return;
+        }
+
+        RenderVideoClip::dispatch($this->id);
     }
 
     /**

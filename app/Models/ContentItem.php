@@ -192,7 +192,7 @@ class ContentItem extends Model
         return match ($this->type) {
             'long_video' => route('admin.make.long-videos', ['item' => $this->id]),
             'post' => route('admin.social.facebook', ['edit' => $this->subject_id]),
-            default => route('admin.clips.index'),
+            default => route('admin.make.shorts', ['item' => $this->id]),
         };
     }
 
