@@ -43,7 +43,6 @@ function shortEditor(config, i18n) {
     let engine = null;
     let stopAt = null;
     let previewKey = null;
-    let wordsVersion = 0;
     let linesCache = { key: null, lines: [] };
     let stageKey = '';
     let observer = null;
@@ -55,6 +54,7 @@ function shortEditor(config, i18n) {
         edit: { in: config.edit.in, out: config.edit.out, cuts: config.edit.cuts.map((cut) => [cut[0], cut[1]]) },
         look: JSON.parse(JSON.stringify(config.look)),
         words: (config.words || []).map((word) => ({ ...word })),
+        wordsRev: 0,
         subtitles: { state: config.subtitles.state, error: config.subtitles.error, covered: config.subtitles.covered },
         backgrounds: config.backgrounds,
         tab: 'audio',
@@ -1402,13 +1402,13 @@ function shortEditor(config, i18n) {
                 this.markDirty();
             }
 
-            wordsVersion++;
+            this.wordsRev++;
         },
 
         captionLines() {
             const mode = this.look.subtitle.mode;
             const perLine = Math.max(1, this.look.subtitle.per_line);
-            const key = `${wordsVersion}|${this.editKey()}|${perLine}|${mode}`;
+            const key = `${this.wordsRev}|${this.editKey()}|${perLine}|${mode}`;
 
             if (linesCache.key === key) {
                 return linesCache.lines;
