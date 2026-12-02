@@ -28,6 +28,7 @@ class VideoClip extends Model
         'overlay_path',
         'caption_ar',
         'subtitles',
+        'edit',
         'background_path',
         'output_path',
         'poster_path',
@@ -43,6 +44,7 @@ class VideoClip extends Model
             'clip_start' => 'float',
             'clip_duration' => 'integer',
             'subtitles' => 'array',
+            'edit' => 'array',
             'duration' => 'integer',
         ];
     }
