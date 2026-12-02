@@ -136,14 +136,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth'])->group(function () 
         Route::post('/studio/{source}/retry', [StudioController::class, 'retry'])->name('studio.retry')->middleware('can:update,source');
         Route::delete('/studio/{source}', [StudioController::class, 'destroy'])->name('studio.destroy')->middleware('can:delete,source');
 
-        Route::get('/clips', [ClipController::class, 'index'])->name('clips.index');
-        Route::get('/clips/search', [ClipController::class, 'search'])->name('clips.search');
-        Route::post('/clips', [ClipController::class, 'store'])->name('clips.store');
-        Route::post('/clips/auto', [ClipController::class, 'auto'])->name('clips.auto');
+        Route::redirect('/clips', '/admin/make/shorts');
         Route::get('/clips/{clip}/download', [ClipController::class, 'download'])->name('clips.download')->middleware('can:view,clip');
-        Route::post('/clips/{clip}/retry', [ClipController::class, 'retry'])->name('clips.retry')->middleware('can:update,clip');
-        Route::patch('/clips/{clip}/tiktok', [ClipController::class, 'tiktok'])->name('clips.tiktok')->middleware('can:update,clip');
-        Route::delete('/clips/{clip}', [ClipController::class, 'destroy'])->name('clips.destroy')->middleware('can:delete,clip');
 
         Route::get('/publishing/factory', [PublishingController::class, 'factory'])->name('publishing.factory');
         Route::post('/publishing/ingest', [PublishingController::class, 'ingest'])->name('publishing.ingest');
