@@ -145,6 +145,33 @@ final class ShortEdit
     }
 
     /**
+     * Where a stretch of the recitation plays in the short: from its first
+     * kept moment to its last, or null when all of it was cut.
+     *
+     * @return array{0: float, 1: float}|null
+     */
+    public function outputSpan(float $from, float $to): ?array
+    {
+        $start = null;
+        $end = null;
+        $offset = 0.0;
+
+        foreach ($this->segments() as [$segmentFrom, $segmentTo]) {
+            $overlapFrom = max($from, $segmentFrom);
+            $overlapTo = min($to, $segmentTo);
+
+            if ($overlapTo > $overlapFrom) {
+                $start ??= $offset + $overlapFrom - $segmentFrom;
+                $end = $offset + $overlapTo - $segmentFrom;
+            }
+
+            $offset += $segmentTo - $segmentFrom;
+        }
+
+        return $start === null ? null : [round($start, 3), round($end, 3)];
+    }
+
+    /**
      * The moment of the recitation heard at a point of the short.
      */
     public function toSource(float $output): float
