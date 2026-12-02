@@ -471,10 +471,9 @@
                                             <i class="fas fa-up-right-and-down-left-from-center"></i> {{ __('Open') }}
                                         </button>
                                     @endif
-                                    @unless($clip->isBusy())
-                                        <button type="button" class="btn-icon" wire:click="removeShort({{ $item->id }})" wire:loading.attr="disabled" wire:target="removeShort({{ $item->id }})"
-                                                title="{{ __('Remove') }}" aria-label="{{ __('Remove') }}"><i class="fas fa-xmark"></i></button>
-                                    @endunless
+                                    @php($removeLabel = $clip->isBusy() ? __('Cancel') : __('Remove'))
+                                    <button type="button" class="btn-icon" wire:click="removeShort({{ $item->id }})" wire:loading.attr="disabled" wire:target="removeShort({{ $item->id }})"
+                                            title="{{ $removeLabel }}" aria-label="{{ $removeLabel }}"><i class="fas fa-xmark"></i></button>
                                     @break
                                 @case('review')
                                     <button type="button" class="btn btn-primary btn-sm" wire:click="approve({{ $item->id }})" wire:loading.attr="disabled" wire:target="approve({{ $item->id }})">
@@ -571,11 +570,9 @@
                         @if($tilawa)
                             <a href="{{ route('admin.clips.index', ['tilawa' => $tilawa->id]) }}" class="btn btn-ghost"><i class="fas fa-scissors"></i> {{ __('Cut by hand in the clip editor') }}</a>
                         @endif
-                        @unless($clip->isBusy())
-                            <button type="button" class="btn btn-ghost cb-danger" wire:click="removeShort({{ $item->id }})" wire:loading.attr="disabled" wire:target="removeShort">
-                                <i class="fas fa-xmark"></i> {{ __('Remove') }}
-                            </button>
-                        @endunless
+                        <button type="button" class="btn btn-ghost cb-danger" wire:click="removeShort({{ $item->id }})" wire:loading.attr="disabled" wire:target="removeShort">
+                            <i class="fas fa-xmark"></i> {{ $clip->isBusy() ? __('Cancel') : __('Remove') }}
+                        </button>
                     </div>
                 @else
                     @if($clip->output_url)

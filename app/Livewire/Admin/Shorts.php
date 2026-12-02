@@ -677,18 +677,21 @@ class Shorts extends Component
     }
 
     /**
-     * Drop a short that is not being worked on: queued, failed or stuck.
+     * Drop a short still in Make. One being worked on is cancelled: the job
+     * finishes on its own but finds the short gone and keeps nothing.
      */
     public function removeShort(int $itemId): void
     {
         $item = $this->item($itemId);
         $clip = $this->clipOf($item);
 
-        if (! in_array($item->stage, ['make', 'failed'], true) || $clip->isBusy()) {
+        if (! in_array($item->stage, ['make', 'failed'], true)) {
             $this->toast(__('That is not possible at this stage.'), 'error');
 
             return;
         }
+
+        $wasBusy = $clip->isBusy();
 
         $clip->deleteFiles();
         $clip->delete();
@@ -697,7 +700,7 @@ class Shorts extends Component
             $this->close();
         }
 
-        $this->toast(__('Short removed.'));
+        $this->toast($wasBusy ? __('Short cancelled.') : __('Short removed.'));
     }
 
     // ── Review ─────────────────────────────────────────────────────
