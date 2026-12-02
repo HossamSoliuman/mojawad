@@ -16,7 +16,8 @@ class RecitationTranscriber
         .'Keep them in order and include repeated phrases. '
         .'For each entry give its start and end time from the beginning of the clip as "MM:SS.s" and the Arabic words recited, verbatim as heard; '
         .'do not complete, correct or continue the text from memory. Skip audience reactions and silence. '
-        .'Return ONLY a JSON array of objects {"start": "MM:SS.s", "end": "MM:SS.s", "text": string}.';
+        .'Also time every word of the entry on its own: when the reciter starts and stops saying it, held vowels included, as "MM:SS.ss". '
+        .'Return ONLY a JSON array of objects {"start": "MM:SS.s", "end": "MM:SS.s", "text": string, "words": [{"start": "MM:SS.ss", "end": "MM:SS.ss", "text": string}]}.';
 
     /**
      * Cache key prefix marking a model whose daily quota is used up.
@@ -34,7 +35,7 @@ class RecitationTranscriber
      * phrase edge onto the nearby pause so held notes are not cut. Times come
      * back relative to the whole file, with the pauses inside each phrase.
      *
-     * @return list<array{start: float, end: float, text: string, pauses: list<float>}>
+     * @return list<array{start: float, end: float, text: string, pauses: list<float>, words?: list<array{start: float, end: float, text: string}>}>
      */
     public function transcribe(string $audioPath, float $start, float $duration): array
     {
@@ -80,7 +81,11 @@ class RecitationTranscriber
                 fn (array $silence) => round(($silence[0] + $silence[1]) / 2 + $start, 2),
                 array_filter($silences, fn (array $silence) => $silence[0] > $phrase['start'] + 0.3 && $silence[1] < $phrase['end'] - 0.3),
             )),
-        ], $this->snap($inWindow, $silences));
+        ] + (empty($phrase['words']) ? [] : ['words' => array_map(fn (array $word) => [
+            'start' => round($word['start'] + $start, 2),
+            'end' => round($word['end'] + $start, 2),
+            'text' => $word['text'],
+        ], $phrase['words'])]), $this->snap($inWindow, $silences));
     }
 
     /**
@@ -184,12 +189,47 @@ class RecitationTranscriber
                 continue;
             }
 
-            $phrases[] = ['start' => $start, 'end' => $end, 'text' => $text];
+            $words = $this->parseWords($phrase['words'] ?? null);
+
+            $phrases[] = ['start' => $start, 'end' => $end, 'text' => $text] + ($words === [] ? [] : ['words' => $words]);
         }
 
         usort($phrases, fn (array $a, array $b) => $a['start'] <=> $b['start']);
 
         return $phrases;
+    }
+
+    /**
+     * The timed words of a phrase, in order. Words without usable times are
+     * left out; the aligner falls back to its own timing when too few remain.
+     *
+     * @return list<array{start: float, end: float, text: string}>
+     */
+    private function parseWords(mixed $words): array
+    {
+        if (! is_array($words)) {
+            return [];
+        }
+
+        $parsed = [];
+
+        foreach ($words as $word) {
+            if (! is_array($word) || ! isset($word['start'], $word['end'], $word['text'])) {
+                continue;
+            }
+
+            $start = $this->seconds($word['start']);
+            $end = $this->seconds($word['end']);
+            $text = trim((string) $word['text']);
+
+            if ($text !== '' && $start !== null && $end !== null && $end >= $start) {
+                $parsed[] = ['start' => $start, 'end' => $end, 'text' => $text];
+            }
+        }
+
+        usort($parsed, fn (array $a, array $b) => $a['start'] <=> $b['start']);
+
+        return $parsed;
     }
 
     /**

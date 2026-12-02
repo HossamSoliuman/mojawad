@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Support\ArabicSkeleton;
 use App\Support\QuranCorpus;
+use App\Support\WordTimer;
 
 class QuranPhraseAligner
 {
@@ -44,8 +45,8 @@ class QuranPhraseAligner
      * without cues, and long ones are flagged as barriers.
      *
      * @param  list<int>  $surahs
-     * @param  list<array{start: float, end: float, text: string, pauses?: list<float>}>  $phrases
-     * @return list<array{start: float, end: float, score: float, matched: bool, barrier: bool, surah: ?int, opens: bool, closes: bool, cues: list<array{start: float, end: float, text: string}>}>
+     * @param  list<array{start: float, end: float, text: string, pauses?: list<float>, words?: list<array{start: float, end: float, text: string}>}>  $phrases
+     * @return list<array{start: float, end: float, score: float, matched: bool, barrier: bool, surah: ?int, opens: bool, closes: bool, cues: list<array{start: float, end: float, text: string}>, words: list<array{text: string, start: float, end: float, ayah: int, br: bool}>}>
      */
     public function align(array $surahs, array $phrases): array
     {
@@ -307,7 +308,7 @@ class QuranPhraseAligner
     /**
      * @param  array<string, mixed>  $match
      * @param  list<array{text: string, key: string, surah: int, ayah: int, first: bool, last: bool}>  $tokens
-     * @return array{start: float, end: float, score: float, matched: bool, barrier: bool, surah: ?int, opens: bool, closes: bool, cues: list<array{start: float, end: float, text: string}>}
+     * @return array{start: float, end: float, score: float, matched: bool, barrier: bool, surah: ?int, opens: bool, closes: bool, cues: list<array{start: float, end: float, text: string}>, words: list<array{text: string, start: float, end: float, ayah: int, br: bool}>}
      */
     private function segment(array $match, array $tokens): array
     {
@@ -325,10 +326,19 @@ class QuranPhraseAligner
                 'opens' => false,
                 'closes' => false,
                 'cues' => [],
+                'words' => [],
             ];
         }
 
+        $pauses = $match['phrase']['pauses'] ?? [];
+        $heard = $match['phrase']['words'] ?? [];
+
         if (isset($match['formula'])) {
+            $formulaWords = array_map(
+                fn (string $text) => ['text' => $text, 'key' => ArabicSkeleton::of($text), 'surah' => 0, 'ayah' => 0, 'first' => false, 'last' => false],
+                preg_split('/\s+/u', $match['formula'], -1, PREG_SPLIT_NO_EMPTY) ?: [],
+            );
+
             return [
                 'start' => $start,
                 'end' => $end,
@@ -339,6 +349,7 @@ class QuranPhraseAligner
                 'opens' => true,
                 'closes' => true,
                 'cues' => [['start' => $start, 'end' => $end, 'text' => $match['formula']]],
+                'words' => $this->timedWords($formulaWords, $start, $end, $pauses, $heard),
             ];
         }
 
@@ -354,8 +365,69 @@ class QuranPhraseAligner
             'surah' => $words[0]['surah'],
             'opens' => $words[0]['first'],
             'closes' => end($words)['last'],
-            'cues' => $this->cues($words, $start, $end, $match['phrase']['pauses'] ?? []),
+            'cues' => $this->cues($words, $start, $end, $pauses),
+            'words' => $this->timedWords($words, $start, $end, $pauses, $heard),
         ];
+    }
+
+    /**
+     * Every displayed word of a matched phrase with its own time, for word by
+     * word subtitles. A word that closes an ayah carries the ayah's numbered
+     * sign, and `br` marks where a subtitle line ends (an ayah end, or every
+     * few words on the same breaks as the line cues).
+     *
+     * @param  list<array{text: string, key: string, surah: int, ayah: int, first: bool, last: bool}>  $words
+     * @param  list<float>  $pauses
+     * @param  list<array{start: float, end: float, text: string}>  $heard
+     * @return list<array{text: string, start: float, end: float, ayah: int, br: bool}>
+     */
+    private function timedWords(array $words, float $start, float $end, array $pauses, array $heard): array
+    {
+        $times = (new WordTimer)->time(array_column($words, 'text'), $start, $end, $pauses, $heard);
+        $breaks = [];
+        $unit = [];
+        $offset = 0;
+
+        foreach ($words as $index => $word) {
+            $unit[] = $word;
+
+            if ($word['last'] || $index === count($words) - 1) {
+                foreach ($this->chunk($unit) as $chunk) {
+                    $offset += count($chunk);
+                    $breaks[$offset - 1] = true;
+                }
+
+                $unit = [];
+            }
+        }
+
+        $timed = [];
+
+        foreach ($words as $index => $word) {
+            $text = trim(str_replace(self::DISPLAY_STRIP, '', $word['text']));
+
+            if ($word['last'] && $word['ayah'] > 0) {
+                $text = trim($text.' ۝'.ArabicSkeleton::indicDigits($word['ayah']));
+            }
+
+            if ($text === '') {
+                if ($timed !== [] && isset($breaks[$index])) {
+                    $timed[array_key_last($timed)]['br'] = true;
+                }
+
+                continue;
+            }
+
+            $timed[] = [
+                'text' => $text,
+                'start' => $times[$index]['start'],
+                'end' => $times[$index]['end'],
+                'ayah' => $word['ayah'],
+                'br' => isset($breaks[$index]),
+            ];
+        }
+
+        return $timed;
     }
 
     /**
