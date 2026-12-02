@@ -16,7 +16,7 @@ class AutoShortQueue
      * Recitations shorter than this cannot hold a full short plus a clean
      * start and end.
      */
-    private const MIN_TILAWA_SECONDS = 90;
+    public const MIN_TILAWA_SECONDS = 90;
 
     /**
      * Queue mosque shorts for a qari, one per recitation, preferring

@@ -117,6 +117,24 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Posting Plan
+    |--------------------------------------------------------------------------
+    |
+    | Approved shorts are booked into these daily slots (local to `timezone`),
+    | one short per slot, in the order they were approved. A slot closer than
+    | `lead_minutes` is skipped so there is time to upload.
+    |
+    */
+
+    'schedule' => [
+        'timezone' => env('CLIPS_SCHEDULE_TIMEZONE', 'Africa/Cairo'),
+        'daily' => ['13:00', '21:00'],
+        'lead_minutes' => 15,
+        'days_ahead' => 90,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Branding
     |--------------------------------------------------------------------------
     |
