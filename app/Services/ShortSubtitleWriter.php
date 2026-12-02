@@ -110,7 +110,7 @@ class ShortSubtitleWriter
     {
         $events = [];
         $count = count($line);
-        $texts = array_map(fn (array $word) => $this->clean($word['text']), $line);
+        $texts = array_map(fn (array $word) => $this->ayahNumbers($this->clean($word['text'])), $line);
 
         foreach ($line as $k => $word) {
             $start = $word['start'];
@@ -162,6 +162,15 @@ class ShortSubtitleWriter
         $centis = (int) round(max(0, $seconds) * 100);
 
         return sprintf('%d:%02d:%02d.%02d', intdiv($centis, 360000), intdiv($centis, 6000) % 60, intdiv($centis, 100) % 60, $centis % 100);
+    }
+
+    /**
+     * libass draws the end-of-ayah sign with its number beside it rather
+     * than inside, so word subtitles close an ayah with ornate brackets.
+     */
+    private function ayahNumbers(string $text): string
+    {
+        return (string) preg_replace('/\x{06DD}\s*([\x{0660}-\x{0669}]+)/u', '﴿$1﴾', $text);
     }
 
     /**

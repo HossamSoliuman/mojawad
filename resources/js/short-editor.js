@@ -1430,7 +1430,7 @@ function shortEditor(config, i18n) {
                     run = [];
                 }
 
-                run.push({ id, text: String(word.text).trim(), start: span[0], end: Math.max(span[1], span[0] + 0.05) });
+                run.push({ id, text: this.shown(word.text), start: span[0], end: Math.max(span[1], span[0] + 0.05) });
                 previousEnd = span[1];
 
                 if (word.br) {
@@ -1691,7 +1691,15 @@ function shortEditor(config, i18n) {
         },
 
         tapWord() {
-            return this.words[this.tap.index]?.text ?? '';
+            return this.shown(this.words[this.tap.index]?.text ?? '');
+        },
+
+        /**
+         * A word as the render draws it: an ayah closes with its number in
+         * ornate brackets.
+         */
+        shown(text) {
+            return String(text ?? '').trim().replace(/۝\s*([٠-٩]+)/g, '﴿$1﴾');
         },
 
         // ── Backgrounds ─────────────────────────────────────────────

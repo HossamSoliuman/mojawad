@@ -321,7 +321,7 @@
                                         <span class="se-line-time" x-text="clock(line.start, 1)"></span>
                                         <span class="se-line-words">
                                             <template x-for="id in line.ids" :key="id">
-                                                <button type="button" class="se-word" :class="{ 'is-now': currentWordId === id, 'is-tap': tap.on && tap.index === id }" @click="seekWord(id)" x-text="words[id].text"></button>
+                                                <button type="button" class="se-word" :class="{ 'is-now': currentWordId === id, 'is-tap': tap.on && tap.index === id }" @click="seekWord(id)" x-text="shown(words[id].text)"></button>
                                             </template>
                                         </span>
                                         <button type="button" class="se-icon-btn" @click="removeLine(line.ids)" aria-label="{{ __('Remove the line') }}"><i class="fas fa-xmark"></i></button>
@@ -412,7 +412,7 @@
                     <div class="se-chip" :class="{ 'is-now': currentWordId === chip.id, 'is-cut': chip.cut, 'is-br': words[chip.id].br }" :style="spanStyle(chip.start, chip.end)"
                          @pointerdown.stop="wordDown($event, chip.id)" @dblclick.stop="seekWord(chip.id, true)">
                         <span class="se-chip-edge" @pointerdown.stop="dragStart($event, 'word', chip.id)"></span>
-                        <span class="se-chip-text" dir="rtl" x-text="words[chip.id].text"></span>
+                        <span class="se-chip-text" dir="rtl" x-text="shown(words[chip.id].text)"></span>
                     </div>
                 </template>
             </div>
