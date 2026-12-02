@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Tilawa;
+use App\Models\VideoClip;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
 
 /**
  * The pages built around the content spine: one board per content type, the
@@ -20,6 +22,15 @@ class ContentController extends Controller
     public function shorts(): View
     {
         return $this->board('short', __('Shorts'));
+    }
+
+    public function shortEditor(VideoClip $clip): View|RedirectResponse
+    {
+        if (! $clip->usesStillLook() || $clip->tilawa === null) {
+            return redirect()->route('admin.make.shorts')->with('error', __('This short cannot be opened in the editor.'));
+        }
+
+        return view('admin.make.short-editor', ['clip' => $clip]);
     }
 
     public function posts(): View

@@ -104,6 +104,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth'])->group(function () 
         Route::get('/make/shorts', [ContentController::class, 'shorts'])->name('make.shorts');
         Route::get('/make/shorts/backgrounds/{name}', [ShortAssetController::class, 'background'])->name('make.shorts.background')->where('name', '[A-Za-z0-9._-]+');
         Route::get('/make/shorts/peaks/{tilawa}', [ShortAssetController::class, 'peaks'])->name('make.shorts.peaks');
+        Route::get('/make/shorts/edit/{clip}', [ContentController::class, 'shortEditor'])->name('make.shorts.edit')->middleware('can:update,clip');
         Route::get('/make/posts', [ContentController::class, 'posts'])->name('make.posts');
         Route::get('/review', [ContentController::class, 'review'])->name('review');
         Route::get('/recitations/{tilawa}', [ContentController::class, 'recitation'])->name('recitations.show');
