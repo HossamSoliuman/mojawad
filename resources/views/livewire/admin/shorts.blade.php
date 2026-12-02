@@ -462,7 +462,7 @@
                         <div class="cb-actions">
                             @switch($stage)
                                 @case('make')
-                                    @if(in_array($makeState, ['failed', 'stuck'], true))
+                                    @if(\App\Livewire\Admin\Shorts::canRetry($clip))
                                         <button type="button" class="btn btn-primary btn-sm" wire:click="retry({{ $item->id }})" wire:loading.attr="disabled" wire:target="retry({{ $item->id }})">
                                             <i class="fas fa-rotate-right"></i> {{ __('Retry') }}
                                         </button>
@@ -563,7 +563,7 @@
                         </section>
                     @endif
                     <div class="cb-panel-moves">
-                        @if(in_array($state, ['failed', 'stuck'], true))
+                        @if(\App\Livewire\Admin\Shorts::canRetry($clip))
                             <button type="button" class="btn btn-primary" wire:click="retry({{ $item->id }})" wire:loading.attr="disabled" wire:target="retry">
                                 <i class="fas fa-rotate-right"></i> {{ __('Retry') }}
                             </button>

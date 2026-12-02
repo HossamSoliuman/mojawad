@@ -165,6 +165,15 @@ class Shorts extends Component
     }
 
     /**
+     * A short that failed or got stuck can be made again while its recitation
+     * is still there.
+     */
+    public static function canRetry(VideoClip $clip): bool
+    {
+        return in_array(self::makeState($clip), ['failed', 'stuck'], true) && $clip->tilawa !== null;
+    }
+
+    /**
      * How many shorts a week of the posting plan holds.
      */
     public static function weekOfShorts(): int
@@ -641,7 +650,7 @@ class Shorts extends Component
     {
         $clip = $this->clipOf($this->item($itemId));
 
-        if (! in_array(self::makeState($clip), ['failed', 'stuck'], true)) {
+        if (! self::canRetry($clip)) {
             $this->toast(__('That is not possible at this stage.'), 'error');
 
             return;
@@ -655,7 +664,9 @@ class Shorts extends Component
     {
         $clips = VideoClip::query()
             ->whereIn('id', $this->itemQuery()->inStage('failed')->pluck('subject_id'))
-            ->get();
+            ->with('tilawa')
+            ->get()
+            ->filter(fn (VideoClip $clip) => self::canRetry($clip));
 
         $clips->each->requeue();
 
