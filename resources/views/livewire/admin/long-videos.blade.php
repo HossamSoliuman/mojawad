@@ -770,7 +770,7 @@
         <div class="modal-backdrop" wire:click.self="cancelRemove" x-data @keydown.escape.window="$wire.cancelRemove()">
             <div class="modal" style="max-width:480px">
                 <div class="modal-title"><i class="fas fa-trash-can" style="color:var(--red)"></i> {{ __('Remove this video?') }}</div>
-                <p class="cb-modal-text">{{ __('The rendered video is deleted and the recitation goes back to Pick. Its card settings are kept.') }}</p>
+                <p class="cb-modal-text">{{ __('The rendered video is deleted and the recitation goes back to Make. Its card settings are kept.') }}</p>
                 <div class="cb-modal-actions">
                     <button type="button" wire:click="cancelRemove" class="btn btn-ghost">{{ __('Cancel') }}</button>
                     <button type="button" wire:click="removeVideo" class="btn btn-danger" wire:loading.attr="disabled" wire:target="removeVideo">

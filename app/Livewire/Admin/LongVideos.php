@@ -763,8 +763,8 @@ class LongVideos extends Component
     }
 
     /**
-     * Drop a rendered video waiting for review and take it back to the Pick
-     * list. Its card settings are kept for when it is picked again.
+     * Drop a rendered video waiting for review and take it back one stage,
+     * to Make, with its card settings kept.
      */
     public function removeVideo(): void
     {
@@ -778,13 +778,13 @@ class LongVideos extends Component
         $tilawa = $this->tilawaOf($item);
         $videoPath = $tilawa->brand_video_path;
 
-        if ($item->stage !== 'review' || ! $this->returnToPick($item)) {
+        if ($item->stage !== 'review' || $tilawa->production_stage !== 'preparing' || $tilawa->brand_status === 'processing') {
             $this->toast(__('That is not possible at this stage.'), 'error');
 
             return;
         }
 
-        $tilawa->update(['brand_video_path' => null, 'brand_status' => 'none']);
+        $tilawa->update(['brand_video_path' => null, 'brand_status' => 'none', 'brand_error' => null]);
 
         if ($videoPath) {
             Storage::disk(config('publishing.disk'))->delete($videoPath);
@@ -795,7 +795,7 @@ class LongVideos extends Component
         }
 
         $this->selected = array_values(array_diff($this->ids($this->selected), [$itemId]));
-        $this->toast(__('Video removed and moved back to Pick.'));
+        $this->toast(__('Video removed and moved back to Make.'));
     }
 
     public function confirmSendBack(int $itemId): void

@@ -1206,6 +1206,6 @@
     "Render cancelled.": "تم إلغاء الإنتاج.",
     "No matches": "لا توجد نتائج",
     "Remove this video?": "إزالة هذا الفيديو؟",
-    "The rendered video is deleted and the recitation goes back to Pick. Its card settings are kept.": "يُحذف الفيديو المُصيَّر وتعود التلاوة إلى الاختيار. تُحفظ إعدادات البطاقة.",
-    "Video removed and moved back to Pick.": "أُزيل الفيديو وعاد إلى الاختيار."
+    "The rendered video is deleted and the recitation goes back to Make. Its card settings are kept.": "يُحذف الفيديو المُصيَّر وتعود التلاوة إلى التجهيز. تُحفظ إعدادات البطاقة.",
+    "Video removed and moved back to Make.": "أُزيل الفيديو وعاد إلى التجهيز."
 }
