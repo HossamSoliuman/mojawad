@@ -53,6 +53,10 @@ class PrepareAutoShort implements ShouldQueue
             }
         }
 
+        if (! $clip->stillExists()) {
+            return;
+        }
+
         if ($plan === null) {
             throw new RuntimeException('No clean passage for a short was found in this recitation.');
         }

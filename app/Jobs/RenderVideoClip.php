@@ -68,6 +68,12 @@ class RenderVideoClip implements ShouldQueue
 
         $this->runFfmpeg($this->buildPosterCommand($outputPath, $posterPath, $clip->template === 'mosque' ? min(3, $duration / 3) : 1));
 
+        if (! $clip->stillExists()) {
+            $disk->delete([$outputRelative, $posterRelative]);
+
+            return;
+        }
+
         $clip->update([
             'status' => 'completed',
             'output_path' => $outputRelative,

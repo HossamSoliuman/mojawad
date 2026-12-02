@@ -89,6 +89,15 @@ class VideoClip extends Model
     }
 
     /**
+     * Whether the clip is still there, so a job never writes back to a short
+     * that was cancelled while it worked.
+     */
+    public function stillExists(): bool
+    {
+        return static::query()->whereKey($this->getKey())->exists();
+    }
+
+    /**
      * Queue the clip to be made again: an auto short that never found its
      * passage is planned from the start, any other clip is rendered again.
      */
