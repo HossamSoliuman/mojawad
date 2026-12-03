@@ -226,7 +226,7 @@ class FacebookPost extends Model
             return null;
         }
 
-        return route('tilawa.show', $tilawa).'?'.http_build_query(['utm_source' => $source] + (array) config('clips.utm'));
+        return route('tilawa.show', $tilawa).'?'.http_build_query(['utm_source' => $source] + (array) config('publishing.posts.utm'));
     }
 
     /** @return list<string> */

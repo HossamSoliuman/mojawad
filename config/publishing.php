@@ -141,6 +141,21 @@ return [
     // with each file name stored on its facebook_posts record.
     'campaign_images' => env('SOCIAL_CAMPAIGN_IMAGES', base_path('social/posters')),
 
+    // ── Posts ──────────────────────────────────────────────────────────
+    // "Write with AI" drafts a post from the campaign brief with Gemini (the
+    // key from `transcription.gemini`), trying each model in turn.
+    'posts' => [
+        'writer' => [
+            'models' => explode(',', (string) env('POST_WRITER_MODELS', 'gemini-3.6-flash,gemini-3.5-flash,gemini-3-flash-preview,gemini-flash-latest,gemini-3.1-flash-lite')),
+            'timeout' => (int) env('POST_WRITER_TIMEOUT', 90),
+            'recent_titles' => 60,
+        ],
+        'utm' => [
+            'utm_medium' => 'post',
+            'utm_campaign' => 'text-post',
+        ],
+    ],
+
     // ── Facebook Graph API ─────────────────────────────────────────────
     'facebook' => [
         'page_id' => env('FACEBOOK_PAGE_ID'),
