@@ -5,7 +5,7 @@
 @section('topbar-actions')
   @switch($type)
     @case('post')
-      <a href="{{ route('admin.social.facebook') }}" class="btn btn-primary btn-sm"><i class="fas fa-pen-nib"></i> {{ __('Write a post') }}</a>
+      <button type="button" class="btn btn-primary btn-sm" x-data @click="Livewire.dispatch('posts-new')"><i class="fas fa-pen-nib"></i> {{ __('Write a post') }}</button>
       @break
   @endswitch
 @endsection
@@ -15,6 +15,8 @@
     <livewire:admin.long-videos />
   @elseif($type === 'short')
     <livewire:admin.shorts />
+  @elseif($type === 'post')
+    <livewire:admin.posts />
   @elseif($stage)
     <livewire:admin.content-board :type="$type" :start-stage="$stage" />
   @else

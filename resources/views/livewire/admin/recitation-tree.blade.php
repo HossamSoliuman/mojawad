@@ -70,7 +70,7 @@
                             </button>
                         </div>
                     @elseif($type === 'post')
-                        <a href="{{ route('admin.social.facebook') }}" class="rt-add">
+                        <a href="{{ route('admin.make.posts', ['new' => $tilawa->id]) }}" class="rt-add">
                             <i class="fas fa-pen-nib"></i> {{ __('Write a post') }}
                         </a>
                     @endif

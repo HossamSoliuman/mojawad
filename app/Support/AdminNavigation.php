@@ -79,7 +79,6 @@ class AdminNavigation
                 ], badge: (int) ($inReview['short'] ?? 0)),
                 self::item(__('Posts'), ContentItem::TYPE_ICONS['post'], [
                     self::tab(__('Board'), 'admin.make.posts'),
-                    self::tab(__('Post writer'), 'admin.social.facebook', 'admin.social.*'),
                 ], badge: (int) ($inReview['post'] ?? 0)),
                 self::item(__('Calendar'), 'fa-solid fa-calendar-days', [
                     self::tab(__('Calendar'), 'admin.calendar'),
