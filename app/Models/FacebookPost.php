@@ -10,6 +10,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\File;
 
 #[ObservedBy(ContentSubjectObserver::class)]
 class FacebookPost extends Model
@@ -49,6 +51,7 @@ class FacebookPost extends Model
 
     protected $fillable = [
         'facebook_campaign_id',
+        'tilawa_id',
         'title',
         'category',
         'status',
@@ -93,6 +96,14 @@ class FacebookPost extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /**
+     * The recitation the post is about, if it was written for one.
+     */
+    public function tilawa(): BelongsTo
+    {
+        return $this->belongsTo(Tilawa::class);
     }
 
     public function scopeForCampaign(Builder $query, int|string $campaign): Builder
@@ -203,6 +214,29 @@ class FacebookPost extends Model
         }
 
         return rtrim((string) config('publishing.campaign_images'), '\\/').DIRECTORY_SEPARATOR.$file;
+    }
+
+    /**
+     * Keep an uploaded image as the post's image, in the posters folder. An
+     * image uploaded here before is replaced; one the folder was given by
+     * name is left alone.
+     */
+    public function storeImage(UploadedFile $file): void
+    {
+        $folder = rtrim((string) config('publishing.campaign_images'), '\\/');
+        $extension = strtolower($file->getClientOriginalExtension() ?: ($file->extension() ?: 'png'));
+        $name = 'post-'.$this->getKey().'-'.now()->format('YmdHis').'.'.$extension;
+
+        File::ensureDirectoryExists($folder);
+        File::copy($file->getRealPath(), $folder.DIRECTORY_SEPARATOR.$name);
+
+        $previous = $this->imagePath();
+
+        if ($previous !== null && str_starts_with(basename($previous), 'post-'.$this->getKey().'-') && is_file($previous)) {
+            File::delete($previous);
+        }
+
+        $this->forceFill(['image_file' => $name])->save();
     }
 
     public function hasImage(): bool
