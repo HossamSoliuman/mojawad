@@ -108,14 +108,20 @@ class ContentSpine
     }
 
     /**
-     * Facebook posts schedule and publish themselves, so their Facebook
-     * delivery mirrors the post rather than the other way round.
+     * A post records its own Facebook publication (by hand or through the
+     * page API), so its Facebook delivery mirrors the post rather than the
+     * other way round.
      */
     public function syncPost(FacebookPost $post): ContentItem
     {
         $item = $this->itemFor($post) ?? $this->newItem('post', $post);
+        $tilawa = $post->tilawa_id ? $post->tilawa : null;
 
-        $item->fill(['title' => $post->title]);
+        $item->fill([
+            'title' => $post->title,
+            'tilawa_id' => $tilawa?->id,
+            'qari_id' => $tilawa?->qari_id,
+        ]);
         $item->approved_at = in_array($post->status, ['scheduled', 'published', 'archived'], true)
             ? ($item->approved_at ?? now())
             : null;
@@ -149,11 +155,11 @@ class ContentSpine
                 'completed' => $item->approved_at === null ? 'review' : $this->postingStage($deliveries),
                 default => 'make',
             },
-            $subject instanceof FacebookPost => match ($subject->status) {
-                'draft' => 'make',
-                'ready' => 'review',
-                'scheduled' => $subject->publish_error ? 'failed' : 'scheduled',
-                default => 'live',
+            $subject instanceof FacebookPost => match (true) {
+                $subject->status === 'draft' => 'make',
+                $subject->status === 'ready' => 'review',
+                $subject->status === 'scheduled' && filled($subject->publish_error) => 'failed',
+                default => $this->postingStage($deliveries),
             },
             default => $item->stage ?? 'make',
         };
@@ -219,20 +225,22 @@ class ContentSpine
     private function mirrorFacebookDelivery(ContentItem $item, FacebookPost $post): void
     {
         $delivery = $item->deliveries()->where('channel', 'facebook')->first();
+        $posted = in_array($post->status, ['published', 'archived'], true);
+        $failed = $post->status === 'scheduled' && filled($post->publish_error);
 
-        if (! in_array($post->status, ['scheduled', 'published'], true)) {
+        if (! $posted && ! $failed) {
             $delivery?->delete();
 
             return;
         }
 
         $attributes = [
-            'status' => $post->status === 'published' ? 'completed' : ($post->publish_error ? 'failed' : 'pending'),
+            'status' => $posted ? 'completed' : 'failed',
             'external_id' => $post->external_id,
             'external_url' => $post->external_url,
-            'error' => $post->publish_error,
-            'scheduled_at' => $post->scheduled_for,
-            'published_at' => $post->published_at,
+            'error' => $posted ? null : $post->publish_error,
+            'scheduled_at' => null,
+            'published_at' => $posted ? ($post->published_at ?? $post->updated_at) : null,
         ];
 
         if ($delivery === null) {

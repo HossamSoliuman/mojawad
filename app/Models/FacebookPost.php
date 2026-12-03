@@ -230,13 +230,21 @@ class FacebookPost extends Model
         File::ensureDirectoryExists($folder);
         File::copy($file->getRealPath(), $folder.DIRECTORY_SEPARATOR.$name);
 
-        $previous = $this->imagePath();
-
-        if ($previous !== null && str_starts_with(basename($previous), 'post-'.$this->getKey().'-') && is_file($previous)) {
-            File::delete($previous);
-        }
-
+        $this->deleteOwnImage();
         $this->forceFill(['image_file' => $name])->save();
+    }
+
+    /**
+     * Delete the image file when it was uploaded for this post, not one the
+     * folder was given by name and may share.
+     */
+    public function deleteOwnImage(): void
+    {
+        $path = $this->imagePath();
+
+        if ($path !== null && str_starts_with(basename($path), 'post-'.$this->getKey().'-') && is_file($path)) {
+            File::delete($path);
+        }
     }
 
     public function hasImage(): bool

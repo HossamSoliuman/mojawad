@@ -46,16 +46,13 @@ class ContentItem extends Model
     ];
 
     /**
-     * The stages a type actually passes through: approving a post books it
-     * straight into a Facebook slot, so posts are never just "ready".
+     * The stages a type passes through. Every type now shares the same line.
      *
      * @return list<string>
      */
     public static function stagesFor(?string $type): array
     {
-        return $type === 'post'
-            ? ['make', 'review', 'scheduled', 'live', 'failed']
-            : self::STAGES;
+        return self::STAGES;
     }
 
     protected $fillable = [
@@ -191,7 +188,7 @@ class ContentItem extends Model
     {
         return match ($this->type) {
             'long_video' => route('admin.make.long-videos', ['item' => $this->id]),
-            'post' => route('admin.social.facebook', ['edit' => $this->subject_id]),
+            'post' => route('admin.make.posts', ['item' => $this->id]),
             default => route('admin.make.shorts', ['item' => $this->id]),
         };
     }

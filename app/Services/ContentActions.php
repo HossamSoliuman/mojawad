@@ -17,10 +17,7 @@ use Carbon\CarbonInterface;
  */
 class ContentActions
 {
-    public function __construct(
-        private ContentSpine $spine,
-        private FacebookPostScheduler $postScheduler,
-    ) {}
+    public function __construct(private ContentSpine $spine) {}
 
     /**
      * Start a long video for a recitation: it joins production at the card step.
@@ -64,7 +61,7 @@ class ContentActions
             $subject instanceof VideoClip => $item->forceFill(['approved_at' => now()])->save(),
             $subject instanceof FacebookPost => $subject->update([
                 'status' => 'scheduled',
-                'scheduled_for' => $subject->scheduled_for?->isFuture() ? $subject->scheduled_for : $this->postScheduler->nextSlot(),
+                'scheduled_for' => null,
                 'publish_attempted_at' => null,
                 'publish_error' => null,
             ]),
@@ -143,12 +140,12 @@ class ContentActions
     }
 
     /**
-     * Facebook posts publish through their own scheduler, so their Facebook
-     * delivery is never recorded by hand.
+     * Whether the piece can be recorded as posted on a channel. A post that
+     * went out on Facebook through the page API is already recorded.
      */
     public function canRecordPost(ContentItem $item, string $channel): bool
     {
-        if ($item->subject instanceof FacebookPost && $channel === 'facebook') {
+        if ($item->subject instanceof FacebookPost && $channel === 'facebook' && $item->subject->isLive()) {
             return false;
         }
 
@@ -173,6 +170,19 @@ class ContentActions
     {
         if (! $this->canRecordPost($item, $channel)) {
             return false;
+        }
+
+        $subject = $item->subject;
+
+        if ($subject instanceof FacebookPost && $channel === 'facebook') {
+            $subject->update([
+                'status' => 'published',
+                'published_at' => $goesLiveAt?->copy()->utc() ?? now(),
+                'external_url' => filled($url) ? trim($url) : null,
+                'publish_error' => null,
+            ]);
+
+            return true;
         }
 
         Delivery::updateOrCreate(
@@ -213,6 +223,13 @@ class ContentActions
 
     public function saveLink(ContentItem $item, string $channel, string $url): bool
     {
+        $subject = $item->subject;
+
+        if ($subject instanceof FacebookPost && $channel === 'facebook') {
+            return in_array($subject->status, ['published', 'archived'], true)
+                && $subject->update(['external_url' => trim($url)]);
+        }
+
         return $item->deliveries()
             ->where('channel', $channel)
             ->where('status', 'completed')
@@ -221,8 +238,14 @@ class ContentActions
 
     public function unmarkPosted(ContentItem $item, string $channel): bool
     {
-        if ($item->subject instanceof FacebookPost && $channel === 'facebook') {
-            return false;
+        $post = $item->subject;
+
+        if ($post instanceof FacebookPost && $channel === 'facebook') {
+            if ($post->isLive() || ! in_array($post->status, ['published', 'archived'], true)) {
+                return false;
+            }
+
+            return $post->update(['status' => 'scheduled', 'published_at' => null, 'external_url' => null]);
         }
 
         $delivery = $item->deliveries()->where('channel', $channel)->first();
@@ -243,20 +266,31 @@ class ContentActions
     }
 
     /**
-     * Throw away a short that did not pass review.
+     * Throw away a short or a post that did not pass review.
      */
     public function discard(ContentItem $item): bool
     {
         $subject = $item->subject;
 
-        if (! $subject instanceof VideoClip || $item->deliveries()->posted()->exists()) {
+        if ($item->deliveries()->posted()->exists()) {
             return false;
         }
 
-        $subject->deleteFiles();
-        $subject->delete();
+        if ($subject instanceof VideoClip) {
+            $subject->deleteFiles();
+            $subject->delete();
 
-        return true;
+            return true;
+        }
+
+        if ($subject instanceof FacebookPost && ! $subject->isLive() && in_array($subject->status, ['draft', 'ready', 'scheduled'], true)) {
+            $subject->deleteOwnImage();
+            $subject->delete();
+
+            return true;
+        }
+
+        return false;
     }
 
     /**
