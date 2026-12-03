@@ -52,16 +52,22 @@ class PostWriter
         }
 
         $draft = $this->ask($this->prompt($campaign, $category, $topic, $tilawa));
+        $hook = $this->text($draft, 'hook');
+        $body = $this->text($draft, 'body');
+
+        if (str_starts_with($body, $hook)) {
+            $body = ltrim(mb_substr($body, mb_strlen($hook)));
+        }
 
         return FacebookPost::query()->create([
             'facebook_campaign_id' => $campaign->id,
             'tilawa_id' => $tilawa?->id,
-            'title' => Str::limit($this->text($draft, 'title') ?: $this->text($draft, 'hook'), 250, ''),
+            'title' => Str::limit($this->text($draft, 'title') ?: $hook, 250, ''),
             'category' => $category,
             'status' => 'draft',
             'length' => in_array($draft['length'] ?? null, FacebookPost::LENGTHS, true) ? $draft['length'] : 'short',
-            'hook' => $this->text($draft, 'hook'),
-            'body' => $this->text($draft, 'body'),
+            'hook' => $hook,
+            'body' => $body !== '' ? $body : $this->text($draft, 'body'),
             'cta' => $this->text($draft, 'cta') ?: null,
             'hashtags' => $this->hashtags($this->text($draft, 'hashtags'), (string) $campaign->core_hashtags),
             'visual_brief' => $this->text($draft, 'visual_brief') ?: null,
@@ -113,6 +119,7 @@ class PostWriter
 # Rules
 - Only state facts you are sure of. Quote Quran verses and hadith word for word. If unsure of a detail, leave it out.
 - The hook is the first line the reader sees before "See more": under 125 characters, and it must hold the reader on its own.
+- The body comes right after the hook: never repeat the hook in it.
 - Short paragraphs with a blank line between them. No emojis unless the brief asks for them.
 - review_notes (Arabic) lists every fact, quote and source the editor should check before approving.
 - image_prompt is in English, for an image generator: one atmospheric scene that fits the post. Never a real person's face, never any written text, letters or Quranic script in the image.
