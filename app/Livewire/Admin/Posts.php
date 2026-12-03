@@ -414,6 +414,7 @@ class Posts extends Component
         $this->closeReader();
 
         $this->composing = true;
+        $this->stage = 'make';
         $this->draft = $this->emptyDraft();
         $this->draft['tilawa_id'] = $tilawaId !== null && Tilawa::query()->whereKey($tilawaId)->exists() ? $tilawaId : null;
         $this->draft['category'] = $this->categoryFilter !== '' ? $this->categoryFilter : (string) array_key_first(FacebookPost::CATEGORIES);

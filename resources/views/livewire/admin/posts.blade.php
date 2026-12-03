@@ -252,6 +252,12 @@
 
             <div class="cb-panel-body">
                 @if($editable)
+                    @if($composing && $this->writerEnabled)
+                        <button type="button" class="btn btn-ghost ps-ai-start" wire:click="openWriter({{ $draft['tilawa_id'] ?? 'null' }})">
+                            <i class="fas fa-wand-magic-sparkles"></i> {{ $this->draftTilawa ? __('Write it with AI for this recitation') : __('Write it with AI') }}
+                        </button>
+                    @endif
+
                     {{-- The editor, with the post as Facebook shows it --}}
                     @php($imageUrl = $image ? (method_exists($image, 'temporaryUrl') ? $image->temporaryUrl() : null) : ($post?->hasImage() ? route('admin.social.poster', $post).'?v='.$post->imageVersion() : null))
                     @php($link = $post?->listenLink('facebook') ?? ($this->draftTilawa && $this->draftTilawa->status === 'active' ? route('tilawa.show', $this->draftTilawa) : null))

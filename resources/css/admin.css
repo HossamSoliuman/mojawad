@@ -4415,3 +4415,5 @@ body.adm .ps-checks--dark ul { color: #f6f0dc; }
   body.adm .ps-reader-stage { grid-template-columns: 1fr; }
   body.adm .ps-reader-post { max-height: none; }
 }
+
+body.adm .ps-ai-start { align-self: flex-start; border-style: dashed; border-color: rgba(var(--adm-gold-rgb), .55); color: var(--gold-dark); }
