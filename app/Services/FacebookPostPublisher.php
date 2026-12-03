@@ -30,7 +30,7 @@ class FacebookPostPublisher
      */
     public function publish(FacebookPost $post): array
     {
-        $message = $post->fullText();
+        $message = $post->publishText('facebook');
 
         if (trim($message) === '') {
             throw new RuntimeException('The post has no copy to publish.');

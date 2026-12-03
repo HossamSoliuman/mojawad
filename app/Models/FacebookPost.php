@@ -193,6 +193,42 @@ class FacebookPost extends Model
         ]));
     }
 
+    /**
+     * The text as it goes out on a platform: a post written for a recitation
+     * carries the link to it, tagged with the platform, above the hashtags.
+     */
+    public function publishText(string $source = 'facebook'): string
+    {
+        $link = $this->listenLink($source);
+
+        if ($link === null || str_contains($this->fullText(), route('tilawa.show', $this->tilawa))) {
+            return $this->fullText();
+        }
+
+        return implode("\n\n", array_filter([
+            trim($this->hook),
+            trim($this->body),
+            trim((string) $this->cta),
+            $link,
+            trim((string) $this->hashtags),
+        ]));
+    }
+
+    /**
+     * The page of the recitation the post is about, tagged with the platform
+     * the visit comes from.
+     */
+    public function listenLink(string $source): ?string
+    {
+        $tilawa = $this->tilawa;
+
+        if ($tilawa === null || $tilawa->status !== 'active') {
+            return null;
+        }
+
+        return route('tilawa.show', $tilawa).'?'.http_build_query(['utm_source' => $source] + (array) config('clips.utm'));
+    }
+
     /** @return list<string> */
     public function hashtagList(): array
     {
