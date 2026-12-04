@@ -1927,6 +1927,36 @@ textarea.form-control {
   color: var(--text2)
 }
 
+.track-dur {
+  flex-shrink: 0;
+  font-size: .74rem;
+  color: var(--text2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Phones: drop the index and let long Arabic titles wrap to two lines
+   instead of collapsing to a couple of words. */
+@media(max-width:640px) {
+  .track-row {
+    gap: .6rem;
+    padding: .6rem .7rem;
+  }
+
+  .track-num {
+    display: none;
+  }
+
+  .track-title {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    font-size: .92rem;
+    line-height: 1.5;
+  }
+}
+
 
 .pager {
   display: flex;

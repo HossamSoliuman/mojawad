@@ -73,12 +73,12 @@
             @if($t->recorded_place)<i class="fas fa-location-dot"></i> {{ $t->recorded_place }}@endif
           </div>
         </div>
-        <span style="font-size:.74rem;color:var(--text2);font-family:monospace;flex-shrink:0">{{ $t->formatted_duration }}</span>
+        <span class="track-dur">{{ $t->formatted_duration }}</span>
         <button type="button" class="row-like" data-like-btn="{{ $t->id }}"
-          onclick="window.toggleTilawaLike({{ $t->id }})" title="{{ __('Like') }}">
+          onclick="window.toggleTilawaLike({{ $t->id }})" title="{{ __('Like') }}" aria-label="{{ __('Like') }}">
           <i class="fas fa-heart"></i> <span data-like-count="{{ $t->id }}">{{ number_format($t->likes_count) }}</span>
         </button>
-        <a href="{{ route('tilawa.show', $t) }}" wire:navigate onclick="event.stopPropagation()" class="btn-icon" title="{{ __('Details') }}">
+        <a href="{{ route('tilawa.show', $t) }}" wire:navigate onclick="event.stopPropagation()" class="btn-icon" title="{{ __('Details') }}" aria-label="{{ __('Details') }}">
           <i class="fas fa-circle-info"></i>
         </a>
       </div>
