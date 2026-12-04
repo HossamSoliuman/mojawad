@@ -988,38 +988,129 @@ body:has(#playerBar:not(.hidden)) .hero-scroll-cue {
   }
 }
 
-/* Next prayer chip — top-left of the hero, level with the nav island */
+/* Next prayer + Hijri calendar chip — top-left of the hero, level with the
+   nav island. Slides share one grid cell, so the chip keeps the width of its
+   widest slide and never jumps while they rotate. */
 .prayer-next {
   position: absolute;
   top: calc(14px + var(--safe-top));
   left: 16px;
   z-index: 3;
-  display: inline-flex;
-  align-items: center;
-  gap: .5rem;
-  min-height: 3.35rem;
-  padding: 0 1.3rem;
+  display: flex;
+  align-items: stretch;
+  gap: .75rem;
+  height: 3.35rem;
+  max-width: calc(100vw - 32px);
+  padding-inline: .5rem 1rem;
   border-radius: 999px;
   background: rgba(35, 35, 35, .72);
   backdrop-filter: blur(22px) saturate(150%);
   -webkit-backdrop-filter: blur(22px) saturate(150%);
   border: 1px solid var(--border);
   box-shadow: 0 10px 34px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .05);
-  font-size: .86rem;
-  font-weight: 700;
-  line-height: 1;
   color: var(--text);
+  line-height: 1.2;
   white-space: nowrap;
   transition: border-color .3s, box-shadow .3s;
 }
 
-.prayer-next-icon {
-  color: var(--gold);
+.prayer-next:hover {
+  border-color: var(--border2);
 }
 
-.prayer-next-time,
-.prayer-next-countdown {
+.prayer-next-advance {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  padding: 0;
+  border: none;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.prayer-next-advance:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.prayer-next-track {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  min-width: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.prayer-next-slide {
+  grid-area: 1 / 1;
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  min-width: 0;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(70%);
+  transition: transform .55s cubic-bezier(.22, 1, .36, 1), opacity .3s ease, visibility 0s linear .55s;
+}
+
+.prayer-next-slide.is-active {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition: transform .55s cubic-bezier(.22, 1, .36, 1), opacity .4s ease .08s, visibility 0s;
+}
+
+.prayer-next-slide.is-leaving {
+  transform: translateY(-70%);
+}
+
+.prayer-next-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.3rem;
+  height: 2.3rem;
+  border-radius: 50%;
+  background: rgba(var(--gold-rgb), .12);
+  color: var(--gold);
+  font-size: .9rem;
+}
+
+.prayer-next-body {
+  display: flex;
+  flex-direction: column;
+  gap: .22rem;
+  min-width: 0;
+}
+
+.prayer-next-line {
+  display: flex;
+  align-items: baseline;
+  gap: .45rem;
+  min-width: 0;
+}
+
+.prayer-next-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: .88rem;
+  font-weight: 800;
+}
+
+.prayer-next-value {
+  flex: none;
   color: var(--text2);
+  font-size: .8rem;
+  font-weight: 600;
+}
+
+.prayer-next-note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text3);
+  font-size: .7rem;
   font-weight: 600;
 }
 
@@ -1027,30 +1118,48 @@ body:has(#playerBar:not(.hidden)) .hero-scroll-cue {
   font-variant-numeric: tabular-nums;
 }
 
-.prayer-next-city {
-  padding-inline-start: .55rem;
-  border-inline-start: 1px solid var(--border2);
-  color: var(--text2);
-  font-weight: 600;
-}
-
 .prayer-next-locate {
   display: grid;
+  flex: none;
   place-items: center;
   width: 26px;
   height: 26px;
-  margin-inline-start: .1rem;
   border: none;
   border-radius: 50%;
   background: rgba(var(--gold-rgb), .12);
   color: var(--gold);
   font-size: .75rem;
   cursor: pointer;
+  pointer-events: auto;
   transition: background .2s;
 }
 
 .prayer-next-locate:hover {
   background: rgba(var(--gold-rgb), .25);
+}
+
+.prayer-next-dots {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  pointer-events: none;
+}
+
+.prayer-next-dots i {
+  display: block;
+  width: 4px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, .22);
+  transition: height .3s, background .3s;
+}
+
+.prayer-next-dots i.on {
+  height: 11px;
+  background: var(--gold);
 }
 
 .prayer-next.soon {
@@ -1084,9 +1193,36 @@ body:has(#playerBar:not(.hidden)) .hero-scroll-cue {
   .prayer-next {
     top: calc(76px + var(--safe-top));
     left: 12px;
-    min-height: 2.4rem;
-    padding: 0 .95rem;
+    gap: .6rem;
+    height: 2.9rem;
+    max-width: calc(100vw - 24px);
+    padding-inline: .35rem .8rem;
+  }
+
+  .prayer-next-slide {
+    gap: .55rem;
+  }
+
+  .prayer-next-icon {
+    width: 2.05rem;
+    height: 2.05rem;
     font-size: .8rem;
+  }
+
+  .prayer-next-body {
+    gap: .15rem;
+  }
+
+  .prayer-next-title {
+    font-size: .8rem;
+  }
+
+  .prayer-next-value {
+    font-size: .75rem;
+  }
+
+  .prayer-next-note {
+    font-size: .66rem;
   }
 }
 
@@ -4194,6 +4330,11 @@ textarea:focus-visible,
   .prayer-next-icon,
   .row-like.liked i {
     animation: none !important;
+  }
+
+  .prayer-next-slide {
+    transform: none !important;
+    transition: opacity .2s, visibility 0s !important;
   }
 
   * {

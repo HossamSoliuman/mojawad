@@ -2045,14 +2045,19 @@
                 },
             }));
 
-            // ── Next prayer (home hero) ───────────────────────────────────────
-            // The server sends today's and tomorrow's prayers as epoch ms. Shows
-            // the next prayer's clock time, switching to a live countdown in
-            // its final 20 minutes. Location comes from the browser timezone,
-            // or exact coordinates once the visitor shares them; it is kept in
-            // the prayer_location cookie so later visits render it server-side.
+            // ── Next prayer + Hijri calendar chip (home hero) ─────────────────
+            // The server sends today's and tomorrow's prayers as epoch ms, plus
+            // a timeline of calendar slides (Hijri date, chosen occasions) per
+            // part of the day, split at Maghrib. The chip slides through the
+            // next prayer and the current part's slides, lingering longer on
+            // the prayer, pausing while hovered, focused or in a hidden tab,
+            // and locking onto the live countdown in a prayer's final 20
+            // minutes. Location comes from the browser timezone, or exact
+            // coordinates once shared; it is kept in the prayer_location
+            // cookie so later visits render it server-side.
             Alpine.data('prayerCountdown', (state, endpoint) => ({
                 prayers: state.prayers || [],
+                timeline: state.timeline || [],
                 city: state.city,
                 location: state.location,
                 precise: state.precise,
@@ -2061,6 +2066,13 @@
                 locating: false,
                 next: null,
                 remaining: 0,
+                now: Date.now(),
+                index: 0,
+                leaving: -1,
+                shownAt: Date.now(),
+                hovered: false,
+                focused: false,
+                announce: false,
                 timer: null,
                 init() {
                     this.tick();
@@ -2128,6 +2140,7 @@
                         if (!response.ok) return;
                         const data = await response.json();
                         this.prayers = data.prayers;
+                        this.timeline = data.timeline || [];
                         this.city = data.city;
                         this.location = data.location;
                         this.precise = data.precise;
@@ -2136,8 +2149,45 @@
                 },
                 tick() {
                     const now = Date.now();
+                    this.now = now;
                     this.next = this.prayers.find((p) => p.at > now) || null;
                     this.remaining = this.next ? this.next.at - now : 0;
+
+                    if (this.index >= this.count) {
+                        this.index = 0;
+                        this.leaving = -1;
+                        this.shownAt = now;
+                    }
+                    if (this.hovered || this.focused || document.hidden) {
+                        this.shownAt = now;
+                    } else if (this.count > 1 && now - this.shownAt >= this.dwell) {
+                        this.advance(false);
+                    }
+                },
+                advance(manual) {
+                    if (this.count < 2) return;
+                    this.leaving = this.index;
+                    this.index = (this.index + 1) % this.count;
+                    this.shownAt = Date.now();
+                    this.announce = manual;
+                },
+                slideState(position) {
+                    if (position === this.index) return 'is-active';
+                    return position === this.leaving ? 'is-leaving' : '';
+                },
+                get dwell() {
+                    return this.index === 0 && this.next ? 8000 : 5000;
+                },
+                get calendar() {
+                    if (this.soon) return [];
+                    const part = this.timeline.find((s) => s.from <= this.now && this.now < s.until);
+                    return part ? part.slides : [];
+                },
+                get offset() {
+                    return this.next ? 1 : 0;
+                },
+                get count() {
+                    return this.offset + this.calendar.length;
                 },
                 get soon() {
                     return !!this.next && this.remaining < 20 * 60000;

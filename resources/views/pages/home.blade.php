@@ -39,17 +39,48 @@
 @endif
 
 <section class="hero" x-data="quranRadio()" @quran-radio-state.window="sync($event.detail)">
-  <div class="prayer-next" x-data="prayerCountdown(@js($prayer), @js(route('prayer-times')))" x-show="ready && next" x-cloak style="display:none"
-    :class="soon && 'soon'" role="timer" title="{{ __('Next prayer') }}">
-    <i class="fas fa-mosque prayer-next-icon"></i>
-    <span class="prayer-next-name" x-text="next && next.name"></span>
-    <span class="prayer-next-time" x-show="!soon" x-text="next && next.time"></span>
-    <span class="prayer-next-countdown" x-show="soon">{{ __('in') }} <span class="prayer-next-clock" x-text="countdown"></span></span>
-    <span class="prayer-next-city" x-show="city" x-text="city"></span>
-    <button type="button" class="prayer-next-locate" x-show="canLocate && !precise" @click="locate()"
-      title="{{ __('Use my exact location') }}" aria-label="{{ __('Use my exact location') }}">
-      <i class="fas" :class="locating ? 'fa-spinner fa-spin' : 'fa-location-crosshairs'"></i>
-    </button>
+  <div class="prayer-next" x-data="prayerCountdown(@js($prayer), @js(route('prayer-times')))" x-show="ready && count" x-cloak style="display:none"
+    :class="soon && 'soon'" role="group" aria-label="{{ __('Prayer times and Hijri calendar') }}"
+    @pointerenter="hovered = $event.pointerType === 'mouse'" @pointerleave="hovered = false"
+    @focusin="focused = $event.target.matches(':focus-visible')" @focusout="focused = false">
+    <button type="button" class="prayer-next-advance" x-show="count > 1" @click="advance(true)" aria-label="{{ __('Show next') }}"></button>
+
+    <div class="prayer-next-track" :aria-live="announce ? 'polite' : 'off'">
+      <div class="prayer-next-slide" x-show="next" :class="slideState(0)" :aria-hidden="index !== 0">
+        <span class="prayer-next-icon"><i class="fas fa-mosque"></i></span>
+        <span class="prayer-next-body">
+          <span class="prayer-next-line">
+            <span class="prayer-next-title" x-text="next && next.name"></span>
+            <span class="prayer-next-value" x-show="!soon" x-text="next && next.time"></span>
+            <span class="prayer-next-value" x-show="soon" role="timer">{{ __('in') }} <span class="prayer-next-clock" x-text="countdown"></span></span>
+          </span>
+          <span class="prayer-next-note" x-show="city" x-text="city"></span>
+        </span>
+        <button type="button" class="prayer-next-locate" x-show="canLocate && !precise" @click.stop="locate()"
+          title="{{ __('Use my exact location') }}" aria-label="{{ __('Use my exact location') }}">
+          <i class="fas" :class="locating ? 'fa-spinner fa-spin' : 'fa-location-crosshairs'"></i>
+        </button>
+      </div>
+
+      <template x-for="(slide, i) in calendar" :key="slide.key">
+        <div class="prayer-next-slide" :class="slideState(i + offset)" :aria-hidden="index !== i + offset">
+          <span class="prayer-next-icon"><i class="fas" :class="slide.icon"></i></span>
+          <span class="prayer-next-body">
+            <span class="prayer-next-line">
+              <span class="prayer-next-title" x-text="slide.title"></span>
+              <span class="prayer-next-value" x-show="slide.value" x-text="slide.value"></span>
+            </span>
+            <span class="prayer-next-note" x-show="slide.note" x-text="slide.note"></span>
+          </span>
+        </div>
+      </template>
+    </div>
+
+    <span class="prayer-next-dots" x-show="count > 1" aria-hidden="true">
+      <template x-for="n in count" :key="n">
+        <i :class="n - 1 === index && 'on'"></i>
+      </template>
+    </span>
   </div>
 
   <div class="hero-grid">
