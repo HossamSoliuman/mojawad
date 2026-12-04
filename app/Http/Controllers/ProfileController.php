@@ -19,6 +19,7 @@ class ProfileController extends Controller
             'dailyTrend' => $stats->dailyTrend(30),
             'topQaris' => $stats->topQaris(5),
             'topTilawat' => $stats->topTilawat(5),
+            'radio' => $stats->radio(),
         ]);
     }
 }

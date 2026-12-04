@@ -1432,5 +1432,6 @@
     "To install Mojawad, tap Share then Add to Home Screen.": "لتثبيت مجوّد، اضغط زر المشاركة ثم «إضافة إلى الشاشة الرئيسية».",
     "Install": "تثبيت",
     "The listening time is missing.": "مدة الاستماع غير موجودة.",
-    "The listening time must be a whole number of seconds.": "يجب أن تكون مدة الاستماع عددًا صحيحًا من الثواني."
+    "The listening time must be a whole number of seconds.": "يجب أن تكون مدة الاستماع عددًا صحيحًا من الثواني.",
+    "Days listened": "أيام الاستماع"
 }

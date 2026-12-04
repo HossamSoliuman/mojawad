@@ -116,6 +116,23 @@ class ListeningStats
     }
 
     /**
+     * Live radio listening: all time, this week and the days it was on.
+     *
+     * @return array{all_time_seconds: int, week_seconds: int, days: int}
+     */
+    public function radio(): array
+    {
+        $weekStart = Carbon::now()->startOfWeek();
+        $radio = $this->loadEvents()->whereNull('tilawa_id');
+
+        return [
+            'all_time_seconds' => (int) $radio->sum('seconds'),
+            'week_seconds' => (int) $radio->filter(fn (ListenEvent $e) => $e->listened_at->gte($weekStart))->sum('seconds'),
+            'days' => $radio->map(fn (ListenEvent $e) => $e->listened_at->toDateString())->unique()->count(),
+        ];
+    }
+
+    /**
      * Top reciters by summed listening time.
      *
      * @return list<array{qari: Qari, seconds: int}>
@@ -123,6 +140,7 @@ class ListeningStats
     public function topQaris(int $limit = 5): array
     {
         $totals = $this->user->listenEvents()
+            ->whereNotNull('qari_id')
             ->selectRaw('qari_id, SUM(seconds) as total')
             ->groupBy('qari_id')
             ->orderByDesc('total')
@@ -152,6 +170,7 @@ class ListeningStats
     public function topTilawat(int $limit = 5): array
     {
         $totals = $this->user->listenEvents()
+            ->whereNotNull('tilawa_id')
             ->selectRaw('tilawa_id, SUM(seconds) as total')
             ->groupBy('tilawa_id')
             ->orderByDesc('total')
@@ -179,7 +198,7 @@ class ListeningStats
     private function loadEvents(): Collection
     {
         return $this->events ??= $this->user->listenEvents()
-            ->select('listened_at', 'seconds')
+            ->select('tilawa_id', 'listened_at', 'seconds')
             ->orderBy('listened_at')
             ->get();
     }

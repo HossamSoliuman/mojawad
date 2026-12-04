@@ -4760,6 +4760,33 @@ textarea:focus-visible,
   gap: 1.4rem;
 }
 
+.profile-radio {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: .85rem;
+}
+
+.profile-radio-stat {
+  padding: .85rem .5rem;
+  background: var(--gold-faint);
+  border-radius: var(--r);
+  text-align: center;
+}
+
+.profile-radio-value {
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  font-weight: 700;
+  color: var(--gold);
+  line-height: 1.2;
+}
+
+.profile-radio-label {
+  font-size: .74rem;
+  color: var(--text2);
+  margin-top: .3rem;
+}
+
 @media(max-width:640px) {
   .profile-id {
     flex-direction: column;

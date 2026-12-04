@@ -11,6 +11,12 @@
   $weekTime = $week > 0
     ? CarbonInterval::seconds($week)->cascade()->forHumans(['short' => true, 'parts' => 2])
     : '—';
+  $radioTime = $radio['all_time_seconds'] > 0
+    ? CarbonInterval::seconds($radio['all_time_seconds'])->cascade()->forHumans(['short' => true, 'parts' => 2])
+    : '—';
+  $radioWeek = $radio['week_seconds'] > 0
+    ? CarbonInterval::seconds($radio['week_seconds'])->cascade()->forHumans(['short' => true, 'parts' => 2])
+    : '—';
   $hasHours = collect($hourHistogram)->sum() > 0;
   $hasTrend = collect($dailyTrend)->sum('seconds') > 0;
 @endphp
@@ -62,6 +68,25 @@
     <div class="card" style="padding:1rem;text-align:center">
       <div style="font-family:var(--font-display);font-size:1.35rem;font-weight:700;color:var(--gold)">{{ number_format($totals['downloaded']) }}</div>
       <div style="font-size:.74rem;color:var(--text2)">{{ __('Downloads') }}</div>
+    </div>
+  </div>
+
+  {{-- Live radio --}}
+  <div class="card" style="padding:1.5rem;margin-bottom:1.4rem">
+    <h3 style="font-size:.95rem;margin-bottom:1.15rem"><i class="fas fa-tower-broadcast gold"></i> {{ __("Holy Qur'an Radio") }}</h3>
+    <div class="profile-radio">
+      <div class="profile-radio-stat">
+        <div class="profile-radio-value">{{ $radioTime }}</div>
+        <div class="profile-radio-label">{{ __('Listening time') }}</div>
+      </div>
+      <div class="profile-radio-stat">
+        <div class="profile-radio-value">{{ $radioWeek }}</div>
+        <div class="profile-radio-label">{{ __('This week') }}</div>
+      </div>
+      <div class="profile-radio-stat">
+        <div class="profile-radio-value">{{ number_format($radio['days']) }}</div>
+        <div class="profile-radio-label">{{ __('Days listened') }}</div>
+      </div>
     </div>
   </div>
 
