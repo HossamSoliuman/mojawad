@@ -337,6 +337,16 @@ h5 {
   box-shadow: 0 0 20px rgba(var(--gold-rgb), 0.1);
 }
 
+a.badge-link {
+  transition: background .18s, border-color .18s;
+}
+
+a.badge-link:hover {
+  background: rgba(var(--gold-rgb), .25);
+  border-color: var(--gold);
+  color: var(--gold-light);
+}
+
 .badge-green {
   background: rgba(42, 158, 96, .12);
   color: #4dd88a;

@@ -26,8 +26,11 @@
       </a>
 
       <div style="display:flex;gap:.38rem;flex-wrap:wrap;margin-bottom:1.5rem">
-        @if($tilawa->surah_name)
-        <span class="badge badge-gold"><i class="fas fa-book-open"></i> {{ $tilawa->surah_name }}</span>
+        @if($tilawa->surah_number && $tilawa->surah_name)
+        <a href="{{ route('surah.show', $tilawa->surah_number) }}" wire:navigate class="badge badge-gold badge-link"
+          title="{{ __('Surah :name', ['name' => $tilawa->surah_name]) }}">
+          <i class="fas fa-book-open"></i> {{ $tilawa->surah_name }}
+        </a>
         @endif
         <span class="badge badge-muted"><i class="fas fa-clock"></i> {{ $tilawa->formatted_duration }}</span>
         <span class="badge badge-muted">
