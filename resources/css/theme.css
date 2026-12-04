@@ -4945,3 +4945,58 @@ textarea:focus-visible,
 .xs-check { flex: none; font-size: .7rem; color: var(--gold); opacity: 0; transform: scale(.6); transition: opacity .15s ease, transform .15s ease; }
 .xs-option.is-selected .xs-check { opacity: 1; transform: none; }
 .xs-none { padding: .9rem .65rem; color: var(--text3); text-align: center; font-size: .8rem; }
+
+/* ── Touch screens: every public control gets a ~44px hit area ───── */
+@media (pointer: coarse) {
+  body:not(.adm) :is(.ni-link, .ni-brand, .ni-icon-btn, .ni-avatar-btn) {
+    min-width: 40px;
+    min-height: 40px;
+    align-items: center;
+    justify-content: center;
+  }
+
+  body:not(.adm) .btn-sm {
+    min-height: 40px;
+  }
+
+  body:not(.adm) .btn-xs {
+    min-height: 36px;
+  }
+
+  body:not(.adm) :is(.btn-icon, .row-like) {
+    min-width: 40px;
+    min-height: 40px;
+    justify-content: center;
+  }
+
+  body:not(.adm) .back-link {
+    min-height: 40px;
+  }
+
+  body:not(.adm) .p-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  body:not(.adm) :is(.card-dismiss, .card-save, .queue-remove, .prayer-next-locate) {
+    width: 32px;
+    height: 32px;
+  }
+
+  /* Invisible padding so the small round buttons are still easy to hit */
+  body:not(.adm) :is(.card-dismiss, .card-save, .queue-remove, .prayer-next-locate, .search-clear)::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
+  }
+
+  body:not(.adm) :is(.queue-remove, .prayer-next-locate) {
+    position: relative;
+  }
+}
+
+@media (pointer: coarse) and (max-width: 640px) {
+  body:not(.adm) .list-toolbar {
+    top: 68px;
+  }
+}
