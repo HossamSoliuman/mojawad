@@ -1,8 +1,10 @@
 @import './theme.css';
 
-/* Prevent horizontal scroll globally */
+/* Prevent horizontal scroll globally. `clip` (not `hidden`) so body never
+   becomes a scroll container — that would break every position:sticky bar. */
 html, body {
     overflow-x: hidden;
+    overflow-x: clip;
     width: 100%;
 }
 
