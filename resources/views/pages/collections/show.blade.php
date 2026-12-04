@@ -25,9 +25,6 @@
         <h1 style="font-size:clamp(1.65rem,4vw,2.7rem);margin-bottom:.4rem">{{ $collection->title }}</h1>
         <div class="gold" style="font-size:.88rem;margin-bottom:1.1rem">
           <i class="fas fa-music"></i> {{ $tilawat->count() }} {{ __('Tilawat') }}
-          @if($collection->isAuto())
-          <span style="color:var(--text2);margin-inline-start:.6rem"><i class="fas fa-rotate"></i> {{ __('Updates automatically') }}</span>
-          @endif
         </div>
         @if($tilawat->isNotEmpty())
         <button class="btn btn-primary" onclick="document.querySelector('#cList [data-track]')?.click()">

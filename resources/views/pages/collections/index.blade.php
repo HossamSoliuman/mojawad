@@ -3,9 +3,7 @@
 @section('content')
 <div class="page-hd">
   <div class="wrap">
-    <h1><i class="fas fa-layer-group gold"></i> {{ __('Collections') }}</h1>
-    <p>{{ __('Curated sets of recitations') }}</p>
-  </div>
+    <h1><i class="fas fa-layer-group gold"></i> {{ __('Collections') }}</h1>  </div>
 </div>
 <div class="wrap" style="padding-bottom:3rem">
   @if($collections->isEmpty())

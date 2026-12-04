@@ -14,7 +14,7 @@
   $hasHours = collect($hourHistogram)->sum() > 0;
   $hasTrend = collect($dailyTrend)->sum('seconds') > 0;
 @endphp
-<div class="page-hd"><div class="wrap"><h1><i class="fas fa-user gold"></i> {{ __('Profile') }}</h1><p>{{ __('Your account') }}</p></div></div>
+<div class="page-hd"><div class="wrap"><h1><i class="fas fa-user gold"></i> {{ __('Profile') }}</h1></div></div>
 <div class="wrap" style="padding-bottom:3rem;max-width:820px">
 
   <div class="card profile-id" style="padding:1.85rem;margin-bottom:1.4rem">

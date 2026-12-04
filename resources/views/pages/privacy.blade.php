@@ -3,9 +3,7 @@
 @section('content')
 <div class="page-hd">
   <div class="wrap">
-    <h1><i class="fas fa-shield-halved gold"></i> {{ __('Privacy policy') }}</h1>
-    <p>{{ __('How Mojawad handles your data.') }}</p>
-  </div>
+    <h1><i class="fas fa-shield-halved gold"></i> {{ __('Privacy policy') }}</h1>  </div>
 </div>
 
 <div class="wrap legal">
