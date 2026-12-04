@@ -96,7 +96,7 @@
     <div class="t-card" data-track-id="{{ $r->id }}">
       <div class="t-card-img">
         <img src="{{ $r->cover_url }}" alt="{{ $r->title }}" loading="lazy">
-        <button class="t-play-btn" data-track="{{ json_encode($r->playerPayload()) }}">
+        <button class="t-play-btn" aria-label="{{ __('Play') }}" data-track="{{ json_encode($r->playerPayload()) }}">
           <i class="fas fa-play"></i>
         </button>
       </div>
