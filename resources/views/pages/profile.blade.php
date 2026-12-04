@@ -80,7 +80,7 @@
       @if($hasTrend)
         <canvas
           data-chart="trend"
-          data-labels="{{ json_encode(collect($dailyTrend)->pluck('date')) }}"
+          data-labels="{{ json_encode(collect($dailyTrend)->pluck('date')->map(fn ($date) => \Illuminate\Support\Carbon::parse($date)->translatedFormat('j M'))) }}"
           data-values="{{ json_encode(collect($dailyTrend)->pluck('seconds')) }}"
           height="200"></canvas>
       @else
