@@ -2045,6 +2045,137 @@
                 },
             }));
 
+            // ── Ambient mode (home) ───────────────────────────────────────────
+            // After a quiet spell the nav island steps aside and the hero's
+            // prayer + calendar chip glides into its place; real activity
+            // brings the nav straight back.
+            //  • Quiet means no press, key, wheel, page scroll, focus change or
+            //    mouse move of 10px+ (sensor jitter doesn't count).
+            //  • The spell is shorter while something plays (listening, not
+            //    browsing) and never runs while typing, hovering the nav, with
+            //    its search or menu open, inside an overlay or modal, or in a
+            //    hidden tab; any of those restarts it.
+            //  • It learns: waking it within 2.5s of it starting means it came
+            //    too soon, so the next one waits 1.5× longer (up to 3×); a
+            //    spell left alone for over a minute eases it back.
+            //  • A press on the top bar while asleep only wakes it, so it can't
+            //    hit whatever now sits under the finger.
+            Alpine.store('ambient', {
+                idle: false,
+                chip: null,
+                canShow: null,
+                lastActive: Date.now(),
+                sleptAt: 0,
+                patience: 1,
+                swallowUntil: 0,
+                pointerX: -1,
+                pointerY: -1,
+                patienceKey: 'mojawad_ambient_patience',
+                init() {
+                    try {
+                        this.patience = Math.min(3, Math.max(1, parseFloat(localStorage.getItem(this.patienceKey)) || 1));
+                    } catch (e) {}
+                    const active = () => this.wake();
+                    window.addEventListener('pointerdown', (e) => {
+                        if (this.idle && this.onTopBar(e.clientX, e.clientY)) this.swallowUntil = Date.now() + 700;
+                        this.wake();
+                    }, true);
+                    window.addEventListener('click', (e) => {
+                        if (Date.now() > this.swallowUntil) return;
+                        this.swallowUntil = 0;
+                        e.preventDefault();
+                        e.stopPropagation();
+                    }, true);
+                    window.addEventListener('pointermove', (e) => {
+                        if (e.pointerType !== 'mouse') return this.wake();
+                        if (Math.hypot(e.clientX - this.pointerX, e.clientY - this.pointerY) < 10) return;
+                        this.pointerX = e.clientX;
+                        this.pointerY = e.clientY;
+                        this.wake();
+                    }, { passive: true });
+                    window.addEventListener('keydown', active, true);
+                    window.addEventListener('focusin', active, true);
+                    window.addEventListener('wheel', active, { passive: true });
+                    window.addEventListener('scroll', active, { passive: true });
+                    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.wake(); });
+                    setInterval(() => this.check(), 1000);
+                },
+                attach(chip, canShow) {
+                    this.chip = chip;
+                    this.canShow = canShow;
+                    this.lastActive = Date.now();
+                },
+                detach(chip) {
+                    if (this.chip !== chip) return;
+                    this.wake(true);
+                    this.chip = null;
+                    this.canShow = null;
+                },
+                check() {
+                    if (!this.allowed()) {
+                        if (this.idle) this.wake(true);
+                        this.lastActive = Date.now();
+                        return;
+                    }
+                    if (!this.idle && Date.now() - this.lastActive >= this.timeout()) this.sleep();
+                },
+                allowed() {
+                    if (!this.chip || !this.chip.isConnected || !(this.canShow && this.canShow())) return false;
+                    if (document.hidden || document.body.style.overflow === 'hidden') return false;
+                    if (document.activeElement && document.activeElement.matches('input, textarea, select, [contenteditable="true"]')) return false;
+                    if (document.querySelector('.nav-island.searching')) return false;
+                    if (matchMedia('(hover: hover)').matches && document.querySelector('.nav-island:hover')) return false;
+                    const shown = (el) => el.getClientRects().length > 0;
+                    return ![...document.querySelectorAll('.nav-island .dropdown, .modal-backdrop')].some(shown);
+                },
+                timeout() {
+                    const playing = [...document.querySelectorAll('audio, video')].some((m) => !m.paused)
+                        || !!(window.globalAudio && !window.globalAudio.paused)
+                        || !!(window._quranRadio && window._quranRadio.wanted);
+                    return (playing ? 10000 : 20000) * this.patience;
+                },
+                onTopBar(x, y) {
+                    return [this.chip, document.querySelector('.nav-island')].some((el) => {
+                        if (!el) return false;
+                        const r = el.getBoundingClientRect();
+                        return x >= r.left - 8 && x <= r.right + 8 && y >= r.top - 8 && y <= r.bottom + 8;
+                    });
+                },
+                sleep() {
+                    this.idle = true;
+                    this.sleptAt = Date.now();
+                    this.apply(true);
+                },
+                wake(forced = false) {
+                    this.lastActive = Date.now();
+                    if (!this.idle) return;
+                    if (!forced) {
+                        const slept = Date.now() - this.sleptAt;
+                        if (slept < 2500) this.patience = Math.min(3, this.patience * 1.5);
+                        else if (slept > 60000) this.patience = Math.max(1, this.patience * 0.85);
+                        try { localStorage.setItem(this.patienceKey, String(this.patience)); } catch (e) {}
+                    }
+                    this.idle = false;
+                    this.apply(false);
+                },
+                // FLIP: measure the chip, switch modes, then animate it from
+                // where it was so it glides between the corner and the top bar.
+                apply(idle) {
+                    const chip = this.chip && this.chip.isConnected ? this.chip : null;
+                    const first = chip && chip.getBoundingClientRect();
+                    document.documentElement.classList.toggle('ambient', idle);
+                    if (!chip || !first.width || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+                    const last = chip.getBoundingClientRect();
+                    const dx = first.left - last.left;
+                    const dy = first.top - last.top;
+                    if (!dx && !dy) return;
+                    chip.animate(
+                        [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }],
+                        { duration: 550, easing: 'cubic-bezier(.22, 1, .36, 1)' },
+                    );
+                },
+            });
+
             // ── Next prayer + Hijri calendar chip (home hero) ─────────────────
             // The server sends today's and tomorrow's prayers as epoch ms, plus
             // a timeline of calendar slides (Hijri date, chosen occasions) per
@@ -2078,9 +2209,11 @@
                     this.tick();
                     this.timer = setInterval(() => this.tick(), 1000);
                     this.detect().finally(() => { this.ready = true; });
+                    Alpine.store('ambient').attach(this.$el, () => this.ready && this.count > 0);
                 },
                 destroy() {
                     clearInterval(this.timer);
+                    Alpine.store('ambient').detach(this.$el);
                 },
                 async detect() {
                     let permission = null;
