@@ -2045,21 +2045,22 @@
                 },
             }));
 
-            // ── Ambient mode (home) ───────────────────────────────────────────
-            // After a quiet spell the nav island steps aside and the hero's
-            // prayer + calendar chip glides into its place; real activity
-            // brings the nav straight back.
-            //  • Quiet means no press, key, wheel, page scroll, focus change or
-            //    mouse move of 10px+ (sensor jitter doesn't count).
-            //  • The spell is shorter while something plays (listening, not
-            //    browsing) and never runs while typing, hovering the nav, with
-            //    its search or menu open, inside an overlay or modal, or in a
-            //    hidden tab; any of those restarts it.
+            // ── Ambient mode (home, phone only) ───────────────────────────────
+            // On a phone the nav island and the hero's prayer + calendar chip
+            // share the top spot and only one shows: the nav while the visitor
+            // is active, the chip once the screen sits idle.
+            //  • Activity is a touch, press, key, wheel, page scroll, focus
+            //    change or a mouse move of 10px+ (sensor jitter doesn't count).
+            //  • The idle wait is shorter while something plays (listening, not
+            //    browsing) and never runs while typing, with the nav's search or
+            //    menu open, inside an overlay or modal, in a hidden tab, or on a
+            //    wider screen; any of those restarts it.
             //  • It learns: waking it within 2.5s of it starting means it came
-            //    too soon, so the next one waits 1.5× longer (up to 3×); a
+            //    too soon, so the next wait is 1.5× longer (up to 3×); an idle
             //    spell left alone for over a minute eases it back.
-            //  • A press on the top bar while asleep only wakes it, so it can't
-            //    hit whatever now sits under the finger.
+            //  • A press on the top bar while idle only brings the nav back, so
+            //    it can't hit whatever now sits under the finger. The chip's
+            //    locate button is the exception and works while idle.
             Alpine.store('ambient', {
                 idle: false,
                 chip: null,
@@ -2075,8 +2076,9 @@
                     try {
                         this.patience = Math.min(3, Math.max(1, parseFloat(localStorage.getItem(this.patienceKey)) || 1));
                     } catch (e) {}
-                    const active = () => this.wake();
+                    const active = (e) => { if (!this.onChipControl(e.target)) this.wake(); };
                     window.addEventListener('pointerdown', (e) => {
+                        if (this.onChipControl(e.target)) return;
                         if (this.idle && this.onTopBar(e.clientX, e.clientY)) this.swallowUntil = Date.now() + 700;
                         this.wake();
                     }, true);
@@ -2087,7 +2089,7 @@
                         e.stopPropagation();
                     }, true);
                     window.addEventListener('pointermove', (e) => {
-                        if (e.pointerType !== 'mouse') return this.wake();
+                        if (e.pointerType !== 'mouse') return active(e);
                         if (Math.hypot(e.clientX - this.pointerX, e.clientY - this.pointerY) < 10) return;
                         this.pointerX = e.clientX;
                         this.pointerY = e.clientY;
@@ -2096,7 +2098,7 @@
                     window.addEventListener('keydown', active, true);
                     window.addEventListener('focusin', active, true);
                     window.addEventListener('wheel', active, { passive: true });
-                    window.addEventListener('scroll', active, { passive: true });
+                    window.addEventListener('scroll', () => this.wake(), { passive: true });
                     document.addEventListener('visibilitychange', () => { if (!document.hidden) this.wake(); });
                     setInterval(() => this.check(), 1000);
                 },
@@ -2120,11 +2122,11 @@
                     if (!this.idle && Date.now() - this.lastActive >= this.timeout()) this.sleep();
                 },
                 allowed() {
+                    if (!matchMedia('(max-width: 640px)').matches) return false;
                     if (!this.chip || !this.chip.isConnected || !(this.canShow && this.canShow())) return false;
                     if (document.hidden || document.body.style.overflow === 'hidden') return false;
                     if (document.activeElement && document.activeElement.matches('input, textarea, select, [contenteditable="true"]')) return false;
                     if (document.querySelector('.nav-island.searching')) return false;
-                    if (matchMedia('(hover: hover)').matches && document.querySelector('.nav-island:hover')) return false;
                     const shown = (el) => el.getClientRects().length > 0;
                     return ![...document.querySelectorAll('.nav-island .dropdown, .modal-backdrop')].some(shown);
                 },
@@ -2133,6 +2135,9 @@
                         || !!(window.globalAudio && !window.globalAudio.paused)
                         || !!(window._quranRadio && window._quranRadio.wanted);
                     return (playing ? 10000 : 20000) * this.patience;
+                },
+                onChipControl(target) {
+                    return this.idle && !!(target && target.closest && target.closest('.prayer-next-locate'));
                 },
                 onTopBar(x, y) {
                     return [this.chip, document.querySelector('.nav-island')].some((el) => {
@@ -2144,7 +2149,7 @@
                 sleep() {
                     this.idle = true;
                     this.sleptAt = Date.now();
-                    this.apply(true);
+                    document.documentElement.classList.add('ambient');
                 },
                 wake(forced = false) {
                     this.lastActive = Date.now();
@@ -2156,23 +2161,7 @@
                         try { localStorage.setItem(this.patienceKey, String(this.patience)); } catch (e) {}
                     }
                     this.idle = false;
-                    this.apply(false);
-                },
-                // FLIP: measure the chip, switch modes, then animate it from
-                // where it was so it glides between the corner and the top bar.
-                apply(idle) {
-                    const chip = this.chip && this.chip.isConnected ? this.chip : null;
-                    const first = chip && chip.getBoundingClientRect();
-                    document.documentElement.classList.toggle('ambient', idle);
-                    if (!chip || !first.width || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-                    const last = chip.getBoundingClientRect();
-                    const dx = first.left - last.left;
-                    const dy = first.top - last.top;
-                    if (!dx && !dy) return;
-                    chip.animate(
-                        [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }],
-                        { duration: 550, easing: 'cubic-bezier(.22, 1, .36, 1)' },
-                    );
+                    document.documentElement.classList.remove('ambient');
                 },
             });
 
@@ -2210,6 +2199,14 @@
                     this.timer = setInterval(() => this.tick(), 1000);
                     this.detect().finally(() => { this.ready = true; });
                     Alpine.store('ambient').attach(this.$el, () => this.ready && this.count > 0);
+                    // On a phone the chip only appears once the screen is idle,
+                    // so each appearance opens on the next prayer.
+                    this.$watch('$store.ambient.idle', (idle) => {
+                        if (!idle) return;
+                        this.index = 0;
+                        this.leaving = -1;
+                        this.shownAt = Date.now();
+                    });
                 },
                 destroy() {
                     clearInterval(this.timer);

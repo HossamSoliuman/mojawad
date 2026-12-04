@@ -1227,15 +1227,31 @@ body:has(#playerBar:not(.hidden)) .hero-scroll-cue {
 }
 
 
-/* Ambient mode: the chip takes the nav island's place at the top */
-html.ambient .prayer-next {
-  position: fixed;
-  top: calc(14px + var(--safe-top));
-  right: 0;
-  left: 0;
-  z-index: 150;
-  width: max-content;
-  margin-inline: auto;
+/* Phone: the chip shares the nav island's spot and only one shows at a time —
+   the nav while the visitor is active, the chip once the screen sits idle */
+@media (max-width: 640px) {
+  .prayer-next {
+    position: fixed;
+    top: calc(14px + var(--safe-top));
+    right: 0;
+    left: 0;
+    z-index: 150;
+    width: max-content;
+    margin-inline: auto;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateY(-18px) scale(.94);
+    transition: border-color .3s, box-shadow .3s, opacity .3s ease, transform .45s cubic-bezier(.22, 1, .36, 1), visibility 0s linear .45s;
+  }
+
+  html.ambient .prayer-next {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: none;
+    transition: border-color .3s, box-shadow .3s, opacity .35s ease .1s, transform .45s cubic-bezier(.22, 1, .36, 1) .1s, visibility 0s;
+  }
 }
 
 
@@ -2517,13 +2533,15 @@ html.ambient .prayer-next {
   transition: box-shadow .3s ease, opacity .3s ease, transform .45s cubic-bezier(.22, 1, .36, 1), visibility 0s;
 }
 
-/* Ambient mode: the island steps aside for the prayer + calendar chip */
-html.ambient .nav-island {
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transform: translate(-50%, -18px) scale(.94);
-  transition: box-shadow .3s ease, opacity .3s ease, transform .45s cubic-bezier(.22, 1, .36, 1), visibility 0s linear .45s;
+/* Phone ambient mode: the island steps aside for the prayer + calendar chip */
+@media (max-width: 640px) {
+  html.ambient .nav-island {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translate(-50%, -18px) scale(.94);
+    transition: box-shadow .3s ease, opacity .3s ease, transform .45s cubic-bezier(.22, 1, .36, 1), visibility 0s linear .45s;
+  }
 }
 
 .nav-island.searching {
@@ -4353,9 +4371,17 @@ textarea:focus-visible,
     animation: none !important;
   }
 
-  .prayer-next-slide {
+  .prayer-next-slide,
+  .prayer-next {
     transform: none !important;
+  }
+
+  .prayer-next-slide {
     transition: opacity .2s, visibility 0s !important;
+  }
+
+  html.ambient .nav-island {
+    transform: translateX(-50%) !important;
   }
 
   * {
