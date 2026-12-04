@@ -168,6 +168,15 @@
             </div>
         @endif
         @yield('content')
+
+        <footer class="site-foot">
+            <div class="wrap site-foot-in">
+                <a href="{{ route('home') }}" wire:navigate class="site-foot-brand">
+                    <x-brand.mark :size="18" /> <span>Mojawad</span> <span class="site-foot-year">© {{ now()->year }}</span>
+                </a>
+                <a href="{{ route('privacy') }}" wire:navigate class="site-foot-link">{{ __('Privacy policy') }}</a>
+            </div>
+        </footer>
     </main>
 
     {{-- AUDIO PLAYER — persisted across wire:navigate so audio never stops --}}

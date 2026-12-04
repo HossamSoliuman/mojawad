@@ -3208,6 +3208,45 @@ button.card-opt {
 .skel-qcard { aspect-ratio: 1; border-radius: var(--r2) }
 .skel-tcard { aspect-ratio: 4 / 5; border-radius: var(--r2) }
 
+/* Site footer — brand + privacy link, above the player */
+.site-foot {
+  border-top: 1px solid var(--border);
+  margin-top: 1rem;
+  padding: .6rem 0;
+}
+
+.site-foot-in {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem 1rem;
+  flex-wrap: wrap;
+  font-size: .8rem;
+}
+
+.site-foot-brand,
+.site-foot-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  min-height: 44px;
+  color: var(--text2);
+}
+
+.site-foot-brand span:first-of-type {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.site-foot-year {
+  color: var(--text3);
+}
+
+.site-foot-link:hover,
+.site-foot-brand:hover {
+  color: var(--gold-light);
+}
+
 /* Likes ⇄ Saved switch on the library pages */
 .lib-tabs {
   display: inline-flex;
