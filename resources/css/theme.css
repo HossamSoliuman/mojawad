@@ -5030,3 +5030,26 @@ textarea:focus-visible,
     top: 68px;
   }
 }
+
+/* ── Phones: two cards per row instead of one tall card per screen ── */
+@media(max-width:640px) {
+  .grid-collections {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .75rem;
+  }
+
+  .collection-card-overlay {
+    padding: .6rem .65rem;
+  }
+
+  .collection-card-title {
+    font-size: .88rem;
+    line-height: 1.4;
+  }
+}
+
+@media(max-width:480px) {
+  .grid-tilawat {
+    grid-template-columns: repeat(auto-fill, minmax(min(128px, 100%), 1fr));
+  }
+}
