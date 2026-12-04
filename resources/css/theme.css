@@ -4712,12 +4712,18 @@ textarea:focus-visible,
   font-variant-numeric: tabular-nums;
 }
 
+/* Previous / play / next sit dead centre; the mode button hangs off the
+   start side in an equal-width column so it never pulls play off-centre. */
 .np-controls {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto auto auto 1fr;
   align-items: center;
-  justify-content: center;
   gap: 1.1rem;
   margin-bottom: 1.4rem;
+}
+
+.np-controls .p-mode {
+  justify-self: end;
 }
 
 .np-controls .p-btn {
