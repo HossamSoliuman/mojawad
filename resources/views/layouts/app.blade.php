@@ -16,9 +16,9 @@
     <meta property="og:url" content="{{ url()->current() }}">
     <meta name="twitter:card" content="summary_large_image">
     <link rel="manifest" href="{{ asset('manifest.webmanifest') }}">
-    <meta name="theme-color" content="#07070f">
+    <meta name="theme-color" content="#191414">
     <link rel="icon" href="{{ asset('icon.svg') }}" type="image/svg+xml">
-    <link rel="apple-touch-icon" href="{{ asset('icon.svg') }}">
+    <link rel="apple-touch-icon" href="{{ asset('app-icon-1024.png') }}">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -436,6 +436,22 @@
     </div>
     @endpersist
 
+    {{-- PWA install prompt — persisted so it doesn't re-animate on every page --}}
+    @persist('pwa-install')
+    <div class="install-card" x-data="pwaInstall()" x-show="visible" x-transition.opacity style="display:none"
+        role="region" aria-label="{{ __('Install Mojawad on this device') }}">
+        <x-brand.mark :size="26" />
+        <p class="install-text" x-show="!ios">{{ __('Install Mojawad on this device') }}</p>
+        <p class="install-text" x-show="ios">{{ __('To install Mojawad, tap Share then Add to Home Screen.') }}</p>
+        <button type="button" class="btn btn-primary btn-sm" x-show="!ios" @click="install()">
+            <i class="fas fa-download"></i> {{ __('Install') }}
+        </button>
+        <button type="button" class="install-close" @click="dismiss()" aria-label="{{ __('Close') }}" title="{{ __('Close') }}">
+            <i class="fas fa-xmark"></i>
+        </button>
+    </div>
+    @endpersist
+
     <script>
         window._likeEnabled = @json(auth()->check());
 
@@ -579,6 +595,23 @@
                 setTimeout(() => toast.remove(), 220);
             }, 2200);
         };
+
+        // ── PWA install: keep the browser's install event for our own prompt ──
+        if (!window._pwaInit) {
+            window._pwaInit = true;
+            try {
+                localStorage.setItem('mojawad_visits', String((Number(localStorage.getItem('mojawad_visits')) || 0) + 1));
+            } catch (e) {}
+            window.addEventListener('beforeinstallprompt', (e) => {
+                e.preventDefault();
+                window._deferredInstall = e;
+                window.dispatchEvent(new CustomEvent('pwa-installable'));
+            });
+            window.addEventListener('appinstalled', () => {
+                window._deferredInstall = null;
+                window.dispatchEvent(new CustomEvent('pwa-installed'));
+            });
+        }
 
         // ── PWA service worker registration ──────────────────────────────────
         if ('serviceWorker' in navigator) {
@@ -1527,6 +1560,47 @@
                     if (!s || isNaN(s)) return '0:00';
                     return Math.floor(s / 60) + ':' + (Math.floor(s % 60) < 10 ? '0' : '') + Math.floor(
                         s % 60)
+                },
+            }));
+
+            // Install prompt: from the second visit on, never when already
+            // installed, and quiet for 30 days after it is dismissed.
+            Alpine.data('pwaInstall', () => ({
+                visible: false,
+                ios: false,
+                dismissKey: 'mojawad_install_dismissed',
+                init() {
+                    const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+                    let visits = 0;
+                    let dismissedAt = 0;
+                    try {
+                        visits = Number(localStorage.getItem('mojawad_visits')) || 0;
+                        dismissedAt = Number(localStorage.getItem(this.dismissKey)) || 0;
+                    } catch (e) {}
+                    if (standalone || visits < 2 || Date.now() - dismissedAt < 30 * 864e5) return;
+
+                    const ua = navigator.userAgent;
+                    this.ios = /iphone|ipad|ipod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+                    if (this.ios) {
+                        this.visible = true;
+                        return;
+                    }
+                    if (window._deferredInstall) this.visible = true;
+                    window.addEventListener('pwa-installable', () => { this.visible = true; });
+                    window.addEventListener('pwa-installed', () => { this.visible = false; });
+                },
+                async install() {
+                    const prompt = window._deferredInstall;
+                    if (!prompt) return;
+                    this.visible = false;
+                    prompt.prompt();
+                    const { outcome } = await prompt.userChoice;
+                    window._deferredInstall = null;
+                    if (outcome !== 'accepted') this.dismiss();
+                },
+                dismiss() {
+                    this.visible = false;
+                    try { localStorage.setItem(this.dismissKey, String(Date.now())); } catch (e) {}
                 },
             }));
 

@@ -1427,5 +1427,8 @@
     "Surahs": "السور",
     "Search is unavailable right now. Try again.": "البحث غير متاح الآن. حاول مرة أخرى.",
     "Volume": "مستوى الصوت",
-    "Something went wrong. Please try again.": "حدث خطأ ما. حاول مرة أخرى."
+    "Something went wrong. Please try again.": "حدث خطأ ما. حاول مرة أخرى.",
+    "Install Mojawad on this device": "ثبّت مجوّد على جهازك",
+    "To install Mojawad, tap Share then Add to Home Screen.": "لتثبيت مجوّد، اضغط زر المشاركة ثم «إضافة إلى الشاشة الرئيسية».",
+    "Install": "تثبيت"
 }
