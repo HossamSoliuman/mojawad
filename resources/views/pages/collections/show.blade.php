@@ -48,7 +48,7 @@
 
   @if($tilawat->isEmpty())
   <div style="text-align:center;padding:4rem 1rem;color:var(--text2)">
-    <i class="fas fa-music-slash" style="font-size:2.5rem;display:block;margin-bottom:.65rem"></i>
+    <i class="fas fa-music" style="font-size:2.5rem;display:block;margin-bottom:.65rem;opacity:.5"></i>
     {{ __('No tilawat yet.') }}
   </div>
   @else

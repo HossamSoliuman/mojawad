@@ -56,7 +56,7 @@
   </div>
   @endif
 
-  <div class="sec-title"><i class="fas fa-list-music gold"></i> {{ __('Tilawat') }}</div>
+  <div class="sec-title"><i class="fas fa-list-ul gold"></i> {{ __('Tilawat') }}</div>
 
   <livewire:tilawa-list :qari="$qari" />
 </div>

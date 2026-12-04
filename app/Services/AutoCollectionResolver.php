@@ -63,7 +63,7 @@ class AutoCollectionResolver
             self::RULE_RECENT => [
                 'label' => __('Newly added'),
                 'hint' => __('The latest recitations published on the platform.'),
-                'icon' => 'fa-sparkles',
+                'icon' => 'fa-wand-magic-sparkles',
             ],
             self::RULE_MOST_DOWNLOADED => [
                 'label' => __('Most downloaded'),
