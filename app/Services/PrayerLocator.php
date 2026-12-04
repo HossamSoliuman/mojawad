@@ -24,8 +24,10 @@ class PrayerLocator
 
     private const PLACE_CACHE_DAYS = 90;
 
+    public function __construct(private IslamicCalendar $calendar) {}
+
     /**
-     * @return array{location: string, precise: bool, city: ?string, prayers: list<array{key: string, name: string, at: int, time: string}>}
+     * @return array{location: string, precise: bool, city: ?string, prayers: list<array{key: string, name: string, at: int, time: string}>, timeline: list<array{from: int, until: int, slides: list<array<string, ?string>>}>}
      */
     public function resolve(?string $location): array
     {
@@ -57,19 +59,28 @@ class PrayerLocator
             return $this->cairo();
         }
 
-        return ['location' => $key, 'precise' => $coordinates !== null, 'city' => $city, 'prayers' => $prayers];
+        return [
+            'location' => $key,
+            'precise' => $coordinates !== null,
+            'city' => $city,
+            'prayers' => $prayers,
+            'timeline' => $this->calendar->timeline($times),
+        ];
     }
 
     /**
-     * @return array{location: string, precise: bool, city: null, prayers: list<array{key: string, name: string, at: int, time: string}>}
+     * @return array{location: string, precise: bool, city: null, prayers: list<array{key: string, name: string, at: int, time: string}>, timeline: list<array{from: int, until: int, slides: list<array<string, ?string>>}>}
      */
     private function cairo(): array
     {
+        $times = new PrayerTimes;
+
         return [
             'location' => PrayerTimes::CAIRO_TIMEZONE,
             'precise' => false,
             'city' => null,
-            'prayers' => (new PrayerTimes)->upcoming(),
+            'prayers' => $times->upcoming(),
+            'timeline' => $this->calendar->timeline($times),
         ];
     }
 
