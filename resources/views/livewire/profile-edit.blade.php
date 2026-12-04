@@ -13,31 +13,32 @@
     </form>
   </div>
 
+  @teleport('body')
   <div class="modal-backdrop" x-show="open" x-transition style="display:none" @keydown.escape.window="open = false">
-    <div class="modal" @click.outside="open = false">
+    <div class="modal" role="dialog" aria-modal="true" @click.outside="open = false">
       <div class="modal-title"><i class="fas fa-user-pen gold"></i> {{ __('Edit account') }}</div>
 
       <form wire:submit="save">
         <div class="form-group">
           <label class="form-label"><i class="fas fa-user"></i> {{ __('Name') }}</label>
-          <input type="text" wire:model="name" class="form-control" placeholder="{{ __('Your Name') }}">
+          <input type="text" wire:model="name" class="form-control" autocomplete="name" placeholder="{{ __('Your Name') }}">
           @error('name')<span class="form-error">{{ $message }}</span>@enderror
         </div>
         <div class="form-group">
           <label class="form-label"><i class="fas fa-envelope"></i> {{ __('Email') }}</label>
-          <input type="email" wire:model="email" class="form-control" placeholder="you@example.com">
+          <input type="email" wire:model="email" class="form-control" autocomplete="email" placeholder="you@example.com">
           @error('email')<span class="form-error">{{ $message }}</span>@enderror
         </div>
         <div class="form-group">
           <label class="form-label"><i class="fas fa-lock"></i> {{ __('New Password') }}</label>
-          <input type="password" wire:model="password" class="form-control"
-            placeholder="{{ __('Leave blank to keep current') }}">
+          <x-password-input wire:model="password" autocomplete="new-password"
+            placeholder="{{ __('Leave blank to keep current') }}" />
           @error('password')<span class="form-error">{{ $message }}</span>@enderror
         </div>
         <div class="form-group">
           <label class="form-label"><i class="fas fa-lock"></i> {{ __('Confirm Password') }}</label>
-          <input type="password" wire:model="password_confirmation" class="form-control"
-            placeholder="{{ __('Repeat password') }}">
+          <x-password-input wire:model="password_confirmation" autocomplete="new-password"
+            placeholder="{{ __('Repeat password') }}" />
         </div>
 
         <div style="display:flex;gap:.6rem;margin-top:.4rem">
@@ -54,4 +55,5 @@
       </form>
     </div>
   </div>
+  @endteleport
 </div>

@@ -408,6 +408,47 @@ textarea.form-control {
   min-height: 110px
 }
 
+/* Browser autofill keeps the field on-theme instead of the default pale fill */
+.form-control:-webkit-autofill,
+.form-control:-webkit-autofill:hover,
+.form-control:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--text);
+  caret-color: var(--text);
+  box-shadow: 0 0 0 1000px var(--surface2) inset;
+  transition: background-color 9999s ease-out;
+}
+
+/* Password field with the show/hide eye inside it (<x-password-input>) */
+.pw-field {
+  position: relative;
+}
+
+.pw-field .form-control {
+  padding-inline-end: 2.9rem;
+}
+
+.pw-toggle {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: .3rem;
+  width: 2.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: none;
+  color: var(--text2);
+  font-size: .9rem;
+  cursor: pointer;
+  border-radius: var(--r);
+  transition: color .18s;
+}
+
+.pw-toggle:hover,
+.pw-toggle[aria-pressed="true"] {
+  color: var(--gold);
+}
+
 .form-error {
   font-size: .78rem;
   color: #e86060;

@@ -20,11 +20,11 @@
   </div>
   <div class="form-group">
     <label class="form-label"><i class="fas fa-lock"></i> {{ __('Password') }}</label>
-    <input type="password" name="password" class="form-control" required placeholder="{{ __('Min. 8 characters') }}">
+    <x-password-input name="password" required autocomplete="new-password" placeholder="{{ __('Min. 8 characters') }}" />
   </div>
   <div class="form-group">
     <label class="form-label"><i class="fas fa-lock"></i> {{ __('Confirm Password') }}</label>
-    <input type="password" name="password_confirmation" class="form-control" required placeholder="{{ __('Repeat password') }}">
+    <x-password-input name="password_confirmation" required autocomplete="new-password" placeholder="{{ __('Repeat password') }}" />
   </div>
   <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;margin-top:.4rem">
     <i class="fas fa-user-plus"></i> {{ __('Create Account') }}

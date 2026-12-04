@@ -10,11 +10,11 @@
   @csrf
   <div class="form-group">
     <label class="form-label"><i class="fas fa-envelope"></i> {{ __('Email') }}</label>
-    <input type="email" name="email" class="form-control" value="{{ old('email') }}" required autofocus placeholder="you@example.com">
+    <input type="email" name="email" class="form-control" value="{{ old('email') }}" required autofocus autocomplete="email" placeholder="you@example.com">
   </div>
   <div class="form-group">
     <label class="form-label"><i class="fas fa-lock"></i> {{ __('Password') }}</label>
-    <input type="password" name="password" class="form-control" required placeholder="••••••••">
+    <x-password-input name="password" required autocomplete="current-password" placeholder="••••••••" />
   </div>
   <label style="display:flex;align-items:center;gap:.5rem;margin-bottom:1.35rem;cursor:pointer;font-size:.88rem;color:var(--text2)">
     <input type="checkbox" name="remember" style="accent-color:var(--gold)"> {{ __('Remember me') }}
