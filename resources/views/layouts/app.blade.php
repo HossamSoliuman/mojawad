@@ -1778,9 +1778,32 @@
                         return this.wanted || this.warming;
                     },
                     emit() {
+                        const live = this.wanted && this.sounding;
+                        if (live && !this.heardAt) this.heardAt = Date.now();
+                        if (!live && this.heardAt) this.logListening(true);
                         window.dispatchEvent(new CustomEvent('quran-radio-state', {
-                            detail: { active: this.wanted, live: this.wanted && this.sounding },
+                            detail: { active: this.wanted, live },
                         }));
+                    },
+                    // Signed-in listeners get the audible stretch logged for their
+                    // stats, in heartbeats so a closed tab loses at most one.
+                    heardAt: 0,
+                    logListening(ended) {
+                        if (!this.heardAt) return;
+                        const now = Date.now();
+                        const seconds = Math.min(60, Math.round((now - this.heardAt) / 1000));
+                        this.heardAt = ended ? 0 : now;
+                        if (!window._likeEnabled || seconds <= 0) return;
+                        fetch('/api/radio/listen', {
+                            method: 'POST',
+                            keepalive: true,
+                            headers: {
+                                'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content,
+                                'Accept': 'application/json',
+                                'Content-Type': 'application/json',
+                            },
+                            body: JSON.stringify({ seconds }),
+                        }).catch(() => {});
                     },
                     clearTimers() {
                         clearTimeout(this.retryTimer);
@@ -1968,6 +1991,8 @@
                     engine.reconnect();
                 });
                 document.addEventListener('visibilitychange', () => engine.warmCheck());
+                setInterval(() => engine.logListening(false), 30000);
+                window.addEventListener('pagehide', () => engine.logListening(false));
                 // Warm only for someone who is around: an idle page lets the stream go.
                 let activityAt = 0;
                 const onActivity = () => {

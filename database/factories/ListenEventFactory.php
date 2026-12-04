@@ -28,4 +28,15 @@ class ListenEventFactory extends Factory
             'listened_at' => now(),
         ];
     }
+
+    /**
+     * Listening to the live radio.
+     */
+    public function radio(): static
+    {
+        return $this->state(fn (): array => [
+            'tilawa_id' => null,
+            'qari_id' => null,
+        ]);
+    }
 }

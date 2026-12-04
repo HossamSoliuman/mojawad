@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Database\Factories\ListenEventFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -20,6 +21,14 @@ class ListenEvent extends Model
             'seconds' => 'integer',
             'listened_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Listening to the live radio, which has no recitation behind it.
+     */
+    public function scopeRadio(Builder $query): Builder
+    {
+        return $query->whereNull('tilawa_id');
     }
 
     public function user(): BelongsTo

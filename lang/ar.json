@@ -1430,5 +1430,7 @@
     "Something went wrong. Please try again.": "حدث خطأ ما. حاول مرة أخرى.",
     "Install Mojawad on this device": "ثبّت مجوّد على جهازك",
     "To install Mojawad, tap Share then Add to Home Screen.": "لتثبيت مجوّد، اضغط زر المشاركة ثم «إضافة إلى الشاشة الرئيسية».",
-    "Install": "تثبيت"
+    "Install": "تثبيت",
+    "The listening time is missing.": "مدة الاستماع غير موجودة.",
+    "The listening time must be a whole number of seconds.": "يجب أن تكون مدة الاستماع عددًا صحيحًا من الثواني."
 }

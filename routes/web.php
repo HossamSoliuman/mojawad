@@ -14,6 +14,7 @@ use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Api\FollowController;
 use App\Http\Controllers\Api\LikeController;
 use App\Http\Controllers\Api\PlayController;
+use App\Http\Controllers\Api\RadioListenController;
 use App\Http\Controllers\Api\SaveController;
 use App\Http\Controllers\Api\SearchController;
 use App\Http\Controllers\Api\WatchHistoryController;
@@ -87,6 +88,8 @@ Route::middleware('auth')->prefix('api')->group(function () {
     Route::post('/history/sync', [WatchHistoryController::class,    'sync'])->name('api.history.sync');
     Route::delete('/history/{tilawa}', [WatchHistoryController::class, 'destroy'])->name('api.history.destroy');
     Route::delete('/history', [WatchHistoryController::class,       'clear'])->name('api.history.clear');
+
+    Route::post('/radio/listen', RadioListenController::class)->name('api.radio.listen');
 });
 Route::get('/api/search', SearchController::class)->name('api.search');
 Route::post('/api/play/{tilawa}', [PlayController::class, 'increment'])
