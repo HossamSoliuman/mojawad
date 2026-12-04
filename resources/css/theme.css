@@ -30,6 +30,9 @@
   --font-display: 'Scheherazade New', serif;
   --font-body: 'Noto Naskh Arabic', serif;
   --font-verse: 'Amiri', serif;
+  /* Phone notch / home-indicator insets (needs viewport-fit=cover) */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 *,
@@ -91,7 +94,7 @@ body {
   font-size: 15px;
   line-height: 1.65;
   min-height: 100vh;
-  padding-bottom: var(--player);
+  padding-bottom: calc(var(--player) + var(--safe-bottom));
 }
 
 a {
@@ -944,6 +947,11 @@ textarea.form-control {
   }
 }
 
+/* Keep the hero scroll cue clear of the player once a track is loaded */
+body:has(#playerBar:not(.hidden)) .hero-scroll-cue {
+  bottom: calc(var(--player) + 1.1rem + var(--safe-bottom));
+}
+
 /* Scroll affordance at the bottom of the full-height hero */
 .hero-scroll-cue {
   position: absolute;
@@ -983,7 +991,7 @@ textarea.form-control {
 /* Next prayer chip — top-left of the hero, level with the nav island */
 .prayer-next {
   position: absolute;
-  top: 14px;
+  top: calc(14px + var(--safe-top));
   left: 16px;
   z-index: 3;
   display: inline-flex;
@@ -1074,7 +1082,7 @@ textarea.form-control {
 /* Below the nav island once the screen is too narrow to sit beside it */
 @media (max-width: 860px) {
   .prayer-next {
-    top: 76px;
+    top: calc(76px + var(--safe-top));
     left: 12px;
     min-height: 2.4rem;
     padding: 0 .95rem;
@@ -2343,7 +2351,7 @@ textarea.form-control {
    ============================================================ */
 .nav-island {
   position: fixed;
-  top: 14px;
+  top: calc(14px + var(--safe-top));
   left: 50%;
   transform: translateX(-50%);
   z-index: 200;
@@ -2606,7 +2614,7 @@ html[dir="rtl"] .nav-island .dropdown {
 
 /* Clearance below the floating island on non-home pages */
 .main-nav-pad {
-  padding-top: 76px;
+  padding-top: calc(76px + var(--safe-top));
 }
 
 /* Tablet: trim link labels to icons to save space */
@@ -3211,7 +3219,7 @@ button.card-opt {
 /* Sticky filter/sort toolbar on listing pages */
 .list-toolbar {
   position: sticky;
-  top: 70px;
+  top: calc(70px + var(--safe-top));
   z-index: 50;
   display: flex;
   align-items: center;
@@ -3437,7 +3445,7 @@ button.card-opt {
 /* Copied-link toast */
 .copy-toast {
   position: fixed;
-  bottom: calc(var(--player) + 16px);
+  bottom: calc(var(--player) + 16px + var(--safe-bottom));
   inset-inline-start: 50%;
   transform: translateX(-50%);
   background: var(--surface2);
@@ -3456,7 +3464,7 @@ button.card-opt {
 
 @media(max-width:640px) {
   .list-toolbar {
-    top: 62px;
+    top: calc(62px + var(--safe-top));
   }
 }
 
@@ -4196,7 +4204,7 @@ textarea:focus-visible,
 /* ── Player panels: Up-next queue + sleep timer ───────────────────── */
 .player-panel {
   position: fixed;
-  bottom: calc(var(--player) + 12px);
+  bottom: calc(var(--player) + 12px + var(--safe-bottom));
   inset-inline-end: 1.2rem;
   width: min(360px, calc(100vw - 2rem));
   max-height: min(60vh, 460px);
@@ -4371,7 +4379,7 @@ textarea:focus-visible,
   .player-panel {
     inset-inline: .75rem;
     width: auto;
-    bottom: calc(var(--player) + 18px);
+    bottom: calc(var(--player) + 18px + var(--safe-bottom));
   }
 }
 
@@ -5027,7 +5035,7 @@ textarea:focus-visible,
 
 @media (pointer: coarse) and (max-width: 640px) {
   body:not(.adm) .list-toolbar {
-    top: 68px;
+    top: calc(68px + var(--safe-top));
   }
 }
 

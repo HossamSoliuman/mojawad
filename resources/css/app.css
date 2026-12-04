@@ -213,7 +213,7 @@ html[dir="rtl"] .hero div[style*="display:flex"] {
 
     /* Spotify Clone Mobile Player */
     .player-bar {
-        bottom: 12px;
+        bottom: calc(12px + var(--safe-bottom));
         left: 12px;
         right: 12px;
         border-radius: 8px;
