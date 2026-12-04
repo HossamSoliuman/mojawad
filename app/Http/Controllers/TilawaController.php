@@ -16,7 +16,7 @@ class TilawaController extends Controller
     {
         abort_if($tilawa->status !== 'active' && ! auth()->user()?->hasRole('admin'), 403);
         $tilawa->load('qari');
-        $related = Tilawa::where('qari_id', $tilawa->qari_id)->where('id', '!=', $tilawa->id)->where('status', 'active')->take(6)->get();
+        $related = Tilawa::with('qari')->where('qari_id', $tilawa->qari_id)->where('id', '!=', $tilawa->id)->where('status', 'active')->take(6)->get();
         $liked = auth()->check() ? Like::where('user_id', auth()->id())->where('tilawa_id', $tilawa->id)->exists() : false;
         $saved = auth()->check() ? SavedTilawa::where('user_id', auth()->id())->where('tilawa_id', $tilawa->id)->exists() : false;
 

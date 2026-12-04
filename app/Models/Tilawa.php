@@ -159,7 +159,7 @@ class Tilawa extends Model
             return asset('storage/'.$this->cover_image);
         }
 
-        return $this->relationLoaded('qari') && $this->qari ? $this->qari->image_url : asset('images/default-cover.jpg');
+        return $this->relationLoaded('qari') && $this->qari ? $this->qari->image_url : asset('images/default-cover.svg');
     }
 
     public function getAudioUrlAttribute(): string

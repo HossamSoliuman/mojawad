@@ -101,6 +101,6 @@ class Collection extends Model
             return asset('storage/'.$this->cover_image);
         }
 
-        return $this->items()->first()?->cover_url ?? asset('images/default-cover.jpg');
+        return $this->items()->first()?->cover_url ?? asset('images/default-cover.svg');
     }
 }

@@ -11,7 +11,7 @@
     <meta property="og:site_name" content="Mojawad">
     <meta property="og:title" content="@yield('title', 'Mojawad') — {{ __('Qur\'an Recitations') }}">
     <meta property="og:description" content="@yield('meta_desc', __('Premium Tajweed recitations.'))">
-    <meta property="og:image" content="@yield('og_image', asset('images/default-cover.jpg'))">
+    <meta property="og:image" content="@yield('og_image', asset('app-icon-1024.png'))">
     <meta property="og:url" content="{{ url()->current() }}">
     <meta name="twitter:card" content="summary_large_image">
     <link rel="manifest" href="{{ asset('manifest.webmanifest') }}">
