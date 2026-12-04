@@ -165,10 +165,12 @@
 
     {{-- AUDIO PLAYER — persisted across wire:navigate so audio never stops --}}
     @persist('player')
-    <div class="player-bar hidden z1" id="playerBar" x-data="audioPlayer()">
+    <div class="player-bar hidden z1" id="playerBar" x-data="audioPlayer()" @keydown.escape.window="closeTopLayer()">
         <audio id="audioEl" preload="metadata"></audio>
         <div class="p-info">
-            <div class="p-info-tap">
+            <div class="p-info-tap" @click="expandPlayer()" @keydown.enter.prevent="expandPlayer()"
+                :role="compact ? 'button' : null" :tabindex="compact ? 0 : null"
+                :aria-label="compact ? '{{ __('Now playing') }}' : null">
                 <img class="p-cover" id="pCover" src="" alt="">
                 <div style="min-width:0">
                     <div class="p-title" id="pTitle"></div>
@@ -997,6 +999,7 @@
                 _lastSave: 0,
                 _lastCountedId: null,
                 // ── Queue panel + sleep timer + mobile full-screen ──
+                compact: window.matchMedia('(max-width: 768px)').matches,
                 expanded: false,
                 showQueue: false,
                 showSleep: false,
@@ -1012,6 +1015,18 @@
                     this.audio = window.globalAudio;
 
                     window._playerLoad = (d, queue, idx) => this.load(d, queue, idx);
+
+                    const compactQuery = window.matchMedia('(max-width: 768px)');
+                    compactQuery.addEventListener('change', (e) => {
+                        this.compact = e.matches;
+                        if (!e.matches) this.collapsePlayer();
+                    });
+
+                    // Leaving the page closes the full-screen view and any open panel.
+                    document.addEventListener('livewire:navigate', () => {
+                        this.showQueue = this.showSleep = this.showMore = false;
+                        this.collapsePlayer();
+                    });
 
                     // ── Restore saved prefs (volume / mute / speed / repeat) ──
                     try {
@@ -1383,13 +1398,23 @@
                 },
                 // ── Mobile full-screen now-playing ──
                 expandPlayer() {
-                    if (window.innerWidth > 768) return;
+                    if (!this.compact || !this.currentTrack) return;
                     this.expanded = true;
                     document.body.style.overflow = 'hidden';
+                    this.$nextTick(() => this.$root.querySelector('.np-hd .p-btn')?.focus());
                 },
                 collapsePlayer() {
+                    if (!this.expanded) return;
                     this.expanded = false;
                     document.body.style.overflow = '';
+                },
+                // Escape closes the top-most layer: a panel first, then the full-screen view.
+                closeTopLayer() {
+                    if (this.showQueue || this.showSleep || this.showMore) {
+                        this.showQueue = this.showSleep = this.showMore = false;
+                        return;
+                    }
+                    this.collapsePlayer();
                 },
                 // ── More-controls panel (mobile) ──
                 toggleMore() {
