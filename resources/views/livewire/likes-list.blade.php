@@ -7,7 +7,14 @@
   </div>
   @endguest
 
-  @if($liked->isEmpty())
+  @if(! auth()->check() && ! $guestLoaded)
+  {{-- Guests' list lives in the browser — hold a skeleton until it arrives --}}
+  <div class="grid-tilawat" aria-hidden="true">
+    @for($i = 0; $i < 4; $i++)
+    <div class="skel skel-tcard"></div>
+    @endfor
+  </div>
+  @elseif($liked->isEmpty())
   <div style="text-align:center;padding:4rem 1rem;color:var(--text2)">
     <i class="fas fa-heart-crack" style="font-size:2.5rem;display:block;margin-bottom:.65rem;opacity:.5"></i>
     <p style="margin-bottom:1rem">{{ __('No liked tilawat yet.') }}</p>

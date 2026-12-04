@@ -3206,6 +3206,41 @@ button.card-opt {
 .skel-cover { width: 40px; height: 40px; flex-shrink: 0 }
 .skel-line { height: 12px }
 .skel-qcard { aspect-ratio: 1; border-radius: var(--r2) }
+.skel-tcard { aspect-ratio: 4 / 5; border-radius: var(--r2) }
+
+/* Likes ⇄ Saved switch on the library pages */
+.lib-tabs {
+  display: inline-flex;
+  gap: .3rem;
+  margin-top: 1.1rem;
+  padding: .3rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+.lib-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  min-height: 40px;
+  padding: .45rem 1.1rem;
+  border-radius: 999px;
+  color: var(--text2);
+  font-size: .88rem;
+  font-weight: 600;
+  transition: color .18s, background .18s;
+}
+
+.lib-tab:hover {
+  color: var(--text);
+}
+
+.lib-tab.active {
+  background: var(--gold-faint);
+  color: var(--gold-light);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 40%, transparent);
+}
 
 /* Like button inside rows / cards */
 .row-like {

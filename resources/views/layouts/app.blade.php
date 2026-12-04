@@ -40,12 +40,19 @@
 
         <div class="ni-links">
             <a href="{{ route('qaris.index') }}" wire:navigate
-                class="ni-link {{ request()->routeIs('qaris.*') ? 'active' : '' }}" title="{{ __('Qaris') }}">
+                class="ni-link {{ request()->routeIs('qaris.*') ? 'active' : '' }}" title="{{ __('Qaris') }}"
+                aria-label="{{ __('Qaris') }}" @if(request()->routeIs('qaris.*')) aria-current="page" @endif>
                 <i class="fas fa-microphone-lines"></i><span>{{ __('Qaris') }}</span>
             </a>
+            <a href="{{ route('collections.index') }}" wire:navigate
+                class="ni-link {{ request()->routeIs('collections.*') ? 'active' : '' }}" title="{{ __('Collections') }}"
+                aria-label="{{ __('Collections') }}" @if(request()->routeIs('collections.*')) aria-current="page" @endif>
+                <i class="fas fa-layer-group"></i><span>{{ __('Collections') }}</span>
+            </a>
             <a href="{{ route('likes') }}" wire:navigate
-                class="ni-link {{ request()->routeIs('likes') ? 'active' : '' }}" title="{{ __('Likes') }}">
-                <i class="fas fa-heart"></i><span>{{ __('Likes') }}</span>
+                class="ni-link {{ request()->routeIs('likes', 'saved') ? 'active' : '' }}" title="{{ __('Library') }}"
+                aria-label="{{ __('Library') }}" @if(request()->routeIs('likes', 'saved')) aria-current="page" @endif>
+                <i class="fas fa-heart"></i><span>{{ __('Library') }}</span>
             </a>
         </div>
 

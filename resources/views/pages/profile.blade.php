@@ -57,7 +57,7 @@
     </a>
     <a href="{{ route('saved') }}" wire:navigate class="card" style="padding:1rem;text-align:center;color:inherit">
       <div style="font-family:var(--font-display);font-size:1.35rem;font-weight:700;color:var(--gold)">{{ number_format($totals['saved']) }}</div>
-      <div style="font-size:.74rem;color:var(--text2)">{{ __('Saved') }}</div>
+      <div style="font-size:.74rem;color:var(--text2)">{{ __('Saved tilawat') }}</div>
     </a>
     <div class="card" style="padding:1rem;text-align:center">
       <div style="font-family:var(--font-display);font-size:1.35rem;font-weight:700;color:var(--gold)">{{ number_format($totals['downloaded']) }}</div>
