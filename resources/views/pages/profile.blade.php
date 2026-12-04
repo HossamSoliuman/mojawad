@@ -23,7 +23,7 @@
       <h2 style="font-size:1.35rem;margin-bottom:.22rem">{{ auth()->user()->name }}</h2>
       <div style="color:var(--text2);font-size:.9rem">{{ auth()->user()->email }}</div>
       <div style="margin-top:.45rem">
-        <span class="badge badge-gold">{{ auth()->user()->roles->first()?->name ?? 'user' }}</span>
+        <span class="badge badge-gold">{{ __(ucfirst(auth()->user()->roles->first()?->name ?? 'user')) }}</span>
       </div>
     </div>
     <livewire:profile-edit />
