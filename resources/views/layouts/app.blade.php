@@ -2058,9 +2058,10 @@
             //  • It learns: waking it within 2.5s of it starting means it came
             //    too soon, so the next wait is 1.5× longer (up to 3×); an idle
             //    spell left alone for over a minute eases it back.
-            //  • A press on the top bar while idle only brings the nav back, so
-            //    it can't hit whatever now sits under the finger. The chip's
-            //    locate button is the exception and works while idle.
+            //  • Touches on the chip itself stay with the chip: they step through
+            //    its slides (or use its locate button) and keep it showing. Any
+            //    other press on the top bar while idle only brings the nav back,
+            //    so it can't hit whatever now sits under the finger.
             Alpine.store('ambient', {
                 idle: false,
                 chip: null,
@@ -2076,9 +2077,9 @@
                     try {
                         this.patience = Math.min(3, Math.max(1, parseFloat(localStorage.getItem(this.patienceKey)) || 1));
                     } catch (e) {}
-                    const active = (e) => { if (!this.onChipControl(e.target)) this.wake(); };
+                    const active = (e) => { if (!this.onChip(e.target)) this.wake(); };
                     window.addEventListener('pointerdown', (e) => {
-                        if (this.onChipControl(e.target)) return;
+                        if (this.onChip(e.target)) return;
                         if (this.idle && this.onTopBar(e.clientX, e.clientY)) this.swallowUntil = Date.now() + 700;
                         this.wake();
                     }, true);
@@ -2136,8 +2137,8 @@
                         || !!(window._quranRadio && window._quranRadio.wanted);
                     return (playing ? 10000 : 20000) * this.patience;
                 },
-                onChipControl(target) {
-                    return this.idle && !!(target && target.closest && target.closest('.prayer-next-locate'));
+                onChip(target) {
+                    return this.idle && !!this.chip && target instanceof Node && this.chip.contains(target);
                 },
                 onTopBar(x, y) {
                     return [this.chip, document.querySelector('.nav-island')].some((el) => {
