@@ -599,9 +599,27 @@
         // ── PWA install: keep the browser's install event for our own prompt ──
         if (!window._pwaInit) {
             window._pwaInit = true;
-            try {
-                localStorage.setItem('mojawad_visits', String((Number(localStorage.getItem('mojawad_visits')) || 0) + 1));
-            } catch (e) {}
+            window._installAfterSeconds = 5 * 3600;
+            window._listenedSeconds = function () {
+                try { return Number(localStorage.getItem('mojawad_listened_seconds')) || 0; } catch (e) { return 0; }
+            };
+            // Listening clock for this device: recitations and the radio both
+            // count. Wall-clock deltas are capped so a sleeping tab can't jump it.
+            let listenTick = Date.now();
+            setInterval(() => {
+                const now = Date.now();
+                const delta = Math.min(60, Math.round((now - listenTick) / 1000));
+                listenTick = now;
+                const radio = window._quranRadio;
+                const hearing = (window.globalAudio && !window.globalAudio.paused)
+                    || (radio && radio.wanted && radio.sounding);
+                if (!hearing || delta <= 0) return;
+                const before = window._listenedSeconds();
+                try { localStorage.setItem('mojawad_listened_seconds', String(before + delta)); } catch (e) { return; }
+                if (before < window._installAfterSeconds && before + delta >= window._installAfterSeconds) {
+                    window.dispatchEvent(new CustomEvent('pwa-listened'));
+                }
+            }, 15000);
             window.addEventListener('beforeinstallprompt', (e) => {
                 e.preventDefault();
                 window._deferredInstall = e;
@@ -1563,40 +1581,40 @@
                 },
             }));
 
-            // Install prompt: from the second visit on, never when already
-            // installed, and quiet for 30 days after it is dismissed.
+            // Install prompt: only after five hours of listening on this device,
+            // never when already installed, and never again once it is closed.
             Alpine.data('pwaInstall', () => ({
                 visible: false,
                 ios: false,
                 dismissKey: 'mojawad_install_dismissed',
                 init() {
                     const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-                    let visits = 0;
-                    let dismissedAt = 0;
-                    try {
-                        visits = Number(localStorage.getItem('mojawad_visits')) || 0;
-                        dismissedAt = Number(localStorage.getItem(this.dismissKey)) || 0;
-                    } catch (e) {}
-                    if (standalone || visits < 2 || Date.now() - dismissedAt < 30 * 864e5) return;
+                    if (standalone || this.dismissed()) return;
 
                     const ua = navigator.userAgent;
                     this.ios = /iphone|ipad|ipod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-                    if (this.ios) {
-                        this.visible = true;
-                        return;
-                    }
-                    if (window._deferredInstall) this.visible = true;
-                    window.addEventListener('pwa-installable', () => { this.visible = true; });
-                    window.addEventListener('pwa-installed', () => { this.visible = false; });
+                    window.addEventListener('pwa-installable', () => this.reveal());
+                    window.addEventListener('pwa-listened', () => this.reveal());
+                    window.addEventListener('pwa-installed', () => this.dismiss());
+                    this.reveal();
+                },
+                // Storage that can't be read can't remember a dismissal either,
+                // so the prompt stays away rather than coming back every visit.
+                dismissed() {
+                    try { return localStorage.getItem(this.dismissKey) !== null; } catch (e) { return true; }
+                },
+                reveal() {
+                    if (this.dismissed() || window._listenedSeconds() < window._installAfterSeconds) return;
+                    if (this.ios || window._deferredInstall) this.visible = true;
                 },
                 async install() {
                     const prompt = window._deferredInstall;
                     if (!prompt) return;
                     this.visible = false;
                     prompt.prompt();
-                    const { outcome } = await prompt.userChoice;
+                    await prompt.userChoice;
                     window._deferredInstall = null;
-                    if (outcome !== 'accepted') this.dismiss();
+                    this.dismiss();
                 },
                 dismiss() {
                     this.visible = false;
