@@ -3208,6 +3208,22 @@ button.card-opt {
 .skel-qcard { aspect-ratio: 1; border-radius: var(--r2) }
 .skel-tcard { aspect-ratio: 4 / 5; border-radius: var(--r2) }
 
+/* Surah number badge in the global search results */
+.search-surah-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--gold-faint);
+  color: var(--gold);
+  font-size: .74rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Site footer — brand + privacy link, above the player */
 .site-foot {
   border-top: 1px solid var(--border);

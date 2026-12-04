@@ -91,14 +91,31 @@
 
             <div class="ni-search-results" id="ni-search-listbox" role="listbox"
                 x-show="search && q.trim().length >= 2" x-transition.opacity style="display:none">
-                <template x-if="results.qaris.length">
+                <template x-if="results.surahs.length">
                     <div>
-                        <div class="search-sec-hd">{{ __('Qaris') }}</div>
-                        <template x-for="(r, i) in results.qaris" :key="'q' + r.id">
+                        <div class="search-sec-hd">{{ __('Surahs') }}</div>
+                        <template x-for="(r, i) in results.surahs" :key="'s' + r.number">
                             <a class="search-item" :id="'ni-opt-' + i" role="option"
                                 :aria-selected="(activeIndex === i).toString()"
                                 :class="activeIndex === i && 'active'"
                                 :href="r.url" @click.prevent="goTo(r.url)" @mouseenter="activeIndex = i">
+                                <span class="search-surah-num" x-text="r.number"></span>
+                                <span style="min-width:0">
+                                    <span style="display:block" x-text="r.name"></span>
+                                    <span class="gold" style="font-size:.72rem"><span x-text="r.count"></span> {{ __('tilawat') }}</span>
+                                </span>
+                            </a>
+                        </template>
+                    </div>
+                </template>
+                <template x-if="results.qaris.length">
+                    <div>
+                        <div class="search-sec-hd">{{ __('Qaris') }}</div>
+                        <template x-for="(r, i) in results.qaris" :key="'q' + r.id">
+                            <a class="search-item" :id="'ni-opt-' + (qOffset + i)" role="option"
+                                :aria-selected="(activeIndex === qOffset + i).toString()"
+                                :class="activeIndex === qOffset + i && 'active'"
+                                :href="r.url" @click.prevent="goTo(r.url)" @mouseenter="activeIndex = qOffset + i">
                                 <img :src="r.image" class="avatar" width="30" height="30" alt="">
                                 <span x-text="r.name"></span>
                             </a>
@@ -109,11 +126,11 @@
                     <div>
                         <div class="search-sec-hd">{{ __('Tilawat') }}</div>
                         <template x-for="(r, i) in results.tilawat" :key="'t' + r.id">
-                            <a class="search-item" :id="'ni-opt-' + (results.qaris.length + i)" role="option"
-                                :aria-selected="(activeIndex === results.qaris.length + i).toString()"
-                                :class="activeIndex === results.qaris.length + i && 'active'"
+                            <a class="search-item" :id="'ni-opt-' + (tOffset + i)" role="option"
+                                :aria-selected="(activeIndex === tOffset + i).toString()"
+                                :class="activeIndex === tOffset + i && 'active'"
                                 :href="r.url" @click.prevent="goTo(r.url)"
-                                @mouseenter="activeIndex = results.qaris.length + i">
+                                @mouseenter="activeIndex = tOffset + i">
                                 <img :src="r.cover" width="30" height="30" style="border-radius:6px;object-fit:cover" alt="">
                                 <span style="min-width:0">
                                     <span style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" x-text="r.title"></span>
@@ -123,7 +140,10 @@
                         </template>
                     </div>
                 </template>
-                <div x-show="!busy && !hasResults" class="search-sec-hd" style="padding:.8rem">
+                <div x-show="!busy && failed" class="search-sec-hd" style="padding:.8rem" role="status">
+                    <i class="fas fa-circle-exclamation"></i> {{ __('Search is unavailable right now. Try again.') }}
+                </div>
+                <div x-show="!busy && !failed && !hasResults" class="search-sec-hd" style="padding:.8rem" role="status">
                     {{ __('No results found.') }}
                 </div>
                 <div x-show="busy" style="text-align:center;padding:.6rem">
@@ -1507,16 +1527,25 @@
                 search: false,
                 q: '',
                 busy: false,
-                results: { qaris: [], tilawat: [] },
+                results: { surahs: [], qaris: [], tilawat: [] },
+                failed: false,
+                _searchSeq: 0,
                 recent: [],
                 activeIndex: -1,
                 recentKey: 'mojawad_recent_searches',
                 get hasResults() {
-                    return this.results.qaris.length || this.results.tilawat.length;
+                    return this.results.surahs.length || this.results.qaris.length || this.results.tilawat.length;
+                },
+                // Option index offsets: surahs first, then qaris, then tilawat.
+                get qOffset() {
+                    return this.results.surahs.length;
+                },
+                get tOffset() {
+                    return this.results.surahs.length + this.results.qaris.length;
                 },
                 // Flat list of result urls for keyboard navigation.
                 get flatResults() {
-                    return [...this.results.qaris, ...this.results.tilawat];
+                    return [...this.results.surahs, ...this.results.qaris, ...this.results.tilawat];
                 },
                 get showRecent() {
                     return this.search && this.q.trim().length < 2 && this.recent.length > 0;
@@ -1551,7 +1580,10 @@
                 closeSearch() {
                     this.search = false;
                     this.q = '';
-                    this.results = { qaris: [], tilawat: [] };
+                    this.failed = false;
+                    this._searchSeq++;
+                    this.busy = false;
+                    this.results = { surahs: [], qaris: [], tilawat: [] };
                     this.activeIndex = -1;
                 },
                 closeAll() {
@@ -1560,9 +1592,12 @@
                 },
                 async go() {
                     const q = this.q.trim();
+                    const seq = ++this._searchSeq;
                     this.activeIndex = -1;
+                    this.failed = false;
                     if (q.length < 2) {
-                        this.results = { qaris: [], tilawat: [] };
+                        this.results = { surahs: [], qaris: [], tilawat: [] };
+                        this.busy = false;
                         return;
                     }
                     this.busy = true;
@@ -1570,9 +1605,17 @@
                         const r = await fetch('/api/search?q=' + encodeURIComponent(q), {
                             headers: { 'Accept': 'application/json' }
                         });
-                        if (r.ok) this.results = await r.json();
-                    } catch (e) {} finally {
-                        this.busy = false;
+                        if (!r.ok) throw new Error(r.status);
+                        const data = await r.json();
+                        // A slower, older request must not overwrite newer results.
+                        if (seq !== this._searchSeq) return;
+                        this.results = { surahs: [], qaris: [], tilawat: [], ...data };
+                    } catch (e) {
+                        if (seq !== this._searchSeq) return;
+                        this.results = { surahs: [], qaris: [], tilawat: [] };
+                        this.failed = true;
+                    } finally {
+                        if (seq === this._searchSeq) this.busy = false;
                     }
                 },
                 move(delta) {

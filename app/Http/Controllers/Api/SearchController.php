@@ -15,7 +15,7 @@ class SearchController extends Controller
         $q = trim($request->get('q', ''));
 
         if (mb_strlen($q) < 2) {
-            return response()->json(['qaris' => [], 'tilawat' => []]);
+            return response()->json(['surahs' => [], 'qaris' => [], 'tilawat' => []]);
         }
 
         $qaris = Qari::where('status', 'active')
@@ -59,7 +59,40 @@ class SearchController extends Controller
                 'url' => route('tilawa.show', $r->slug),
             ]);
 
-        return response()->json(['qaris' => $qaris, 'tilawat' => $tilawat]);
+        return response()->json([
+            'surahs' => $this->surahResults($surahNumbers),
+            'qaris' => $qaris,
+            'tilawat' => $tilawat,
+        ]);
+    }
+
+    /**
+     * Surah pages for the matched surahs that have at least one active recitation.
+     *
+     * @param  array<int, int>  $surahNumbers
+     * @return array<int, array{number: int, name: string, count: int, url: string}>
+     */
+    private function surahResults(array $surahNumbers): array
+    {
+        if ($surahNumbers === []) {
+            return [];
+        }
+
+        return Tilawa::query()
+            ->where('status', 'active')
+            ->whereIn('surah_number', $surahNumbers)
+            ->selectRaw('surah_number, COUNT(*) as recitations')
+            ->groupBy('surah_number')
+            ->orderBy('surah_number')
+            ->take(4)
+            ->get()
+            ->map(fn (Tilawa $row) => [
+                'number' => (int) $row->surah_number,
+                'name' => __('Surah :name', ['name' => config('surahs.'.$row->surah_number, $row->surah_number)]),
+                'count' => (int) $row->recitations,
+                'url' => route('surah.show', $row->surah_number),
+            ])
+            ->all();
     }
 
     /**
