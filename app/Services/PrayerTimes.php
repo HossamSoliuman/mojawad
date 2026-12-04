@@ -144,7 +144,8 @@ class PrayerTimes
     }
 
     /**
-     * Today's and tomorrow's prayers (local calendar) for the hero countdown.
+     * Today's and tomorrow's prayers (local calendar) for the hero countdown,
+     * with Friday's Dhuhr named Jumu'ah.
      *
      * @return list<array{key: string, name: string, at: int, time: string}>
      */
@@ -157,7 +158,7 @@ class PrayerTimes
             foreach ($this->forDate($date) ?? [] as $key => $time) {
                 $prayers[] = [
                     'key' => $key,
-                    'name' => __(self::PRAYERS[$key]),
+                    'name' => __($key === 'dhuhr' && $date->isFriday() ? 'Jumuah' : self::PRAYERS[$key]),
                     'at' => $time->getTimestampMs(),
                     'time' => $time->format('g:i').' '.__($time->format('A')),
                 ];
