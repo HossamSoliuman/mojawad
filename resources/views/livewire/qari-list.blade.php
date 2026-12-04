@@ -9,9 +9,10 @@
         class="search-input"
         style="width:100%"
         placeholder="{{ __('Search qaris…') }}"
+        aria-label="{{ __('Search qaris…') }}"
       >
       @if($search !== '')
-      <button type="button" class="search-clear" wire:click="$set('search', '')" aria-label="{{ __('Close') }}">
+      <button type="button" class="search-clear" wire:click="$set('search', '')" aria-label="{{ __('Clear') }}">
         <i class="fas fa-xmark"></i>
       </button>
       @endif
