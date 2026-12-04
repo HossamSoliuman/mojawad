@@ -5120,3 +5120,11 @@ body:has(#playerBar:not(.hidden)) .install-card {
     bottom: calc(var(--player) + 22px + var(--safe-bottom));
   }
 }
+
+/* The floating mini player sits 12px off the bottom — leave the same gap
+   between the last content (footer) and the bar. */
+@media(max-width:768px) {
+  body:not(.adm) {
+    padding-bottom: calc(var(--player) + 12px + var(--safe-bottom));
+  }
+}
