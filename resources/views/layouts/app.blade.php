@@ -221,10 +221,9 @@
             </button>
         </div>
         <div class="p-controls">
-            <button class="p-btn" :class="repeat !== 'off' && 'liked'" @click="cycleRepeat()"
-                :title="'{{ __('Repeat') }}: ' + repeat" :aria-label="'{{ __('Repeat') }}: ' + repeat"
-                :aria-pressed="(repeat !== 'off').toString()">
-                <i class="fas fa-repeat"></i><sup x-show="repeat === 'one'" style="font-size:.55rem">1</sup>
+            <button class="p-btn p-mode" :class="repeat !== 'off' && 'liked'" @click="cycleRepeat()"
+                :title="modeLabel()" :aria-label="modeLabel()">
+                <i class="fas" :class="repeat === 'shuffle' ? 'fa-shuffle' : 'fa-repeat'"></i><sup x-show="repeat === 'one'" style="font-size:.55rem">1</sup>
             </button>
             <button class="p-btn" @click="prev()" :disabled="!hasPrev() && cur <= 3"
                 title="{{ __('Previous') }}" aria-label="{{ __('Previous') }}"><i class="fas fa-backward-step flip-rtl"></i></button>
@@ -282,10 +281,9 @@
             </div>
             <div class="player-panel-body more-body">
                 <div class="more-transport">
-                    <button class="p-btn" :class="repeat !== 'off' && 'liked'" @click="cycleRepeat()"
-                        :title="'{{ __('Repeat') }}: ' + repeat" :aria-label="'{{ __('Repeat') }}: ' + repeat"
-                        :aria-pressed="(repeat !== 'off').toString()">
-                        <i class="fas fa-repeat"></i><sup x-show="repeat === 'one'" style="font-size:.55rem">1</sup>
+                    <button class="p-btn p-mode" :class="repeat !== 'off' && 'liked'" @click="cycleRepeat()"
+                        :title="modeLabel()" :aria-label="modeLabel()">
+                        <i class="fas" :class="repeat === 'shuffle' ? 'fa-shuffle' : 'fa-repeat'"></i><sup x-show="repeat === 'one'" style="font-size:.55rem">1</sup>
                     </button>
                     <button class="p-btn" @click="prev()" :disabled="!hasPrev() && cur <= 3"
                         aria-label="{{ __('Previous') }}"><i class="fas fa-backward-step flip-rtl"></i></button>
@@ -405,9 +403,9 @@
                 </div>
 
                 <div class="np-controls">
-                    <button class="p-btn" :class="repeat !== 'off' && 'liked'" @click="cycleRepeat()"
-                        :aria-label="'{{ __('Repeat') }}: ' + repeat">
-                        <i class="fas fa-repeat"></i><sup x-show="repeat === 'one'" style="font-size:.55rem">1</sup>
+                    <button class="p-btn p-mode" :class="repeat !== 'off' && 'liked'" @click="cycleRepeat()"
+                        :aria-label="modeLabel()">
+                        <i class="fas" :class="repeat === 'shuffle' ? 'fa-shuffle' : 'fa-repeat'"></i><sup x-show="repeat === 'one'" style="font-size:.55rem">1</sup>
                     </button>
                     <button class="p-btn" @click="prev()" :disabled="!hasPrev() && cur <= 3"
                         aria-label="{{ __('Previous') }}"><i class="fas fa-backward-step flip-rtl"></i></button>
@@ -582,10 +580,13 @@
 
         // ── Reusable toast ───────────────────────────────────────────────────
         // One global toast used for likes/saves/share/errors. Reuses .copy-toast.
-        window.showToast = function (message, icon = '') {
+        // A `key` replaces any toast still showing with the same key instead of stacking.
+        window.showToast = function (message, icon = '', key = '') {
+            if (key) document.querySelectorAll(`.copy-toast[data-toast-key="${key}"]`).forEach((el) => el.remove());
             const toast = document.createElement('div');
             toast.className = 'copy-toast';
             toast.setAttribute('role', 'status');
+            if (key) toast.dataset.toastKey = key;
             toast.innerHTML = (icon ? `<i class="fas ${icon}"></i> ` : '') + '';
             toast.appendChild(document.createTextNode(message));
             document.body.appendChild(toast);
@@ -1083,6 +1084,14 @@
                 rate: 1,
                 rates: [1, 1.25, 1.5, 1.75, 2, 0.75],
                 repeat: 'off',
+                modes: {
+                    off: { label: @json(__('Repeat off')), hint: @json(__('Repeat off: the list plays once, in order')), icon: 'fa-arrow-right-long flip-rtl' },
+                    all: { label: @json(__('Repeat all')), hint: @json(__('Repeat all: the list starts over when it ends')), icon: 'fa-repeat' },
+                    one: { label: @json(__('Repeat current')), hint: @json(__('Repeat current: this tilawa plays again when it ends')), icon: 'fa-rotate-right' },
+                    shuffle: { label: @json(__('Shuffle')), hint: @json(__('Shuffle: the list plays in random order')), icon: 'fa-shuffle' },
+                },
+                _shuffleSeen: [],
+                _shuffleBack: [],
                 queue: [],
                 qIdx: -1,
                 currentId: null,
@@ -1109,7 +1118,10 @@
                     }
                     this.audio = window.globalAudio;
 
-                    window._playerLoad = (d, queue, idx) => this.load(d, queue, idx);
+                    window._playerLoad = (d, queue, idx) => {
+                        this.resetShuffle();
+                        this.load(d, queue, idx);
+                    };
 
                     const compactQuery = window.matchMedia('(max-width: 768px)');
                     compactQuery.addEventListener('change', (e) => {
@@ -1129,7 +1141,7 @@
                         if (typeof prefs.vol === 'number') this.vol = prefs.vol;
                         if (typeof prefs.muted === 'boolean') this.muted = prefs.muted;
                         if (typeof prefs.rate === 'number' && this.rates.includes(prefs.rate)) this.rate = prefs.rate;
-                        if (['off', 'all', 'one'].includes(prefs.repeat)) this.repeat = prefs.repeat;
+                        if (['off', 'all', 'one', 'shuffle'].includes(prefs.repeat)) this.repeat = prefs.repeat;
                     } catch (e) {}
                     this.audio.volume = this.vol;
                     this.audio.muted = this.muted;
@@ -1341,13 +1353,37 @@
                 },
                 // ── Queue ──
                 hasNext() {
+                    if (this.repeat === 'shuffle') return this.queue.length > 1;
                     return this.qIdx < this.queue.length - 1 || (this.repeat === 'all' && this.queue.length > 1);
                 },
                 hasPrev() {
+                    if (this.repeat === 'shuffle') return this._shuffleBack.length > 0;
                     return this.qIdx > 0 || (this.repeat === 'all' && this.queue.length > 1);
+                },
+                resetShuffle() {
+                    this._shuffleSeen = [];
+                    this._shuffleBack = [];
+                },
+                // Picks a track not yet heard in this shuffle run; once all have played, a new run starts.
+                shuffleIndex() {
+                    const current = this.queue[this.qIdx]?.id;
+                    if (current != null && !this._shuffleSeen.includes(current)) this._shuffleSeen.push(current);
+                    const others = this.queue.map((t, i) => i).filter((i) => i !== this.qIdx);
+                    let pool = others.filter((i) => !this._shuffleSeen.includes(this.queue[i].id));
+                    if (!pool.length) {
+                        this._shuffleSeen = current != null ? [current] : [];
+                        pool = others;
+                    }
+                    return pool[Math.floor(Math.random() * pool.length)];
                 },
                 next() {
                     if (!this.queue.length) return;
+                    if (this.repeat === 'shuffle' && this.queue.length > 1) {
+                        const i = this.shuffleIndex();
+                        if (this.currentId != null) this._shuffleBack.push(this.currentId);
+                        this.load(this.queue[i], this.queue, i);
+                        return;
+                    }
                     let i = this.qIdx + 1;
                     if (i >= this.queue.length) {
                         if (this.repeat !== 'all') return;
@@ -1357,6 +1393,18 @@
                 },
                 prev() {
                     if (this.audio.currentTime > 3 || !this.queue.length) {
+                        this.audio.currentTime = 0;
+                        return;
+                    }
+                    if (this.repeat === 'shuffle') {
+                        while (this._shuffleBack.length) {
+                            const id = this._shuffleBack.pop();
+                            const back = this.queue.findIndex((t) => t.id === id);
+                            if (back >= 0 && back !== this.qIdx) {
+                                this.load(this.queue[back], this.queue, back);
+                                return;
+                            }
+                        }
                         this.audio.currentTime = 0;
                         return;
                     }
@@ -1393,8 +1441,14 @@
                     this.announce();
                 },
                 cycleRepeat() {
-                    this.repeat = { off: 'all', all: 'one', one: 'off' }[this.repeat];
+                    this.repeat = { off: 'all', all: 'one', one: 'shuffle', shuffle: 'off' }[this.repeat] || 'off';
+                    if (this.repeat === 'shuffle') this.resetShuffle();
                     this.savePrefs();
+                    const mode = this.modes[this.repeat];
+                    window.showToast(mode.hint, mode.icon, 'player-mode');
+                },
+                modeLabel() {
+                    return this.modes[this.repeat]?.label || this.modes.off.label;
                 },
                 cycleRate() {
                     const i = this.rates.indexOf(this.rate);
