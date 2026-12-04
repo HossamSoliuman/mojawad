@@ -214,7 +214,8 @@
                 </div>
             </div>
             <button class="p-btn p-like" :class="liked ? 'liked' : ''" @click.stop="toggleLike()" x-show="currentId"
-                :title="liked ? '{{ __('Liked') }}' : '{{ __('Like') }}'" :aria-pressed="liked">
+                :title="liked ? '{{ __('Liked') }}' : '{{ __('Like') }}'" :aria-label="liked ? '{{ __('Liked') }}' : '{{ __('Like') }}'"
+                :aria-pressed="liked.toString()">
                 <i :class="(liked ? 'fas' : 'far') + ' fa-heart' + (likePop ? ' like-pop' : '')"></i>
             </button>
         </div>
@@ -258,13 +259,14 @@
             <button class="p-btn p-sleep-btn" :class="sleepActive && 'liked'" @click="toggleSleep()"
                 :title="sleepActive ? '{{ __('Sleep timer') }}: ' + (sleepEndOfTrack ? '{{ __('End of track') }}' : fmt(sleepRemaining)) : '{{ __('Sleep timer') }}'"
                 :aria-pressed="sleepActive" aria-label="{{ __('Sleep timer') }}"><i class="fas fa-moon"></i></button>
-            <a href="#" class="p-btn" id="pDownload" title="{{ __('Download') }}"
+            <a href="#" class="p-btn" id="pDownload" title="{{ __('Download') }}" aria-label="{{ __('Download') }}"
                 style="display:none; color:var(--text2); text-decoration:none;"><i class="fas fa-download"></i></a>
-            <button class="p-btn" @click="muted=!muted">
+            <button class="p-btn" @click="muted=!muted" :aria-pressed="muted.toString()"
+                :title="muted ? '{{ __('Unmute') }}' : '{{ __('Mute') }}'" :aria-label="muted ? '{{ __('Unmute') }}' : '{{ __('Mute') }}'">
                 <i class="fas"
                     :class="muted ? 'fa-volume-xmark' : (vol > 0.5 ? 'fa-volume-high' : 'fa-volume-low')"></i>
             </button>
-            <input type="range" class="vol-slider" min="0" max="1" step="0.02" x-model.number="vol">
+            <input type="range" class="vol-slider" min="0" max="1" step="0.02" x-model.number="vol" aria-label="{{ __('Volume') }}">
         </div>
 
         {{-- More controls (mobile) — revealed by the ☰ button --}}
@@ -297,11 +299,12 @@
                         style="text-decoration:none"><i class="fas fa-download"></i></a>
                 </div>
                 <div class="more-vol">
-                    <button class="p-btn" @click="muted = !muted" aria-label="{{ __('Mute') }}">
+                    <button class="p-btn" @click="muted = !muted" :aria-pressed="muted.toString()"
+                        :aria-label="muted ? '{{ __('Unmute') }}' : '{{ __('Mute') }}'">
                         <i class="fas"
                             :class="muted ? 'fa-volume-xmark' : (vol > 0.5 ? 'fa-volume-high' : 'fa-volume-low')"></i>
                     </button>
-                    <input type="range" class="vol-slider" min="0" max="1" step="0.02" x-model.number="vol">
+                    <input type="range" class="vol-slider" min="0" max="1" step="0.02" x-model.number="vol" aria-label="{{ __('Volume') }}">
                 </div>
             </div>
         </div>
@@ -422,7 +425,8 @@
                     </button>
                     <button class="p-btn" :class="sleepActive && 'liked'" @click="toggleSleep()"
                         aria-label="{{ __('Sleep timer') }}"><i class="fas fa-moon"></i></button>
-                    <button class="p-btn" @click="muted=!muted" aria-label="{{ __('Mute') }}">
+                    <button class="p-btn" @click="muted=!muted" :aria-pressed="muted.toString()"
+                        :aria-label="muted ? '{{ __('Unmute') }}' : '{{ __('Mute') }}'">
                         <i class="fas" :class="muted ? 'fa-volume-xmark' : 'fa-volume-high'"></i>
                     </button>
                 </div>
@@ -502,12 +506,13 @@
                     method: 'POST',
                     headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' }
                 });
-                if (!r.ok) return null;
+                if (!r.ok) throw new Error(r.status);
                 const d = await r.json();
                 d.liked ? window._likedIds.add(id) : window._likedIds.delete(id);
                 broadcast({ id, liked: d.liked, count: d.count });
                 return d;
             } catch (e) {
+                window.showToast(@json(__('Something went wrong. Please try again.')), 'fa-circle-exclamation');
                 return null;
             }
         };
@@ -662,7 +667,7 @@
                     method: 'POST',
                     headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' }
                 });
-                if (!r.ok) return null;
+                if (!r.ok) throw new Error(r.status);
                 const d = await r.json();
                 d.saved ? window._savedIds.add(id) : window._savedIds.delete(id);
                 broadcast({ id, saved: d.saved });
@@ -670,6 +675,7 @@
                     d.saved ? 'fa-bookmark' : 'fa-circle-check');
                 return d;
             } catch (e) {
+                window.showToast(@json(__('Something went wrong. Please try again.')), 'fa-circle-exclamation');
                 return null;
             }
         };
@@ -764,7 +770,7 @@
                     method: 'POST',
                     headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' }
                 });
-                if (!r.ok) return null;
+                if (!r.ok) throw new Error(r.status);
                 const d = await r.json();
                 d.following ? window._followedQariIds.add(id) : window._followedQariIds.delete(id);
                 broadcast({ id, following: d.following, followers: d.followers });
@@ -772,6 +778,7 @@
                     d.following ? 'fa-circle-check' : 'fa-user-minus');
                 return d;
             } catch (e) {
+                window.showToast(@json(__('Something went wrong. Please try again.')), 'fa-circle-exclamation');
                 return null;
             }
         };
