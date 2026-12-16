@@ -16,6 +16,22 @@ const POLL_DELAY = 2500;
 const LINE_GAP = 1.6;
 const HOLD = 6;
 const HOLD_SINGLE = 1.2;
+const LINE_FADE_IN = 0.35;
+const LINE_FADE_OUT = 0.35;
+const SINGLE_FADE_IN = 0.16;
+const SINGLE_FADE_OUT = 0.1;
+
+/**
+ * Opacity of a line or word at a moment, the same envelope the render's
+ * \fade tags draw: fades kept under 40% of the span.
+ */
+function envelopeOpacity(time, from, to, fadeIn, fadeOut) {
+    const length = Math.max(0.001, to - from);
+    const rise = (time - from) / Math.max(0.001, Math.min(fadeIn, length * 0.4));
+    const fall = (to - time) / Math.max(0.001, Math.min(fadeOut, length * 0.4));
+
+    return Math.max(0, Math.min(1, rise, fall));
+}
 const MIN_REGION = 0.5;
 const MIN_CUT = 0.05;
 
@@ -1358,6 +1374,7 @@ function shortEditor(config, i18n) {
 
             this.currentWordId = wordId;
             this.currentLine = state ? state.index : null;
+            element.style.opacity = state ? this.stageOpacity(lines[state.index], state.k, output, mode) : '';
 
             if (! force && key === stageKey) {
                 return;
@@ -1386,13 +1403,26 @@ function shortEditor(config, i18n) {
                 const span = document.createElement('span');
 
                 span.textContent = word.text;
-                span.className = state.k < 0 || i < state.k ? 'is-done' : (i === state.k ? 'is-now' : 'is-next');
+                const previous = state.k < 0 ? line.words.length - 1 : state.k - 1;
+
+                span.className = i === previous ? 'is-done is-prev' : (state.k < 0 || i < state.k ? 'is-done' : (i === state.k ? 'is-now' : 'is-next'));
                 element.append(span);
 
                 if (i < line.words.length - 1) {
                     element.append(document.createTextNode(' '));
                 }
             });
+        },
+
+        stageOpacity(line, k, output, mode) {
+            if (mode !== 'single') {
+                return envelopeOpacity(output, line.start, line.end, LINE_FADE_IN, LINE_FADE_OUT);
+            }
+
+            const last = k >= line.words.length - 1;
+            const end = last ? line.end : line.words[k + 1].start;
+
+            return envelopeOpacity(output, line.words[k].start, end, SINGLE_FADE_IN, last ? LINE_FADE_OUT : SINGLE_FADE_OUT);
         },
 
         // ── Words ───────────────────────────────────────────────────
