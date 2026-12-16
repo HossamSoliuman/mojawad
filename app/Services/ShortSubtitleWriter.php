@@ -6,6 +6,14 @@ use App\Support\ShortLook;
 
 class ShortSubtitleWriter
 {
+    public const LINE_FADE_IN = 0.35;
+
+    public const LINE_FADE_OUT = 0.35;
+
+    public const SINGLE_FADE_IN = 0.16;
+
+    public const SINGLE_FADE_OUT = 0.1;
+
     /**
      * Build the ASS script burned into an auto short: the qari and surah at
      * the top, the brand at the bottom, and the recited ayat as timed cues in
@@ -103,6 +111,10 @@ class ShortSubtitleWriter
     }
 
     /**
+     * A line eases in and out as a whole, across all of its word events, so
+     * it never pops on or off. In "single" each word has its own shorter
+     * envelope. The editor preview uses the same timings.
+     *
      * @param  list<array{text: string, start: float, end: float}>  $line
      * @return list<string>
      */
@@ -111,6 +123,8 @@ class ShortSubtitleWriter
         $events = [];
         $count = count($line);
         $texts = array_map(fn (array $word) => $this->ayahNumbers($this->clean($word['text'])), $line);
+        $lineEnvelope = $this->envelope($line[0]['start'], $lineEnd, self::LINE_FADE_IN, self::LINE_FADE_OUT);
+        $white = '\1c&HFFFFFF&';
 
         foreach ($line as $k => $word) {
             $start = $word['start'];
@@ -121,8 +135,11 @@ class ShortSubtitleWriter
             }
 
             if ($mode === 'single') {
-                $events[] = $this->event('Ayah', $start, $k < $count - 1 ? $end : $lineEnd,
-                    '{'.$position.'\1c'.$highlight.'\fscx88\fscy88\t(0,140,\fscx100\fscy100)\fad(90,'.($k < $count - 1 ? 0 : 160).')}'.$texts[$k]);
+                $wordEnd = $k < $count - 1 ? $end : $lineEnd;
+                $envelope = $this->envelope($start, $wordEnd, self::SINGLE_FADE_IN, $k < $count - 1 ? self::SINGLE_FADE_OUT : self::LINE_FADE_OUT);
+
+                $events[] = $this->event('Ayah', $start, $wordEnd,
+                    '{'.$position.$this->fadeTag($start, $wordEnd, $envelope).'\1c'.$highlight.'\fscx92\fscy92\t(0,300,0.6,\fscx100\fscy100)}'.$texts[$k]);
 
                 continue;
             }
@@ -131,22 +148,72 @@ class ShortSubtitleWriter
 
             foreach ($texts as $i => $text) {
                 $parts[] = match (true) {
-                    $i < $k => '{\r}'.$text,
-                    $i === $k => '{\r\1c'.$highlight.($mode === 'reveal' ? '\alpha&HFF&\t(0,140,\alpha&H00&)' : '').'}'.$text,
+                    $i < $k - 1 => '{\r}'.$text,
+                    $i === $k - 1 => '{\r\1c'.$highlight.'\t(0,300,0.6,'.$white.')}'.$text,
+                    $i === $k => $mode === 'reveal'
+                        ? '{\r\1c'.$highlight.'\alpha&HFF&\t(0,380,0.6,\alpha&H00&)}'.$text
+                        : '{\r\alpha&H70&\t(0,280,0.6,\alpha&H00&\1c'.$highlight.')}'.$text,
                     default => '{\r\alpha'.($mode === 'reveal' ? '&HFF&' : '&H70&').'}'.$text,
                 };
             }
 
-            $events[] = $this->event('Ayah', $start, $end, '{'.$position.($k === 0 ? '\fad(160,0)' : '').'}'.implode(' ', $parts));
+            $events[] = $this->event('Ayah', $start, $end, '{'.$position.$this->fadeTag($start, $end, $lineEnvelope).'}'.implode(' ', $parts));
         }
 
         $tailStart = end($line)['end'] > $line[$count - 1]['start'] + 0.3 ? end($line)['end'] : $line[$count - 1]['start'] + 0.3;
 
         if ($mode !== 'single' && $lineEnd - $tailStart >= 0.05) {
-            $events[] = $this->event('Ayah', $tailStart, $lineEnd, '{'.$position.'\fad(0,200)}'.implode(' ', $texts));
+            $parts = $texts;
+            $parts[$count - 1] = '{\1c'.$highlight.'\t(0,300,0.6,'.$white.')}'.$texts[$count - 1];
+
+            $events[] = $this->event('Ayah', $tailStart, $lineEnd, '{'.$position.$this->fadeTag($tailStart, $lineEnd, $lineEnvelope).'}'.implode(' ', $parts));
         }
 
         return $events;
+    }
+
+    /**
+     * Fade-in and fade-out lengths for a span, each kept under 40% of it so
+     * short lines and words still reach full opacity.
+     *
+     * @return array{from: float, to: float, in: float, out: float}
+     */
+    private function envelope(float $from, float $to, float $in, float $out): array
+    {
+        $length = max(0.001, $to - $from);
+
+        return ['from' => $from, 'to' => $to, 'in' => min($in, $length * 0.4), 'out' => min($out, $length * 0.4)];
+    }
+
+    /**
+     * The \fade tag that draws an event's slice of an envelope, picking up
+     * mid-fade when the event starts inside the fade-in or fade-out.
+     *
+     * @param  array{from: float, to: float, in: float, out: float}  $envelope
+     */
+    private function fadeTag(float $start, float $end, array $envelope): string
+    {
+        $inEnd = $envelope['from'] + $envelope['in'];
+        $outStart = $envelope['to'] - $envelope['out'];
+
+        if ($start >= $inEnd && $end <= $outStart) {
+            return '';
+        }
+
+        $alpha = fn (float $time): int => (int) round(255 * (1 - max(0.0, min(1.0,
+            ($time - $envelope['from']) / max(0.001, $envelope['in']),
+            ($envelope['to'] - $time) / max(0.001, $envelope['out']),
+        ))));
+        $ms = fn (float $time): int => max(0, (int) round(($time - $start) * 1000));
+
+        $a1 = $alpha($start);
+        $fadingIn = $start < $inEnd;
+        $t2 = $fadingIn ? $ms($inEnd) : 0;
+        $a2 = $fadingIn || $start < $outStart ? 0 : $a1;
+        $t3 = max($t2, $ms($outStart));
+        $t4 = max($t3, $ms($envelope['to']));
+
+        return '\fade('.$a1.','.$a2.',255,0,'.$t2.','.$t3.','.$t4.')';
     }
 
     private function event(string $style, float $start, float $end, string $text): string
