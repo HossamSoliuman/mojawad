@@ -16,10 +16,13 @@ const POLL_DELAY = 2500;
 const LINE_GAP = 1.6;
 const HOLD = 6;
 const HOLD_SINGLE = 1.2;
-const LINE_FADE_IN = 0.35;
-const LINE_FADE_OUT = 0.35;
-const SINGLE_FADE_IN = 0.16;
-const SINGLE_FADE_OUT = 0.1;
+const WORD_LEAD = 0.3;
+const LINE_FADE_IN = 0.45;
+const LINE_FADE_OUT = 0.4;
+const SINGLE_FADE_IN = 0.24;
+const SINGLE_FADE_OUT = 0.14;
+const LAST_WORD_LIT = 0.25;
+const SWAP_FADE = 0.25;
 
 /**
  * Opacity of a line or word at a moment, the same envelope the render's
@@ -1351,17 +1354,16 @@ function shortEditor(config, i18n) {
                 for (let index = 0; index < lines.length; index++) {
                     const line = lines[index];
 
-                    if (output >= line.start && output < line.end) {
-                        let k = 0;
+                    if (output >= line.show && output < line.hide) {
+                        let k = mode === 'single' ? 0 : -2;
 
                         for (let i = 0; i < line.words.length; i++) {
-                            if (line.words[i].start <= output) {
+                            if (line.lit[i] <= output) {
                                 k = i;
                             }
                         }
 
-                        const last = line.words[line.words.length - 1];
-                        const tail = mode !== 'single' && output >= Math.max(last.end, last.start + 0.3);
+                        const tail = mode !== 'single' && output >= line.tail;
 
                         state = { index, k: tail ? -1 : k };
                         break;
@@ -1403,9 +1405,9 @@ function shortEditor(config, i18n) {
                 const span = document.createElement('span');
 
                 span.textContent = word.text;
-                const previous = state.k < 0 ? line.words.length - 1 : state.k - 1;
+                const previous = state.k === -1 ? line.words.length - 1 : state.k - 1;
 
-                span.className = i === previous ? 'is-done is-prev' : (state.k < 0 || i < state.k ? 'is-done' : (i === state.k ? 'is-now' : 'is-next'));
+                span.className = i === previous ? 'is-done is-prev' : (state.k === -1 || i < state.k ? 'is-done' : (i === state.k ? 'is-now' : 'is-next'));
                 element.append(span);
 
                 if (i < line.words.length - 1) {
@@ -1416,13 +1418,14 @@ function shortEditor(config, i18n) {
 
         stageOpacity(line, k, output, mode) {
             if (mode !== 'single') {
-                return envelopeOpacity(output, line.start, line.end, LINE_FADE_IN, LINE_FADE_OUT);
+                return envelopeOpacity(output, line.show, line.hide, line.fadeIn, line.fadeOut);
             }
 
             const last = k >= line.words.length - 1;
-            const end = last ? line.end : line.words[k + 1].start;
+            const start = k === 0 ? line.show : line.lit[k];
+            const end = last ? line.hide : line.lit[k + 1];
 
-            return envelopeOpacity(output, line.words[k].start, end, SINGLE_FADE_IN, last ? LINE_FADE_OUT : SINGLE_FADE_OUT);
+            return envelopeOpacity(output, start, end, SINGLE_FADE_IN, last ? LINE_FADE_OUT : SINGLE_FADE_OUT);
         },
 
         // ── Words ───────────────────────────────────────────────────
@@ -1493,12 +1496,25 @@ function shortEditor(config, i18n) {
             const length = this.shortLength();
             const hold = mode === 'single' ? HOLD_SINGLE : HOLD;
 
+            const soft = lines.map((line, index) => mode !== 'single' && (index === 0
+                || line.words[0].start - lines[index - 1].words[lines[index - 1].words.length - 1].end >= WORD_LEAD + LINE_FADE_IN + LINE_FADE_OUT));
+            const showAt = (index) => Math.max(0, lines[index].words[0].start - WORD_LEAD - (soft[index] ? LINE_FADE_IN : 0));
+            let previousHide = 0;
+
             lines.forEach((line, index) => {
-                const next = lines[index + 1]?.words[0].start ?? null;
                 const last = line.words[line.words.length - 1];
+                const show = Math.max(showAt(index), previousHide);
+                const nextShow = index < lines.length - 1 ? showAt(index + 1) : length;
+                const hide = Math.min(length, Math.max(Math.min(length, last.end + hold, nextShow), last.start - WORD_LEAD + LAST_WORD_LIT, show + 0.1));
 
                 line.start = line.words[0].start;
-                line.end = Math.min(length, last.end + hold, next !== null ? next - 0.04 : length);
+                line.show = show;
+                line.hide = hide;
+                line.fadeIn = soft[index] ? LINE_FADE_IN : SWAP_FADE;
+                line.fadeOut = index < lines.length - 1 && ! soft[index + 1] ? SWAP_FADE : LINE_FADE_OUT;
+                line.lit = line.words.map((word) => Math.min(hide, Math.max(show, word.start - WORD_LEAD)));
+                line.tail = Math.min(hide, Math.max(last.end, last.start + 0.3, line.lit[line.lit.length - 1] + 0.3));
+                previousHide = hide;
             });
 
             linesCache = { key, lines };

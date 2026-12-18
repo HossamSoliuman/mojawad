@@ -147,9 +147,9 @@
 }
 .se-frame-ayah .is-now { color: var(--se-hl, #e8c94f); }
 .se-frame-ayah .is-prev { animation: se-word-settle .3s cubic-bezier(.2, .7, .3, 1); }
-.se-frame-ayah.is-reveal .is-now { animation: se-word-in .38s cubic-bezier(.2, .7, .3, 1); }
+.se-frame-ayah.is-reveal .is-now { animation: se-word-in .3s cubic-bezier(.2, .7, .3, 1); }
 .se-frame-ayah.is-reveal .is-next { visibility: hidden; }
-.se-frame-ayah.is-karaoke .is-now { animation: se-word-lit .28s cubic-bezier(.2, .7, .3, 1); }
+.se-frame-ayah.is-karaoke .is-now { animation: se-word-lit .3s cubic-bezier(.2, .7, .3, 1); }
 .se-frame-ayah.is-karaoke .is-next { opacity: .56; }
 .se-frame-ayah.is-single .is-now { display: inline-block; animation: se-word-pop .3s cubic-bezier(.2, .7, .3, 1); }
 
