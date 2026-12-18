@@ -27,7 +27,10 @@ class AutoShortPlanner
      */
     private const LONG_GAP = 8.0;
 
-    public function __construct(private RecitationTranscriber $transcriber) {}
+    public function __construct(
+        private RecitationTranscriber $transcriber,
+        private WordOnsets $onsets,
+    ) {}
 
     /**
      * Transcribe a window of the recitation, align it to the Quran text and
@@ -44,21 +47,24 @@ class AutoShortPlanner
             return null;
         }
 
-        $phrases = $this->transcriber->transcribe(
-            Storage::disk(config('clips.disk'))->path($tilawa->audio_path),
-            $windowStart,
-            $window,
-        );
+        $audioPath = Storage::disk(config('clips.disk'))->path($tilawa->audio_path);
+        $phrases = $this->transcriber->transcribe($audioPath, $windowStart, $window);
 
         $surahs = array_values(array_map('intval', $tilawa->surahs ?: array_filter([$tilawa->surah_number])));
         $aligner = new QuranPhraseAligner((float) config('clips.auto.min_match_score'), (int) config('clips.auto.max_cue_words'));
 
-        return $this->choose(
+        $plan = $this->choose(
             $aligner->align($surahs, $phrases),
             $windowStart,
             $windowStart + $window,
             $windowStart + $window >= $total - 0.5,
         );
+
+        if ($plan !== null && $plan['words'] !== []) {
+            $plan['words'] = $this->onsets->refine($audioPath, $plan['words'], $plan['start'], $plan['start'] + $plan['duration']);
+        }
+
+        return $plan;
     }
 
     /**

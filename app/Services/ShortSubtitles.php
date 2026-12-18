@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\Tilawa;
 use App\Models\VideoClip;
 use App\Support\ShortEdit;
+use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 
 /**
@@ -16,6 +18,7 @@ class ShortSubtitles
     public function __construct(
         private ShortAudio $audio,
         private RecitationTranscriber $transcriber,
+        private WordOnsets $onsets,
     ) {}
 
     /**
@@ -52,6 +55,7 @@ class ShortSubtitles
             throw new RuntimeException('No ayat were recognised in this short.');
         }
 
+        $words = $this->retime($tilawa, $words, $edit->in, $edit->out);
         $surah = collect($segments)->pluck('surah')->filter()->first();
 
         return [
@@ -60,5 +64,24 @@ class ShortSubtitles
             'covered' => [$edit->in, $edit->out],
             'state' => 'ready',
         ];
+    }
+
+    /**
+     * Move timed words onto the reciter's pauses in the source recitation,
+     * so each one starts no later than the reciter does.
+     *
+     * @template TWord of array{start: float, end: float, br?: bool}
+     *
+     * @param  list<TWord>  $words  in recitation time
+     * @return list<TWord>
+     */
+    public function retime(Tilawa $tilawa, array $words, float $from, float $to): array
+    {
+        return $this->onsets->refine(
+            Storage::disk(config('clips.disk'))->path((string) $tilawa->audio_path),
+            $words,
+            $from,
+            $to,
+        );
     }
 }

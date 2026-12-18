@@ -3,6 +3,7 @@
 use App\Models\Tilawa;
 use App\Services\AutoShortPlanner;
 use App\Services\RecitationTranscriber;
+use App\Services\WordOnsets;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -83,7 +84,7 @@ it('transcribes a window of the recitation and plans a short from it', function 
         ->withArgs(fn ($path, $start, $duration) => $start === 20.0 && $duration === 150.0)
         ->andReturn($phrases);
 
-    $plan = (new AutoShortPlanner($transcriber))->plan($tilawa, 20);
+    $plan = (new AutoShortPlanner($transcriber, new WordOnsets))->plan($tilawa, 20);
 
     expect($plan['start'])->toBe(29.6)
         ->and($plan['surah'])->toBe(112)
