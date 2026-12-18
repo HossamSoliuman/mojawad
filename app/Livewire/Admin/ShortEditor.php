@@ -8,6 +8,7 @@ use App\Models\VideoClip;
 use App\Services\ShortAudio;
 use App\Services\ShortBackgrounds;
 use App\Services\ShortDrafts;
+use App\Services\ShortSubtitles;
 use App\Support\ShortEdit;
 use App\Support\ShortLook;
 use Illuminate\Contracts\View\View;
@@ -107,6 +108,30 @@ class ShortEditor extends Component
         PrepareShortSubtitles::dispatch($clip->id);
 
         return ['state' => 'working'];
+    }
+
+    /**
+     * The words as they are now, moved onto the reciter's pauses in the cut.
+     * Nothing is saved; the editor takes the result as an undoable change.
+     *
+     * @param  array<string, mixed>  $state
+     * @return array{words: list<array{text: string, start: float, end: float, ayah: int, br: bool}>, moved: int}
+     */
+    #[Renderless]
+    public function fitWords(array $state, ShortSubtitles $subtitles): array
+    {
+        $clip = $this->clip();
+        $words = $this->cleanWords((array) ($state['words'] ?? []));
+        $edit = $this->editFrom($clip, (array) ($state['edit'] ?? []));
+
+        if ($words === [] || $edit->length() <= 0) {
+            return ['words' => $words, 'moved' => 0];
+        }
+
+        $fitted = $subtitles->retime($clip->tilawa, $words, $edit->in, $edit->out);
+        $moved = count(array_filter($words, fn (array $word, int $index) => abs($word['start'] - $fitted[$index]['start']) >= 0.01, ARRAY_FILTER_USE_BOTH));
+
+        return ['words' => $fitted, 'moved' => $moved];
     }
 
     /**
