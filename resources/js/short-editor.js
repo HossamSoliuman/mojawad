@@ -39,6 +39,11 @@ function envelopeOpacity(time, from, to, fadeIn, fadeOut) {
 }
 const MIN_REGION = 0.5;
 const MIN_CUT = 0.05;
+const MIN_WORD = 0.05;
+const SCOPE_MIN = 3.5;
+const SCOPE_PAD = 1.2;
+const SCOPE_LANE = 34;
+const SCOPE_RULER = 18;
 
 const INDIC = { '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4', '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9', '٫': '.', '،': ',' };
 
@@ -74,6 +79,7 @@ function shortEditor(config, i18n) {
     let stageKey = '';
     let observer = null;
     let loopId = 0;
+    let gesture = null;
 
     return {
         config,
@@ -105,6 +111,8 @@ function shortEditor(config, i18n) {
         stageScale: 0.25,
         tap: { on: false, index: 0 },
         pickedWord: null,
+        scope: { start: 0, end: SCOPE_MIN },
+        scopeHover: null,
         rate: 1,
         shiftScope: 'all',
         fitting: false,
@@ -137,12 +145,28 @@ function shortEditor(config, i18n) {
             observer.observe(this.$refs.track);
             observer.observe(this.$refs.overview);
             observer.observe(this.$refs.stage);
+            observer.observe(this.$refs.scope);
 
             this.$watch('look', () => {
                 this.markDirty();
                 this.updateStage(true);
             });
             this.$watch('view', () => this.requestDraw());
+            this.$watch('wordsRev', () => this.requestDraw());
+            this.$watch('pickedWord', () => this.fitScope(true));
+            this.$watch('scope', () => {
+                this.requestDraw();
+                this.updateHeads();
+            });
+            this.$watch('tab', (tab) => {
+                if (tab !== 'timing' || ! this.words.length) {
+                    return;
+                }
+
+                this.ensurePicked();
+                this.fitScope();
+                this.$nextTick(() => this.resize());
+            });
 
             document.addEventListener('visibilitychange', () => {
                 if (document.visibilityState === 'hidden' && this.saveState !== 'saved') {
@@ -239,6 +263,17 @@ function shortEditor(config, i18n) {
                 canvas.height = Math.max(1, Math.round(box.height * dpr));
                 canvas.style.width = box.width + 'px';
                 canvas.style.height = box.height + 'px';
+            }
+
+            const scopeBox = this.$refs.scope.getBoundingClientRect();
+
+            if (scopeBox.width > 0) {
+                const canvas = this.$refs.scopeCanvas;
+
+                canvas.width = Math.round(scopeBox.width * dpr);
+                canvas.height = Math.round(scopeBox.height * dpr);
+                canvas.style.width = scopeBox.width + 'px';
+                canvas.style.height = scopeBox.height + 'px';
             }
 
             this.stageScale = this.$refs.stage.getBoundingClientRect().width / frame.width;
@@ -791,6 +826,13 @@ function shortEditor(config, i18n) {
                 this.$refs.overviewHead.style.left = (this.playhead / (config.tilawa.duration || 1) * 100) + '%';
             }
 
+            if (this.$refs.scopeHead) {
+                const inScope = this.playhead >= this.scope.start && this.playhead <= this.scope.end;
+
+                this.$refs.scopeHead.style.display = inScope ? 'block' : 'none';
+                this.$refs.scopeHead.style.left = this.scopePct(this.playhead) + '%';
+            }
+
             if (this.$refs.srcTime) {
                 this.$refs.srcTime.textContent = this.clock(this.playhead, 2);
             }
@@ -814,6 +856,7 @@ function shortEditor(config, i18n) {
                 drawQueued = false;
                 this.drawWave();
                 this.drawOverview();
+                this.drawScope();
             });
         },
 
@@ -1833,6 +1876,7 @@ function shortEditor(config, i18n) {
             this.touchWords();
             this.requestDraw();
             this.updateStage(true);
+            this.fitScope();
         },
 
         editWord(which, time) {
@@ -1845,22 +1889,384 @@ function shortEditor(config, i18n) {
             this.wordsChanged();
         },
 
-        nudgeWord(which, delta) {
+        // ── Word scope: the chosen word up close ───────────────────
+
+        scopeSpan() {
+            return Math.max(0.001, this.scope.end - this.scope.start);
+        },
+
+        scopePct(time) {
+            return (time - this.scope.start) / this.scopeSpan() * 100;
+        },
+
+        scopeStyle(from, to) {
+            const a = Math.max(from, this.scope.start - 1);
+            const b = Math.min(to, this.scope.end + 1);
+
+            if (b <= a) {
+                return 'display:none';
+            }
+
+            return `left:${this.scopePct(a)}%;width:${(b - a) / this.scopeSpan() * 100}%`;
+        },
+
+        scopeTimeAt(clientX) {
+            const box = this.$refs.scope.getBoundingClientRect();
+
+            return this.scope.start + clamp((clientX - box.left) / box.width, 0, 1) * this.scopeSpan();
+        },
+
+        /**
+         * Frame the chosen word with a second or so either side, and keep
+         * the frame still while the word stays well inside it.
+         */
+        fitScope(force = false) {
             const word = this.picked();
 
-            if (word) {
-                this.editWord(which, word[which] + delta);
+            if (! word) {
+                return;
+            }
+
+            const { start, end } = this.scope;
+
+            if (! force && word.start >= start + 0.25 && word.end <= end - 0.25) {
+                return;
+            }
+
+            const total = config.tilawa.duration;
+            const length = word.end - word.start;
+            const span = Math.min(total, Math.max(SCOPE_MIN, length + SCOPE_PAD * 2));
+            const from = clamp(word.start - (span - length) / 2, 0, Math.max(0, total - span));
+
+            this.scope = { start: from, end: from + span };
+        },
+
+        scopeWheel(event) {
+            const span = this.scopeSpan();
+            const total = config.tilawa.duration;
+            let next = span;
+            let start;
+
+            const sideways = Math.abs(event.deltaX) > Math.abs(event.deltaY);
+
+            if (event.ctrlKey || event.metaKey) {
+                const anchor = this.scopeTimeAt(event.clientX);
+
+                next = clamp(span * Math.exp(event.deltaY * 0.0015), 1, Math.min(30, total));
+                start = anchor - (anchor - this.scope.start) * (next / span);
+            } else if (sideways || event.shiftKey) {
+                const delta = sideways ? event.deltaX : event.deltaY;
+
+                start = this.scope.start + delta / this.$refs.scope.getBoundingClientRect().width * span;
+            } else {
+                return;
+            }
+
+            event.preventDefault();
+
+            start = clamp(start, 0, Math.max(0, total - next));
+            this.scope = { start, end: start + next };
+        },
+
+        /**
+         * The neighbours of the chosen word inside the frame.
+         */
+        scopeChips() {
+            const { start, end } = this.scope;
+            const ids = [];
+
+            this.words.forEach((word, id) => {
+                if (id !== this.pickedWord && word.end > start && word.start < end && String(word.text).trim()) {
+                    ids.push(id);
+                }
+            });
+
+            return ids;
+        },
+
+        scopeHoverAt(event) {
+            if (! gesture) {
+                this.scopeHover = this.scopeTimeAt(event.clientX);
             }
         },
 
-        typeWord(which, input) {
-            const value = this.parseClock(input.value);
+        scopeLeave() {
+            if (! gesture) {
+                this.scopeHover = null;
+            }
+        },
 
-            if (value !== null && this.picked()) {
-                this.editWord(which, this.toSource(value));
+        scopeSnap(time, event) {
+            if (! this.snap || event.altKey) {
+                return time;
             }
 
-            input.value = this.wordClock(this.picked()?.[which]);
+            const reach = SNAP_PX / this.$refs.scope.getBoundingClientRect().width * this.scopeSpan();
+            const targets = [this.playhead];
+
+            for (const [from, to] of pauses) {
+                if (to >= this.scope.start && from <= this.scope.end) {
+                    targets.push(from, to);
+                }
+            }
+
+            if (gesture?.previous) {
+                targets.push(gesture.previous.end);
+            }
+
+            if (gesture?.next) {
+                targets.push(gesture.next.start);
+            }
+
+            let best = time;
+            let distance = reach;
+
+            for (const target of targets) {
+                if (Math.abs(target - time) < distance) {
+                    distance = Math.abs(target - time);
+                    best = target;
+                }
+            }
+
+            return best;
+        },
+
+        /**
+         * Press on the frame: drag across the wave to draw the word over its
+         * sound, drag an edge or the word itself, or click before or after
+         * the word to bring its nearest edge there.
+         */
+        scopeDown(event, kind = 'draw') {
+            const id = this.pickedWord;
+            const word = this.picked();
+
+            if (event.button !== 0 || ! word) {
+                return;
+            }
+
+            event.preventDefault();
+
+            const previous = this.words[id - 1];
+            const next = this.words[id + 1];
+
+            gesture = {
+                kind,
+                id,
+                x: event.clientX,
+                moved: false,
+                word: { start: word.start, end: word.end },
+                previous: previous ? { start: previous.start, end: previous.end } : null,
+                next: next ? { start: next.start, end: next.end } : null,
+                joinStart: kind !== 'draw' && this.joinedEdge(id, 'start'),
+                joinEnd: kind !== 'draw' && this.joinedEdge(id, 'end'),
+            };
+            gesture.raw = this.scopeTimeAt(event.clientX);
+            gesture.time = this.scopeSnap(gesture.raw, event);
+
+            const move = (moveEvent) => this.scopeMove(moveEvent);
+            const up = (upEvent) => {
+                window.removeEventListener('pointermove', move);
+                window.removeEventListener('pointerup', up);
+                window.removeEventListener('pointercancel', up);
+                this.scopeUp(upEvent);
+            };
+
+            window.addEventListener('pointermove', move);
+            window.addEventListener('pointerup', up);
+            window.addEventListener('pointercancel', up);
+        },
+
+        scopeMove(event) {
+            if (! gesture) {
+                return;
+            }
+
+            const raw = this.scopeTimeAt(event.clientX);
+
+            this.scopeHover = raw;
+
+            if (! gesture.moved) {
+                if (Math.abs(event.clientX - gesture.x) <= 3) {
+                    return;
+                }
+
+                gesture.moved = true;
+                this.snapshot();
+                this.pause();
+            }
+
+            const time = this.scopeSnap(raw, event);
+            const { word } = gesture;
+
+            if (gesture.kind === 'draw') {
+                this.placeWord(Math.min(gesture.time, time), Math.max(gesture.time, time));
+            } else if (gesture.kind === 'start') {
+                this.placeWord(time, word.end);
+            } else if (gesture.kind === 'end') {
+                this.placeWord(word.start, time);
+            } else {
+                this.placeWord(word.start + raw - gesture.raw, word.end + raw - gesture.raw, true);
+            }
+
+            this.touchWords(false);
+            this.updateStage(true);
+        },
+
+        scopeUp() {
+            const current = gesture;
+
+            gesture = null;
+            this.scopeHover = null;
+
+            if (! current) {
+                return;
+            }
+
+            if (current.moved) {
+                return this.scopeDone();
+            }
+
+            const word = this.words[current.id];
+
+            if (current.kind === 'draw' && word && (current.time < word.start || current.time > word.end)) {
+                gesture = current;
+                this.snapshot();
+
+                if (current.time < word.start) {
+                    this.placeWord(current.time, word.end);
+                } else {
+                    this.placeWord(word.start, current.time);
+                }
+
+                gesture = null;
+
+                return this.scopeDone();
+            }
+
+            this.seek(current.time);
+        },
+
+        scopeDone() {
+            this.wordsChanged();
+            this.hearWord();
+        },
+
+        /**
+         * Put the chosen word at a span, measured from where the gesture
+         * began: neighbours joined to it follow its edges, neighbours it now
+         * runs into give way, and every word keeps at least 50ms.
+         */
+        placeWord(start, end, keepLength = false) {
+            const word = this.words[gesture.id];
+            const previous = this.words[gesture.id - 1];
+            const next = this.words[gesture.id + 1];
+            const low = gesture.previous ? gesture.previous.start + MIN_WORD : 0;
+            const high = gesture.next ? gesture.next.end - MIN_WORD : config.tilawa.duration;
+
+            if (keepLength) {
+                const length = Math.min(end - start, high - low);
+
+                start = clamp(start, low, high - length);
+                end = start + length;
+            }
+
+            start = clamp(start, low, high - MIN_WORD);
+            end = clamp(end, start + MIN_WORD, high);
+            word.start = round3(start);
+            word.end = round3(end);
+
+            if (previous) {
+                previous.end = gesture.joinStart || gesture.previous.end > word.start ? word.start : gesture.previous.end;
+            }
+
+            if (next) {
+                next.start = gesture.joinEnd || gesture.next.start < word.end ? word.end : gesture.next.start;
+            }
+        },
+
+        drawScope() {
+            const canvas = this.$refs.scopeCanvas;
+
+            if (! canvas || canvas.width < 2 || this.tab !== 'timing') {
+                return;
+            }
+
+            const context = canvas.getContext('2d');
+            const dpr = window.devicePixelRatio || 1;
+            const width = canvas.width;
+            const height = canvas.height;
+            const top = SCOPE_LANE * dpr;
+            const ruler = SCOPE_RULER * dpr;
+            const { start, end } = this.scope;
+            const span = end - start;
+            const word = this.picked();
+            const middle = top + (height - ruler - top) / 2;
+            const reach = (height - ruler - top) / 2 - 6 * dpr;
+
+            context.clearRect(0, 0, width, height);
+            context.fillStyle = 'rgba(255,255,255,.035)';
+            context.fillRect(0, 0, width, top);
+            context.fillRect(0, height - ruler, width, ruler);
+
+            if (peaks) {
+                const step = width / (span * PEAK_RATE);
+                const bar = Math.max(1, step * 0.6);
+                const first = Math.max(0, Math.floor(start * PEAK_RATE));
+                const last = Math.min(peaks.length - 1, Math.ceil(end * PEAK_RATE));
+
+                for (let i = first; i <= last; i++) {
+                    const time = i / PEAK_RATE;
+                    const x = (time - start) / span * width;
+                    const half = Math.max(dpr, peaks[i] / 255 * reach);
+                    const inside = this.inRegion(time);
+
+                    if (inside && this.cutAt(time)) {
+                        context.fillStyle = 'rgba(239,68,68,.5)';
+                    } else if (word && time >= word.start && time < word.end) {
+                        context.fillStyle = '#e9c46a';
+                    } else {
+                        context.fillStyle = inside ? 'rgba(255,255,255,.34)' : 'rgba(255,255,255,.14)';
+                    }
+
+                    context.fillRect(Math.round(x - bar / 2), middle - half, bar, half * 2);
+                }
+            }
+
+            const every = span <= 8 ? 1 : (span <= 20 ? 5 : 10);
+            const major = every === 1 ? 5 : every * 2;
+            const tickTop = height - ruler;
+            let offset = 0;
+
+            context.font = `${10 * dpr}px system-ui, sans-serif`;
+            context.textBaseline = 'middle';
+            context.lineWidth = 1;
+
+            for (const [from, to] of this.segments()) {
+                const a = Math.max(from, start);
+                const b = Math.min(to, end);
+
+                if (b > a) {
+                    const last = (offset + b - from) * 10;
+
+                    for (let n = Math.ceil((offset + a - from) * 10 / every) * every; n <= last; n += every) {
+                        const x = Math.round((from + n / 10 - offset - start) / span * width) + 0.5;
+                        const big = n % major === 0;
+
+                        context.strokeStyle = big ? 'rgba(255,255,255,.35)' : 'rgba(255,255,255,.14)';
+                        context.beginPath();
+                        context.moveTo(x, tickTop);
+                        context.lineTo(x, tickTop + (big ? 6 : 3) * dpr);
+                        context.stroke();
+
+                        if (big) {
+                            context.fillStyle = 'rgba(255,255,255,.5)';
+                            context.fillText(this.clock(n / 10, 1), x + 3 * dpr, tickTop + ruler * 0.62);
+                        }
+                    }
+                }
+
+                offset += to - from;
+            }
         },
 
         wordAtPlayhead(which) {

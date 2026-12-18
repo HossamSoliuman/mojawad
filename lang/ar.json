@@ -1497,6 +1497,11 @@
     "Words": "الكلمات",
     "Choose the previous or next word": "اختر الكلمة السابقة أو التالية",
     "Start or end the chosen word at the playhead": "ابدأ الكلمة المختارة أو أنهِها عند مؤشر التشغيل",
+    "Word timing": "توقيت الكلمة",
+    "Drag": "اسحب",
+    "Click": "انقر",
+    "Draw the chosen word over its sound, or move its edges": "ارسم الكلمة المختارة فوق صوتها، أو حرّك طرفيها",
+    "Before or after the chosen word: its nearest edge moves there": "قبل الكلمة المختارة أو بعدها: ينتقل أقرب طرفيها إلى هناك",
     "Hear the chosen word": "اسمع الكلمة المختارة",
     "Start a new line after the chosen word, or join it back": "ابدأ سطرًا جديدًا بعد الكلمة المختارة، أو صِلها من جديد"
 }

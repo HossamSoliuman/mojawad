@@ -348,25 +348,21 @@
                                 <span x-text="pickedPosition()"></span>
                                 <span x-text="pickedLength()"></span>
                             </div>
-                            <div class="se-bounds">
-                                <div class="se-bound">
-                                    <label for="se-word-start">{{ __('Starts at') }}</label>
-                                    <div class="se-time-field">
-                                        <button type="button" @click="nudgeWord('start', -0.05)" aria-label="{{ __('Earlier') }}">−</button>
-                                        <input id="se-word-start" type="text" inputmode="decimal" :value="wordClock(picked()?.start)" @change="typeWord('start', $event.target)" @keydown.enter="$event.target.blur()">
-                                        <button type="button" @click="nudgeWord('start', 0.05)" aria-label="{{ __('Later') }}">+</button>
+                            <div class="se-scope" dir="ltr" x-ref="scope" role="group" aria-label="{{ __('Word timing') }}"
+                                 @pointerdown="scopeDown($event)" @pointermove="scopeHoverAt($event)" @pointerleave="scopeLeave()" @wheel="scopeWheel($event)">
+                                <canvas x-ref="scopeCanvas"></canvas>
+                                <template x-for="id in scopeChips()" :key="'s' + id">
+                                    <div class="se-scope-nb" :class="{ 'is-cut': outputSpan(words[id].start, words[id].end) === null, 'is-now': currentWordId === id }" :style="scopeStyle(words[id].start, words[id].end)">
+                                        <button type="button" dir="rtl" @pointerdown.stop @click="pickWord(id)" x-text="shown(words[id].text)"></button>
                                     </div>
-                                    <button type="button" class="se-link" @click="wordAtPlayhead('start')"><i class="fas fa-location-crosshairs"></i> {{ __('At the playhead') }} <kbd>[</kbd></button>
+                                </template>
+                                <div class="se-scope-word" :style="scopeStyle(picked()?.start ?? 0, picked()?.end ?? 0)" @pointerdown.stop="scopeDown($event, 'body')">
+                                    <span class="se-scope-label" dir="rtl" x-text="shown(picked()?.text)"></span>
+                                    <span class="se-scope-edge is-start" @pointerdown.stop="scopeDown($event, 'start')"><b x-text="wordClock(picked()?.start)"></b></span>
+                                    <span class="se-scope-edge is-end" @pointerdown.stop="scopeDown($event, 'end')"><b x-text="wordClock(picked()?.end)"></b></span>
                                 </div>
-                                <div class="se-bound">
-                                    <label for="se-word-end">{{ __('Ends at') }}</label>
-                                    <div class="se-time-field">
-                                        <button type="button" @click="nudgeWord('end', -0.05)" aria-label="{{ __('Earlier') }}">−</button>
-                                        <input id="se-word-end" type="text" inputmode="decimal" :value="wordClock(picked()?.end)" @change="typeWord('end', $event.target)" @keydown.enter="$event.target.blur()">
-                                        <button type="button" @click="nudgeWord('end', 0.05)" aria-label="{{ __('Later') }}">+</button>
-                                    </div>
-                                    <button type="button" class="se-link" @click="wordAtPlayhead('end')"><i class="fas fa-location-crosshairs"></i> {{ __('At the playhead') }} <kbd>]</kbd></button>
-                                </div>
+                                <div class="se-scope-hover" x-show="scopeHover !== null" :style="'left:' + scopePct(scopeHover ?? 0) + '%'"><span x-text="wordClock(scopeHover)"></span></div>
+                                <div class="se-scope-head" x-ref="scopeHead"></div>
                             </div>
                             <div class="se-row">
                                 <button type="button" class="se-btn se-btn-soft" @click="hearWord()"><i class="fas fa-headphones"></i> {{ __('Hear the word') }} <kbd>W</kbd></button>
@@ -564,6 +560,8 @@
                         <dt><kbd>Ctrl</kbd> + {{ __('wheel') }}</dt><dd>{{ __('Zoom around the pointer') }}</dd>
                         <dt><kbd>T</kbd></dt><dd>{{ __('Tap the timing of the next word') }}</dd>
                         <dt><kbd>,</kbd> <kbd>.</kbd></dt><dd>{{ __('Choose the previous or next word') }}</dd>
+                        <dt>{{ __('Drag') }}</dt><dd>{{ __('Draw the chosen word over its sound, or move its edges') }}</dd>
+                        <dt>{{ __('Click') }}</dt><dd>{{ __('Before or after the chosen word: its nearest edge moves there') }}</dd>
                         <dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>{{ __('Start or end the chosen word at the playhead') }}</dd>
                         <dt><kbd>W</kbd></dt><dd>{{ __('Hear the chosen word') }}</dd>
                         <dt><kbd>B</kbd></dt><dd>{{ __('Start a new line after the chosen word, or join it back') }}</dd>
