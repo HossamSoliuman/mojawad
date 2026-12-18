@@ -23,11 +23,17 @@ final class ShortLook
         'brand' => 0.6775,
     ];
 
+    /** How long before the reciter starts a word it is lit, by default. */
+    public const LEAD = 0.3;
+
+    /** The most a word may be lit ahead of the reciter. */
+    public const MAX_LEAD = 0.8;
+
     /** Subtitle size at 100%, in libass units. */
     public const AYAH_SIZE = 210;
 
     /**
-     * @return array{background: ?string, focus: array{0: float, 1: float}, dim: float, texts: array{qari: string, surah: string, brand: string}, show: array{qari: bool, surah: bool, brand: bool}, subtitle: array{mode: string, size: int, y: float, color: string, per_line: int}}
+     * @return array{background: ?string, focus: array{0: float, 1: float}, dim: float, texts: array{qari: string, surah: string, brand: string}, show: array{qari: bool, surah: bool, brand: bool}, subtitle: array{mode: string, size: int, y: float, color: string, per_line: int, lead: float}}
      */
     public static function defaults(?Tilawa $tilawa, ?string $background = null, ?int $surah = null): array
     {
@@ -49,6 +55,7 @@ final class ShortLook
                 'y' => 0.52,
                 'color' => self::COLORS[0],
                 'per_line' => 5,
+                'lead' => self::LEAD,
             ],
         ];
     }
@@ -58,7 +65,7 @@ final class ShortLook
      * within bounds.
      *
      * @param  array<string, mixed>  $edit
-     * @return array{background: ?string, focus: array{0: float, 1: float}, dim: float, texts: array{qari: string, surah: string, brand: string}, show: array{qari: bool, surah: bool, brand: bool}, subtitle: array{mode: string, size: int, y: float, color: string, per_line: int}}
+     * @return array{background: ?string, focus: array{0: float, 1: float}, dim: float, texts: array{qari: string, surah: string, brand: string}, show: array{qari: bool, surah: bool, brand: bool}, subtitle: array{mode: string, size: int, y: float, color: string, per_line: int, lead: float}}
      */
     public static function from(array $edit, ?Tilawa $tilawa, ?int $surah = null): array
     {
@@ -93,6 +100,7 @@ final class ShortLook
         $look['subtitle']['size'] = (int) self::clamp($subtitle['size'] ?? 100, 60, 160);
         $look['subtitle']['y'] = self::clamp($subtitle['y'] ?? $look['subtitle']['y'], 0.25, 0.85);
         $look['subtitle']['per_line'] = (int) self::clamp($subtitle['per_line'] ?? 5, 1, 10);
+        $look['subtitle']['lead'] = self::clamp($subtitle['lead'] ?? self::LEAD, 0, self::MAX_LEAD);
 
         return $look;
     }

@@ -6,8 +6,8 @@ use App\Support\ShortLook;
 
 class ShortSubtitleWriter
 {
-    /** How long before the reciter starts a word it is lit, in seconds. */
-    public const WORD_LEAD = 0.3;
+    /** How long before the reciter starts a word it is lit, unless the look says otherwise. */
+    public const WORD_LEAD = ShortLook::LEAD;
 
     /** How long a word takes to light up or settle back, in milliseconds. */
     public const WORD_EASE = 300;
@@ -92,7 +92,7 @@ class ShortSubtitleWriter
      * changes inside a line keep the right-to-left word order.
      *
      * @param  list<list<array{text: string, start: float, end: float}>>  $lines  in short time
-     * @param  array{texts: array{qari: string, surah: string, brand: string}, show: array{qari: bool, surah: bool, brand: bool}, subtitle: array{mode: string, size: int, y: float, color: string, per_line: int}}  $look
+     * @param  array{texts: array{qari: string, surah: string, brand: string}, show: array{qari: bool, surah: bool, brand: bool}, subtitle: array{mode: string, size: int, y: float, color: string, per_line: int, lead?: float}}  $look
      */
     public function wordsAss(array $lines, array $look, float $duration): string
     {
@@ -128,7 +128,7 @@ class ShortSubtitleWriter
             }
         }
 
-        foreach ($this->lineSpans($lines, $mode, $duration) as $index => $span) {
+        foreach ($this->lineSpans($lines, $mode, $duration, (float) ($look['subtitle']['lead'] ?? self::WORD_LEAD)) as $index => $span) {
             foreach ($this->wordEvents($lines[$index], $span, $mode, $highlight, $position) as $event) {
                 $script[] = $event;
             }
@@ -139,24 +139,24 @@ class ShortSubtitleWriter
 
     /**
      * When each line is on screen and how it fades. After a breath long
-     * enough for it, a line fades in softly so it is fully shown WORD_LEAD
-     * before its first word; a line that follows the one before it with
+     * enough for it, a line fades in softly so it is fully shown $lead
+     * seconds before its first word; a line that follows the one before it with
      * no such pause swaps in quickly as its first word lights up. A line
      * stays until its hold runs out or the next line needs the screen,
      * keeping its last word lit a moment. The editor preview uses the same
      * spans.
      *
      * @param  list<list<array{text: string, start: float, end: float}>>  $lines
-     * @return list<array{show: float, hide: float, in: float, out: float}>
+     * @return list<array{show: float, hide: float, in: float, out: float, lead: float}>
      */
-    public function lineSpans(array $lines, string $mode, float $duration): array
+    public function lineSpans(array $lines, string $mode, float $duration, float $lead = self::WORD_LEAD): array
     {
         $hold = $mode === 'single' ? 1.2 : 6.0;
         $soft = [];
 
         foreach ($lines as $index => $line) {
             $soft[$index] = $mode !== 'single' && ($index === 0
-                || $line[0]['start'] - end($lines[$index - 1])['end'] >= self::WORD_LEAD + self::LINE_FADE_IN + self::LINE_FADE_OUT);
+                || $line[0]['start'] - end($lines[$index - 1])['end'] >= $lead + self::LINE_FADE_IN + self::LINE_FADE_OUT);
         }
 
         $spans = [];
@@ -164,18 +164,19 @@ class ShortSubtitleWriter
 
         foreach ($lines as $index => $line) {
             $last = end($line);
-            $show = max(0.0, $line[0]['start'] - self::WORD_LEAD - ($soft[$index] ? self::LINE_FADE_IN : 0.0), $previousHide);
+            $show = max(0.0, $line[0]['start'] - $lead - ($soft[$index] ? self::LINE_FADE_IN : 0.0), $previousHide);
             $nextShow = isset($lines[$index + 1])
-                ? max(0.0, $lines[$index + 1][0]['start'] - self::WORD_LEAD - ($soft[$index + 1] ? self::LINE_FADE_IN : 0.0))
+                ? max(0.0, $lines[$index + 1][0]['start'] - $lead - ($soft[$index + 1] ? self::LINE_FADE_IN : 0.0))
                 : $duration;
             $hide = min($duration, $last['end'] + $hold, $nextShow);
-            $hide = min($duration, max($hide, $last['start'] - self::WORD_LEAD + self::LAST_WORD_LIT, $show + 0.1));
+            $hide = min($duration, max($hide, $last['start'] - $lead + self::LAST_WORD_LIT, $show + 0.1));
 
             $spans[] = [
                 'show' => $show,
                 'hide' => $hide,
                 'in' => $soft[$index] ? self::LINE_FADE_IN : self::SWAP_FADE,
                 'out' => isset($soft[$index + 1]) && ! $soft[$index + 1] ? self::SWAP_FADE : self::LINE_FADE_OUT,
+                'lead' => $lead,
             ];
             $previousHide = $hide;
         }
@@ -185,13 +186,13 @@ class ShortSubtitleWriter
 
     /**
      * A line eases in and out as a whole, across all of its word events, so
-     * it never pops on or off. Each word lights up WORD_LEAD before the
-     * reciter reaches it and is fully lit as he starts it. In "single" each
+     * it never pops on or off. Each word starts lighting up the span's lead
+     * before the reciter reaches it. In "single" each
      * word has its own shorter envelope. The editor preview uses the same
      * timings.
      *
      * @param  list<array{text: string, start: float, end: float}>  $line
-     * @param  array{show: float, hide: float, in: float, out: float}  $span
+     * @param  array{show: float, hide: float, in: float, out: float, lead: float}  $span
      * @return list<string>
      */
     private function wordEvents(array $line, array $span, string $mode, string $highlight, string $position): array
@@ -200,9 +201,9 @@ class ShortSubtitleWriter
         $events = [];
         $count = count($line);
         $texts = array_map(fn (array $word) => $this->ayahNumbers($this->clean($word['text'])), $line);
-        $lit = array_map(fn (array $word) => min($hide, max($show, $word['start'] - self::WORD_LEAD)), $line);
+        $lit = array_map(fn (array $word) => min($hide, max($show, $word['start'] - $span['lead'])), $line);
         $lineEnvelope = $this->envelope($show, $hide, $span['in'], $span['out']);
-        $ease = self::WORD_EASE;
+        $ease = self::ease($span['lead']);
         $white = '\1c&HFFFFFF&';
         $last = $line[$count - 1];
         $tailStart = min($hide, max($last['end'], $last['start'] + 0.3, $lit[$count - 1] + $ease / 1000));
@@ -216,7 +217,7 @@ class ShortSubtitleWriter
                     continue;
                 }
 
-                $envelope = $this->envelope($start, $end, self::SINGLE_FADE_IN, $k < $count - 1 ? self::SINGLE_FADE_OUT : self::LINE_FADE_OUT);
+                $envelope = $this->envelope($start, $end, min(self::SINGLE_FADE_IN, $ease / 1000), $k < $count - 1 ? self::SINGLE_FADE_OUT : self::LINE_FADE_OUT);
 
                 $events[] = $this->event('Ayah', $start, $end,
                     '{'.$position.$this->fadeTag($start, $end, $envelope).'\1c'.$highlight.'\fscx92\fscy92\t(0,'.$ease.',0.6,\fscx100\fscy100)}'.$texts[$k]);
@@ -262,6 +263,15 @@ class ShortSubtitleWriter
         }
 
         return $events;
+    }
+
+    /**
+     * How long a word takes to light up, in milliseconds: done by the time
+     * the reciter starts it, but never so quick that it flashes.
+     */
+    public static function ease(float $lead): int
+    {
+        return (int) round(max(0.12, min(self::WORD_EASE / 1000, $lead)) * 1000);
     }
 
     /**
