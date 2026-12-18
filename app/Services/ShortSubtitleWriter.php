@@ -6,13 +6,30 @@ use App\Support\ShortLook;
 
 class ShortSubtitleWriter
 {
-    public const LINE_FADE_IN = 0.35;
+    /** How long before the reciter starts a word it is lit, in seconds. */
+    public const WORD_LEAD = 0.3;
 
-    public const LINE_FADE_OUT = 0.35;
+    /** How long a word takes to light up or settle back, in milliseconds. */
+    public const WORD_EASE = 300;
 
-    public const SINGLE_FADE_IN = 0.16;
+    public const LINE_FADE_IN = 0.45;
 
-    public const SINGLE_FADE_OUT = 0.1;
+    public const LINE_FADE_OUT = 0.4;
+
+    /** Fade of a line that follows the one before it with no breath between. */
+    public const SWAP_FADE = 0.25;
+
+    public const SINGLE_FADE_IN = 0.24;
+
+    public const SINGLE_FADE_OUT = 0.14;
+
+    /** The least time the last word of a line stays lit before it goes. */
+    private const LAST_WORD_LIT = 0.25;
+
+    /** How long each phrase cue of an older short fades in and out. */
+    private const CUE_FADE_IN = 0.4;
+
+    private const CUE_FADE_OUT = 0.3;
 
     /**
      * Build the ASS script burned into an auto short: the qari and surah at
@@ -45,8 +62,22 @@ class ShortSubtitleWriter
             $this->event('Brand', 0, $duration, $this->clean($brand)),
         ];
 
-        foreach ($cues as $cue) {
-            $lines[] = $this->event('Ayah', $cue['start'], $cue['end'], '{\fad(220,180)\blur4}'.$this->clean($cue['text']));
+        $shown = [];
+
+        foreach ($cues as $index => $cue) {
+            $start = max(0.0, (float) $cue['start'] - self::WORD_LEAD - self::CUE_FADE_IN);
+
+            if ($index > 0) {
+                $start = max($start, $shown[$index - 1]['start'] + 0.5);
+                $shown[$index - 1]['end'] = min($shown[$index - 1]['end'], $start);
+            }
+
+            $shown[] = ['start' => $start, 'end' => (float) $cue['end'], 'text' => $cue['text']];
+        }
+
+        foreach ($shown as $cue) {
+            $fades = (int) round(self::CUE_FADE_IN * 1000).','.(int) round(self::CUE_FADE_OUT * 1000);
+            $lines[] = $this->event('Ayah', $cue['start'], $cue['end'], '{\fad('.$fades.')\blur4}'.$this->clean($cue['text']));
         }
 
         return implode("\n", $lines)."\n";
@@ -97,12 +128,8 @@ class ShortSubtitleWriter
             }
         }
 
-        foreach ($lines as $index => $line) {
-            $next = $lines[$index + 1][0]['start'] ?? null;
-            $hold = $mode === 'single' ? 1.2 : 6.0;
-            $lineEnd = min($duration, end($line)['end'] + $hold, $next !== null ? $next - 0.04 : $duration);
-
-            foreach ($this->wordEvents($line, $lineEnd, $mode, $highlight, $position) as $event) {
+        foreach ($this->lineSpans($lines, $mode, $duration) as $index => $span) {
+            foreach ($this->wordEvents($lines[$index], $span, $mode, $highlight, $position) as $event) {
                 $script[] = $event;
             }
         }
@@ -111,36 +138,103 @@ class ShortSubtitleWriter
     }
 
     /**
+     * When each line is on screen and how it fades. After a breath long
+     * enough for it, a line fades in softly so it is fully shown WORD_LEAD
+     * before its first word; a line that follows the one before it with
+     * no such pause swaps in quickly as its first word lights up. A line
+     * stays until its hold runs out or the next line needs the screen,
+     * keeping its last word lit a moment. The editor preview uses the same
+     * spans.
+     *
+     * @param  list<list<array{text: string, start: float, end: float}>>  $lines
+     * @return list<array{show: float, hide: float, in: float, out: float}>
+     */
+    public function lineSpans(array $lines, string $mode, float $duration): array
+    {
+        $hold = $mode === 'single' ? 1.2 : 6.0;
+        $soft = [];
+
+        foreach ($lines as $index => $line) {
+            $soft[$index] = $mode !== 'single' && ($index === 0
+                || $line[0]['start'] - end($lines[$index - 1])['end'] >= self::WORD_LEAD + self::LINE_FADE_IN + self::LINE_FADE_OUT);
+        }
+
+        $spans = [];
+        $previousHide = 0.0;
+
+        foreach ($lines as $index => $line) {
+            $last = end($line);
+            $show = max(0.0, $line[0]['start'] - self::WORD_LEAD - ($soft[$index] ? self::LINE_FADE_IN : 0.0), $previousHide);
+            $nextShow = isset($lines[$index + 1])
+                ? max(0.0, $lines[$index + 1][0]['start'] - self::WORD_LEAD - ($soft[$index + 1] ? self::LINE_FADE_IN : 0.0))
+                : $duration;
+            $hide = min($duration, $last['end'] + $hold, $nextShow);
+            $hide = min($duration, max($hide, $last['start'] - self::WORD_LEAD + self::LAST_WORD_LIT, $show + 0.1));
+
+            $spans[] = [
+                'show' => $show,
+                'hide' => $hide,
+                'in' => $soft[$index] ? self::LINE_FADE_IN : self::SWAP_FADE,
+                'out' => isset($soft[$index + 1]) && ! $soft[$index + 1] ? self::SWAP_FADE : self::LINE_FADE_OUT,
+            ];
+            $previousHide = $hide;
+        }
+
+        return $spans;
+    }
+
+    /**
      * A line eases in and out as a whole, across all of its word events, so
-     * it never pops on or off. In "single" each word has its own shorter
-     * envelope. The editor preview uses the same timings.
+     * it never pops on or off. Each word lights up WORD_LEAD before the
+     * reciter reaches it and is fully lit as he starts it. In "single" each
+     * word has its own shorter envelope. The editor preview uses the same
+     * timings.
      *
      * @param  list<array{text: string, start: float, end: float}>  $line
+     * @param  array{show: float, hide: float, in: float, out: float}  $span
      * @return list<string>
      */
-    private function wordEvents(array $line, float $lineEnd, string $mode, string $highlight, string $position): array
+    private function wordEvents(array $line, array $span, string $mode, string $highlight, string $position): array
     {
+        ['show' => $show, 'hide' => $hide] = $span;
         $events = [];
         $count = count($line);
         $texts = array_map(fn (array $word) => $this->ayahNumbers($this->clean($word['text'])), $line);
-        $lineEnvelope = $this->envelope($line[0]['start'], $lineEnd, self::LINE_FADE_IN, self::LINE_FADE_OUT);
+        $lit = array_map(fn (array $word) => min($hide, max($show, $word['start'] - self::WORD_LEAD)), $line);
+        $lineEnvelope = $this->envelope($show, $hide, $span['in'], $span['out']);
+        $ease = self::WORD_EASE;
         $white = '\1c&HFFFFFF&';
+        $last = $line[$count - 1];
+        $tailStart = min($hide, max($last['end'], $last['start'] + 0.3, $lit[$count - 1] + $ease / 1000));
 
-        foreach ($line as $k => $word) {
-            $start = $word['start'];
-            $end = $k < $count - 1 ? $line[$k + 1]['start'] : min($lineEnd, max($word['end'], $start + 0.3));
+        if ($mode === 'single') {
+            foreach ($line as $k => $word) {
+                $start = $k === 0 ? $show : $lit[$k];
+                $end = $k < $count - 1 ? $lit[$k + 1] : $hide;
 
-            if ($end - $start < 0.02) {
-                continue;
+                if ($end - $start < 0.02) {
+                    continue;
+                }
+
+                $envelope = $this->envelope($start, $end, self::SINGLE_FADE_IN, $k < $count - 1 ? self::SINGLE_FADE_OUT : self::LINE_FADE_OUT);
+
+                $events[] = $this->event('Ayah', $start, $end,
+                    '{'.$position.$this->fadeTag($start, $end, $envelope).'\1c'.$highlight.'\fscx92\fscy92\t(0,'.$ease.',0.6,\fscx100\fscy100)}'.$texts[$k]);
             }
 
-            if ($mode === 'single') {
-                $wordEnd = $k < $count - 1 ? $end : $lineEnd;
-                $envelope = $this->envelope($start, $wordEnd, self::SINGLE_FADE_IN, $k < $count - 1 ? self::SINGLE_FADE_OUT : self::LINE_FADE_OUT);
+            return $events;
+        }
 
-                $events[] = $this->event('Ayah', $start, $wordEnd,
-                    '{'.$position.$this->fadeTag($start, $wordEnd, $envelope).'\1c'.$highlight.'\fscx92\fscy92\t(0,300,0.6,\fscx100\fscy100)}'.$texts[$k]);
+        if ($mode !== 'reveal' && $lit[0] - $show >= 0.02) {
+            $events[] = $this->event('Ayah', $show, $lit[0],
+                '{'.$position.$this->fadeTag($show, $lit[0], $lineEnvelope).'}'.implode(' ', array_map(fn (string $text) => '{\alpha&H70&}'.$text, $texts)));
+        }
 
+        foreach ($line as $k => $word) {
+            $start = $lit[$k];
+            $end = $k < $count - 1 ? $lit[$k + 1] : $tailStart;
+
+            if ($end - $start < 0.02) {
                 continue;
             }
 
@@ -149,10 +243,10 @@ class ShortSubtitleWriter
             foreach ($texts as $i => $text) {
                 $parts[] = match (true) {
                     $i < $k - 1 => '{\r}'.$text,
-                    $i === $k - 1 => '{\r\1c'.$highlight.'\t(0,300,0.6,'.$white.')}'.$text,
+                    $i === $k - 1 => '{\r\1c'.$highlight.'\t(0,'.$ease.',0.6,'.$white.')}'.$text,
                     $i === $k => $mode === 'reveal'
-                        ? '{\r\1c'.$highlight.'\alpha&HFF&\t(0,380,0.6,\alpha&H00&)}'.$text
-                        : '{\r\alpha&H70&\t(0,280,0.6,\alpha&H00&\1c'.$highlight.')}'.$text,
+                        ? '{\r\1c'.$highlight.'\alpha&HFF&\t(0,'.$ease.',0.6,\alpha&H00&)}'.$text
+                        : '{\r\alpha&H70&\t(0,'.$ease.',0.6,\alpha&H00&\1c'.$highlight.')}'.$text,
                     default => '{\r\alpha'.($mode === 'reveal' ? '&HFF&' : '&H70&').'}'.$text,
                 };
             }
@@ -160,13 +254,11 @@ class ShortSubtitleWriter
             $events[] = $this->event('Ayah', $start, $end, '{'.$position.$this->fadeTag($start, $end, $lineEnvelope).'}'.implode(' ', $parts));
         }
 
-        $tailStart = end($line)['end'] > $line[$count - 1]['start'] + 0.3 ? end($line)['end'] : $line[$count - 1]['start'] + 0.3;
-
-        if ($mode !== 'single' && $lineEnd - $tailStart >= 0.05) {
+        if ($hide - $tailStart >= 0.05) {
             $parts = $texts;
-            $parts[$count - 1] = '{\1c'.$highlight.'\t(0,300,0.6,'.$white.')}'.$texts[$count - 1];
+            $parts[$count - 1] = '{\1c'.$highlight.'\t(0,'.$ease.',0.6,'.$white.')}'.$texts[$count - 1];
 
-            $events[] = $this->event('Ayah', $tailStart, $lineEnd, '{'.$position.$this->fadeTag($tailStart, $lineEnd, $lineEnvelope).'}'.implode(' ', $parts));
+            $events[] = $this->event('Ayah', $tailStart, $hide, '{'.$position.$this->fadeTag($tailStart, $hide, $lineEnvelope).'}'.implode(' ', $parts));
         }
 
         return $events;

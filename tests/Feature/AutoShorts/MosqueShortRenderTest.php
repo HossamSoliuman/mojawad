@@ -52,7 +52,7 @@ it('renders a mosque short with the ayat burned in as subtitles', function () {
         ->and($clip->duration)->toBe(40)
         ->and($written['ass'])->toContain('الشيخ محمد صديق المنشاوي')
         ->and($written['ass'])->toContain('سورة الرحمن')
-        ->and($written['ass'])->toContain('0:00:00.40,0:00:06.20,Ayah')
+        ->and($written['ass'])->toContain('0:00:00.00,0:00:06.20,Ayah')
         ->and($written['fonts'])->toContain('AmiriQuran-Regular.ttf');
 
     Process::assertRan(function (PendingProcess $process) {
