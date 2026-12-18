@@ -25,6 +25,12 @@
         'selectFirst' => __('Drag on the waveform to select a part first.'),
         'keptSelection' => __('The short now runs over the selection.'),
         'previewUpdating' => __('Updating the preview…'),
+        'fitted' => __(':count words moved onto the reciter\'s pauses.'),
+        'fittedNone' => __('The words already sit on the reciter\'s pauses.'),
+        'fitFailed' => __('The words could not be fitted to the voice.'),
+        'pickFirst' => __('Pick a word first.'),
+        'lineBreakOn' => __('A new line starts after this word.'),
+        'lineBreakOff' => __('The line goes on after this word.'),
     ];
 @endphp
 
@@ -132,6 +138,7 @@
                         <i class="fas fa-closed-captioning"></i> {{ __('Subtitles') }}
                         <span class="se-dot" :class="'is-' + subtitleBadge()"></span>
                     </button>
+                    <button type="button" role="tab" :aria-selected="tab === 'timing'" @click="tab = 'timing'" :class="tab === 'timing' && 'is-on'"><i class="fas fa-stopwatch"></i> {{ __('Timing') }}</button>
                 </nav>
 
                 <div class="se-panel">
@@ -264,6 +271,7 @@
                                     <span x-text="words.length ? @js(__('Time the words again')) : @js(__('Time the words'))"></span>
                                 </button>
                                 <span class="se-muted" x-show="words.length" x-text="visibleWordCount() + ' ' + @js(__('words'))"></span>
+                                <button type="button" class="se-btn se-btn-soft se-push" x-show="words.length" @click="tab = 'timing'"><i class="fas fa-stopwatch"></i> {{ __('Adjust the timing') }}</button>
                             </div>
                         </div>
 
@@ -298,30 +306,119 @@
                                 </div>
                             </div>
                         </div>
+                    </div>
+
+                    {{-- Timing --}}
+                    <div x-show="tab === 'timing'" x-cloak class="se-pane">
+                        <div class="se-subs-state" x-show="! words.length">
+                            <p class="se-empty"><i class="fas fa-stopwatch"></i> {{ __('Time the words first, then fine-tune them here.') }}</p>
+                            <div class="se-row">
+                                <button type="button" class="se-btn se-btn-primary" @click="generateSubtitles()" :disabled="subtitles.state === 'working' || lengthState() === 'long'">
+                                    <i class="fas" :class="subtitles.state === 'working' ? 'fa-circle-notch fa-spin' : 'fa-wand-magic-sparkles'"></i> {{ __('Time the words') }}
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="se-row" x-show="words.length">
+                            <button type="button" class="se-btn se-btn-soft" @click="fitWords()" :disabled="fitting || subtitles.state === 'working'">
+                                <i class="fas" :class="fitting ? 'fa-circle-notch fa-spin' : 'fa-wave-square'"></i> {{ __('Fit to the voice') }}
+                            </button>
+                            <button type="button" class="se-btn" :class="tap.on ? 'se-btn-primary' : 'se-btn-soft'" @click="tap.on ? stopTap() : startTap()">
+                                <i class="fas fa-hand-pointer"></i>
+                                <span x-text="tap.on ? @js(__('Stop tapping')) : @js(__('Tap the timing'))"></span>
+                                <kbd>T</kbd>
+                            </button>
+                            <div class="se-speed se-push">
+                                <span class="se-label"><i class="fas fa-gauge-high"></i> {{ __('Speed') }}</span>
+                                <div class="se-seg" role="radiogroup" aria-label="{{ __('Speed') }}">
+                                    <template x-for="speed in [0.5, 0.75, 1]" :key="speed">
+                                        <button type="button" role="radio" :aria-checked="rate === speed" :class="rate === speed && 'is-on'" @click="setRate(speed)" x-text="speed + '×'"></button>
+                                    </template>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="se-wcard" x-show="words.length && picked()">
+                            <div class="se-wcard-head">
+                                <button type="button" class="se-icon-btn" @click="pickStep(-1)" :disabled="! canStep(-1)" aria-label="{{ __('Previous word') }}" title="{{ __('Previous word') }} (,)"><i class="fas fa-chevron-right se-flip"></i></button>
+                                <div class="se-wcard-word" dir="rtl" x-text="shown(picked()?.text)"></div>
+                                <button type="button" class="se-icon-btn" @click="pickStep(1)" :disabled="! canStep(1)" aria-label="{{ __('Next word') }}" title="{{ __('Next word') }} (.)"><i class="fas fa-chevron-left se-flip"></i></button>
+                            </div>
+                            <div class="se-wcard-meta">
+                                <span x-text="pickedPosition()"></span>
+                                <span x-text="pickedLength()"></span>
+                            </div>
+                            <div class="se-bounds">
+                                <div class="se-bound">
+                                    <label for="se-word-start">{{ __('Starts at') }}</label>
+                                    <div class="se-time-field">
+                                        <button type="button" @click="nudgeWord('start', -0.05)" aria-label="{{ __('Earlier') }}">−</button>
+                                        <input id="se-word-start" type="text" inputmode="decimal" :value="wordClock(picked()?.start)" @change="typeWord('start', $event.target)" @keydown.enter="$event.target.blur()">
+                                        <button type="button" @click="nudgeWord('start', 0.05)" aria-label="{{ __('Later') }}">+</button>
+                                    </div>
+                                    <button type="button" class="se-link" @click="wordAtPlayhead('start')"><i class="fas fa-location-crosshairs"></i> {{ __('At the playhead') }} <kbd>[</kbd></button>
+                                </div>
+                                <div class="se-bound">
+                                    <label for="se-word-end">{{ __('Ends at') }}</label>
+                                    <div class="se-time-field">
+                                        <button type="button" @click="nudgeWord('end', -0.05)" aria-label="{{ __('Earlier') }}">−</button>
+                                        <input id="se-word-end" type="text" inputmode="decimal" :value="wordClock(picked()?.end)" @change="typeWord('end', $event.target)" @keydown.enter="$event.target.blur()">
+                                        <button type="button" @click="nudgeWord('end', 0.05)" aria-label="{{ __('Later') }}">+</button>
+                                    </div>
+                                    <button type="button" class="se-link" @click="wordAtPlayhead('end')"><i class="fas fa-location-crosshairs"></i> {{ __('At the playhead') }} <kbd>]</kbd></button>
+                                </div>
+                            </div>
+                            <div class="se-row">
+                                <button type="button" class="se-btn se-btn-soft" @click="hearWord()"><i class="fas fa-headphones"></i> {{ __('Hear the word') }} <kbd>W</kbd></button>
+                                <label class="se-switch se-push">
+                                    <input type="checkbox" :checked="picked()?.br" @change="toggleBreak()">
+                                    <span class="se-switch-ui"></span>
+                                    <span>{{ __('New line after it') }}</span>
+                                    <kbd>B</kbd>
+                                </label>
+                            </div>
+                        </div>
+                        <p class="se-empty" x-show="words.length && ! picked()"><i class="fas fa-hand-pointer"></i> {{ __('Pick a word on the list or on the timeline.') }}</p>
 
                         <div class="se-block" x-show="words.length">
                             <div class="se-block-head">
-                                <h3>{{ __('Timing') }}</h3>
+                                <h3>{{ __('Move words') }}</h3>
                             </div>
                             <div class="se-row">
+                                <div class="se-seg" role="radiogroup" aria-label="{{ __('Which words move') }}">
+                                    <button type="button" role="radio" :aria-checked="shiftScope === 'all'" :class="shiftScope === 'all' && 'is-on'" @click="shiftScope = 'all'">{{ __('Every word') }}</button>
+                                    <button type="button" role="radio" :aria-checked="shiftScope === 'after'" :class="shiftScope === 'after' && 'is-on'" @click="shiftScope = 'after'" :disabled="! picked()">{{ __('From the chosen word on') }}</button>
+                                </div>
                                 <div class="se-stepper se-stepper-wide">
                                     <button type="button" @click="shiftWords(-0.1)">−0.1s</button>
+                                    <button type="button" @click="shiftWords(-0.02)">−0.02</button>
                                     <span><i class="fas fa-arrows-left-right"></i></span>
+                                    <button type="button" @click="shiftWords(0.02)">+0.02</button>
                                     <button type="button" @click="shiftWords(0.1)">+0.1s</button>
                                 </div>
-                                <button type="button" class="se-btn" :class="tap.on ? 'se-btn-primary' : 'se-btn-soft'" @click="tap.on ? stopTap() : startTap()">
-                                    <i class="fas fa-hand-pointer"></i>
-                                    <span x-text="tap.on ? @js(__('Stop tapping')) : @js(__('Tap the timing'))"></span>
-                                    <kbd>T</kbd>
-                                </button>
                             </div>
-                            <ol class="se-lines" dir="rtl">
+                            <label class="se-slider">
+                                <span>{{ __('Show words early') }}</span>
+                                <input type="range" min="0" max="0.8" step="0.05" x-model.number="look.subtitle.lead" @change="touchLook()">
+                                <output x-text="Number(look.subtitle.lead).toFixed(2) + 's'"></output>
+                            </label>
+                        </div>
+
+                        <div class="se-block" x-show="words.length">
+                            <div class="se-block-head">
+                                <h3>{{ __('Words') }}</h3>
+                                <span class="se-count" x-text="visibleWordCount()"></span>
+                            </div>
+                            <ol class="se-lines is-timed" dir="rtl">
                                 <template x-for="(line, lineIndex) in wordLines()" :key="lineIndex + ':' + line.ids[0]">
                                     <li :class="currentLine === lineIndex && 'is-on'">
                                         <span class="se-line-time" x-text="clock(line.start, 1)"></span>
                                         <span class="se-line-words">
                                             <template x-for="id in line.ids" :key="id">
-                                                <button type="button" class="se-word" :class="{ 'is-now': currentWordId === id, 'is-tap': tap.on && tap.index === id }" @click="seekWord(id)" x-text="shown(words[id].text)"></button>
+                                                <button type="button" class="se-word is-timed" :class="{ 'is-now': currentWordId === id, 'is-tap': tap.on && tap.index === id, 'is-picked': pickedWord === id }" @click="pickWord(id)" @dblclick="hearWord(id)">
+                                                    <span class="se-word-text" x-text="shown(words[id].text)"></span>
+                                                    <span class="se-word-time" x-text="wordClock(words[id].start)"></span>
+                                                </button>
                                             </template>
                                         </span>
                                         <button type="button" class="se-icon-btn" @click="removeLine(line.ids)" aria-label="{{ __('Remove the line') }}"><i class="fas fa-xmark"></i></button>
@@ -335,7 +432,7 @@
         </div>
 
         {{-- Timeline --}}
-        <section class="se-timeline" dir="ltr" aria-label="{{ __('Timeline') }}">
+        <section class="se-timeline" :class="tab === 'timing' && 'is-timing'" dir="ltr" aria-label="{{ __('Timeline') }}">
             <div class="se-tools">
                 <button type="button" class="se-tool" @click="togglePlay()" :aria-label="playing ? @js(__('Pause')) : @js(__('Play'))" title="Space"><i class="fas" :class="playing ? 'fa-pause' : 'fa-play'"></i></button>
                 <button type="button" class="se-tool" @click="seek(edit.in); fitRegion(false)" aria-label="{{ __('To the start of the short') }}" title="Home"><i class="fas fa-backward-step"></i></button>
@@ -409,10 +506,12 @@
 
             <div class="se-words" x-ref="wordsLane" x-show="words.length" @wheel.prevent="onWheel($event)">
                 <template x-for="chip in visibleWordChips()" :key="'w' + chip.id">
-                    <div class="se-chip" :class="{ 'is-now': currentWordId === chip.id, 'is-cut': chip.cut, 'is-br': words[chip.id].br }" :style="spanStyle(chip.start, chip.end)"
-                         @pointerdown.stop="wordDown($event, chip.id)" @dblclick.stop="seekWord(chip.id, true)">
+                    <div class="se-chip" :class="{ 'is-now': currentWordId === chip.id, 'is-cut': chip.cut, 'is-br': words[chip.id].br, 'is-picked': pickedWord === chip.id }" :style="spanStyle(chip.start, chip.end)"
+                         @pointerdown.stop="wordDown($event, chip.id)" @dblclick.stop="hearWord(chip.id)">
                         <span class="se-chip-edge" @pointerdown.stop="dragStart($event, 'word', chip.id)"></span>
                         <span class="se-chip-text" dir="rtl" x-text="shown(words[chip.id].text)"></span>
+                        <span class="se-chip-time" x-text="wordClock(words[chip.id].start)"></span>
+                        <span class="se-chip-edge is-end" @pointerdown.stop="dragStart($event, 'word-end', chip.id)"></span>
                     </div>
                 </template>
             </div>
@@ -464,6 +563,10 @@
                         <dt><kbd>+</kbd> <kbd>−</kbd> <kbd>F</kbd></dt><dd>{{ __('Zoom in, out, or onto the short (Shift+F: everything)') }}</dd>
                         <dt><kbd>Ctrl</kbd> + {{ __('wheel') }}</dt><dd>{{ __('Zoom around the pointer') }}</dd>
                         <dt><kbd>T</kbd></dt><dd>{{ __('Tap the timing of the next word') }}</dd>
+                        <dt><kbd>,</kbd> <kbd>.</kbd></dt><dd>{{ __('Choose the previous or next word') }}</dd>
+                        <dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>{{ __('Start or end the chosen word at the playhead') }}</dd>
+                        <dt><kbd>W</kbd></dt><dd>{{ __('Hear the chosen word') }}</dd>
+                        <dt><kbd>B</kbd></dt><dd>{{ __('Start a new line after the chosen word, or join it back') }}</dd>
                         <dt><kbd>Ctrl+Z</kbd> <kbd>Ctrl+Shift+Z</kbd></dt><dd>{{ __('Undo or redo') }}</dd>
                     </dl>
                     <div class="modal-actions">

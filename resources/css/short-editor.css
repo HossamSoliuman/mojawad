@@ -146,10 +146,10 @@
   text-shadow: 0 0 5px rgba(0,0,0,.85), 0 0 2px rgba(0,0,0,.95), 3px 3px 0 rgba(0,0,0,.5);
 }
 .se-frame-ayah .is-now { color: var(--se-hl, #e8c94f); }
-.se-frame-ayah .is-prev { animation: se-word-settle .3s cubic-bezier(.2, .7, .3, 1); }
-.se-frame-ayah.is-reveal .is-now { animation: se-word-in .3s cubic-bezier(.2, .7, .3, 1); }
+.se-frame-ayah .is-prev { animation: se-word-settle var(--se-ease, .3s) cubic-bezier(.2, .7, .3, 1); }
+.se-frame-ayah.is-reveal .is-now { animation: se-word-in var(--se-ease, .3s) cubic-bezier(.2, .7, .3, 1); }
 .se-frame-ayah.is-reveal .is-next { visibility: hidden; }
-.se-frame-ayah.is-karaoke .is-now { animation: se-word-lit .3s cubic-bezier(.2, .7, .3, 1); }
+.se-frame-ayah.is-karaoke .is-now { animation: se-word-lit var(--se-ease, .3s) cubic-bezier(.2, .7, .3, 1); }
 .se-frame-ayah.is-karaoke .is-next { opacity: .56; }
 .se-frame-ayah.is-single .is-now { display: inline-block; animation: se-word-pop .3s cubic-bezier(.2, .7, .3, 1); }
 
@@ -190,7 +190,7 @@
 .se-inspector { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .se-tabs { display: flex; gap: .2rem; padding: .55rem .7rem 0; border-bottom: 1px solid var(--se-line); }
 .se-tabs button {
-  position: relative; display: inline-flex; align-items: center; gap: .45rem;
+  position: relative; display: inline-flex; align-items: center; gap: .45rem; flex-shrink: 0;
   padding: .55rem .85rem .65rem; border: 0; background: none; cursor: pointer;
   color: var(--se-muted); font: 600 .82rem/1 var(--adm-font); border-bottom: 2px solid transparent; margin-bottom: -1px;
 }
@@ -258,6 +258,7 @@
 .se-seg { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--se-panel); border: 1px solid var(--se-line); align-self: flex-start; }
 .se-seg button { border: 0; background: none; color: var(--se-muted); padding: .45rem .9rem; border-radius: 7px; cursor: pointer; font: 600 .8rem/1 var(--adm-font); }
 .se-seg button.is-on { background: var(--se-panel3); color: var(--se-text); box-shadow: 0 1px 0 rgba(255,255,255,.05) inset; }
+.se-seg button:disabled { opacity: .4; cursor: not-allowed; }
 .se-stepper { display: inline-flex; align-items: center; height: 32px; border-radius: 9px; border: 1px solid var(--se-line2); overflow: hidden; direction: ltr; }
 .se-stepper button { min-width: 30px; height: 100%; border: 0; background: var(--se-panel2); color: var(--se-muted); cursor: pointer; font: 600 .8rem/1 var(--adm-font); padding: 0 .5rem; }
 .se-stepper button:hover { color: var(--se-text); background: var(--se-panel3); }
@@ -304,6 +305,24 @@
 .se-word:hover { background: rgba(255,255,255,.06); }
 .se-word.is-now { color: var(--se-gold); background: rgba(var(--se-gold-rgb), .1); }
 .se-word.is-tap { box-shadow: 0 0 0 1px var(--se-gold); }
+
+/* Timing */
+.se-speed { display: inline-flex; align-items: center; gap: .5rem; }
+.se-speed .se-seg button { padding: .4rem .6rem; font-variant-numeric: tabular-nums; }
+.se-wcard { display: flex; flex-direction: column; gap: .8rem; padding: .9rem 1rem 1rem; border-radius: 12px; background: var(--se-panel); border: 1px solid var(--se-line2); }
+.se-wcard-head { display: flex; align-items: center; gap: .5rem; }
+.se-wcard-word { flex: 1; min-width: 0; text-align: center; font: 2.1rem/1.7 'SE Amiri Quran', serif; color: var(--se-gold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.se-wcard-meta { display: flex; justify-content: center; gap: 1rem; margin-top: -.5rem; color: var(--se-faint); font: 600 .72rem/1 ui-monospace, SFMono-Regular, Menlo, monospace; direction: ltr; }
+.se-wcard .se-switch kbd { margin-inline-start: .1rem; }
+.se-lines.is-timed { max-height: 380px; gap: .35rem; }
+.se-lines.is-timed li { align-items: flex-start; padding: .4rem .45rem; }
+.se-lines.is-timed .se-line-time { padding-top: .55rem; }
+.se-lines.is-timed .se-line-words { gap: .3rem; }
+.se-word.is-timed { display: inline-flex; flex-direction: column; align-items: center; gap: 0; padding: .15rem .4rem .3rem; border: 1px solid transparent; }
+.se-word-text { font: 1.15rem/1.8 'SE Amiri Quran', serif; }
+.se-word-time { font: 600 .64rem/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--se-faint); direction: ltr; }
+.se-word.is-timed.is-now .se-word-time { color: rgba(var(--se-gold-rgb), .8); }
+.se-word.is-picked { border-color: rgba(var(--se-gold-rgb), .7); background: rgba(var(--se-gold-rgb), .08); }
 
 /* ── Timeline ────────────────────────────────────────── */
 .se-timeline { padding: .6rem 1rem 1rem; display: flex; flex-direction: column; gap: .5rem; background: var(--se-bg); }
@@ -383,8 +402,19 @@
 .se-chip.is-br { border-right: 2px solid rgba(255,255,255,.25); }
 .se-chip.is-now { background: rgba(var(--se-gold-rgb), .38); color: #fff; }
 .se-chip.is-cut { opacity: .35; }
+.se-chip.is-picked { box-shadow: inset 0 0 0 1.5px var(--se-gold); }
 .se-chip-edge { position: absolute; left: -3px; top: 0; bottom: 0; width: 7px; cursor: ew-resize; z-index: 1; }
+.se-chip-edge.is-end { left: auto; right: -3px; }
+.se-chip-edge:hover { background: rgba(var(--se-gold-rgb), .45); }
 .se-chip-text { font: .95rem/1 'SE Amiri Quran', serif; white-space: nowrap; padding: 0 3px; pointer-events: none; }
+.se-chip-time { display: none; font: 600 .6rem/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--se-muted); pointer-events: none; white-space: nowrap; }
+.se-timeline.is-timing .se-words { height: 62px; }
+.se-timeline.is-timing .se-chip { flex-direction: column; gap: .3rem; top: 5px; bottom: 5px; }
+.se-timeline.is-timing .se-chip-text { font-size: 1.15rem; }
+.se-timeline.is-timing .se-chip-time { display: block; }
+.se-timeline.is-timing .se-chip-edge { width: 9px; }
+.se-timeline.is-timing .se-chip-edge.is-end { right: -4px; }
+.se-timeline.is-timing .se-chip-edge:not(.is-end) { left: -4px; }
 
 /* ── Modals ──────────────────────────────────────────── */
 .se-modal .modal { width: min(460px, calc(100vw - 2rem)); }
@@ -406,5 +436,9 @@
   .se-head-actions .se-btn { padding: 0 .6rem; }
   .se-bounds { grid-template-columns: 1fr; }
   .se-slider { grid-template-columns: 6rem 1fr 2.6rem; min-width: 0; }
+  .se-tabs { overflow-x: auto; scrollbar-width: none; }
+  .se-tabs::-webkit-scrollbar { display: none; }
+  .se-tabs button { margin-bottom: 0; padding-inline: .6rem; }
+  .se-speed { margin-inline-start: 0; }
   .se-stage { height: min(70vh, 520px); }
 }
