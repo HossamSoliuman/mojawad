@@ -55,7 +55,8 @@ class ShortDesk
     /**
      * The planned slot of every approved short not posted anywhere yet, keyed
      * by content item id, in approval order. Slots already held by shorts
-     * posted or scheduled on a platform from today on are skipped. Worked out
+     * posted or scheduled on a platform from today on are skipped, and one
+     * whose upload failed gets no slot until it is tried again. Worked out
      * live, so it re-plans whenever the queue changes.
      *
      * @return Collection<int, CarbonImmutable>
@@ -65,6 +66,7 @@ class ShortDesk
         $waiting = ContentItem::query()
             ->ofType('short')
             ->inStage('ready')
+            ->whereDoesntHave('deliveries', fn (Builder $q) => $q->where('status', 'failed'))
             ->orderBy('approved_at')
             ->orderBy('id')
             ->pluck('id');

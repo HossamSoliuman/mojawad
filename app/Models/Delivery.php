@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Observers\DeliveryObserver;
+use Carbon\CarbonInterface;
 use Database\Factories\DeliveryFactory;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Builder;
@@ -83,6 +84,15 @@ class Delivery extends Model
     }
 
     /**
+     * Uploaded by the app itself, now or right at this moment, so it cannot be
+     * undone here: the platform holds it.
+     */
+    public function isSentByApp(): bool
+    {
+        return $this->status === 'processing' || filled($this->external_id);
+    }
+
+    /**
      * Posted and already public, as opposed to scheduled on the platform for later.
      */
     public function isLive(): bool
@@ -94,7 +104,7 @@ class Delivery extends Model
      * When the delivery goes (or went) out: its go-live time once posted,
      * otherwise the slot it is booked into.
      */
-    public function goesOutAt(): ?\Carbon\CarbonInterface
+    public function goesOutAt(): ?CarbonInterface
     {
         return $this->isPosted() ? $this->published_at : $this->scheduled_at;
     }

@@ -75,7 +75,7 @@ class ContentActions
     public function canSendBack(ContentItem $item): bool
     {
         $subject = $item->subject;
-        $posted = $item->deliveries()->posted()->exists();
+        $posted = $item->deliveries()->whereIn('status', ['completed', 'processing'])->exists();
 
         return match (true) {
             $subject instanceof Tilawa => $subject->production_stage === 'publishing' && ! $posted,
@@ -250,7 +250,7 @@ class ContentActions
 
         $delivery = $item->deliveries()->where('channel', $channel)->first();
 
-        if ($delivery === null) {
+        if ($delivery === null || $delivery->isSentByApp()) {
             return false;
         }
 
@@ -263,6 +263,16 @@ class ContentActions
         }
 
         return true;
+    }
+
+    /**
+     * Clear a failed upload, so the piece is planned into a slot again.
+     */
+    public function retryDelivery(ContentItem $item, string $channel): bool
+    {
+        $failed = $item->deliveries()->where('channel', $channel)->where('status', 'failed')->first();
+
+        return $failed !== null && (bool) $failed->delete();
     }
 
     /**
