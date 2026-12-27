@@ -614,7 +614,9 @@
                         @php($filePath = str_replace('/', DIRECTORY_SEPARATOR, \Illuminate\Support\Facades\Storage::disk(config('publishing.disk'))->path($tilawa->brand_video_path)))
                         <div class="lv-files">
                             <a href="{{ route('admin.publishing.production.download', $tilawa) }}" class="btn btn-ghost btn-sm"><i class="fas fa-download"></i> {{ __('Download video') }}</a>
-                            <button type="button" class="btn btn-ghost btn-sm" wire:click.renderless="revealVideo({{ $item->id }})"><i class="fas fa-folder-open"></i> {{ __('Show in folder') }}</button>
+                            @if(PHP_OS_FAMILY !== 'Linux')
+                                <button type="button" class="btn btn-ghost btn-sm" wire:click.renderless="revealVideo({{ $item->id }})"><i class="fas fa-folder-open"></i> {{ __('Show in folder') }}</button>
+                            @endif
                             <button type="button" class="btn btn-ghost btn-sm" @click="copy(@js($filePath), 'path')">
                                 <i class="fas" :class="copied === 'path' ? 'fa-check' : 'fa-copy'"></i>
                                 <span x-text="copied === 'path' ? @js(__('Path copied')) : @js(__('Copy file path'))"></span>
