@@ -106,11 +106,11 @@ class AutoCollectionResolver
 
         return match ($rule) {
             self::RULE_RARE_GEMS => $this->rareGems($limit),
-            self::RULE_MOST_PLAYED => $this->baseQuery()->orderByDesc('plays_count')->orderByDesc('likes_count')->limit($limit)->get(),
-            self::RULE_MOST_LIKED => $this->baseQuery()->orderByDesc('likes_count')->orderByDesc('plays_count')->limit($limit)->get(),
+            self::RULE_MOST_PLAYED => $this->baseQuery()->orderByDesc('plays_count')->orderByDesc('likes_count')->orderBy('id')->limit($limit)->get(),
+            self::RULE_MOST_LIKED => $this->baseQuery()->orderByDesc('likes_count')->orderByDesc('plays_count')->orderBy('id')->limit($limit)->get(),
             self::RULE_TRENDING => $this->trending($limit),
-            self::RULE_RECENT => $this->baseQuery()->latest()->limit($limit)->get(),
-            self::RULE_MOST_DOWNLOADED => $this->baseQuery()->orderByDesc('downloads_count')->limit($limit)->get(),
+            self::RULE_RECENT => $this->baseQuery()->latest()->orderBy('id')->limit($limit)->get(),
+            self::RULE_MOST_DOWNLOADED => $this->baseQuery()->orderByDesc('downloads_count')->orderBy('id')->limit($limit)->get(),
         };
     }
 
@@ -134,6 +134,7 @@ class AutoCollectionResolver
             ->whereHas('tilawat', fn ($q) => $q->where('status', 'active'))
             ->orderByDesc('is_featured')
             ->orderByDesc('tilawat_count')
+            ->orderBy('id')
             ->limit(self::BIG_QARI_POOL)
             ->pluck('id');
 
@@ -161,6 +162,7 @@ class AutoCollectionResolver
             ->selectRaw('COUNT(*) as plays')
             ->groupBy('tilawa_id')
             ->orderByDesc('plays')
+            ->orderBy('tilawa_id')
             ->limit($limit)
             ->pluck('tilawa_id');
 

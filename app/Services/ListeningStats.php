@@ -144,6 +144,7 @@ class ListeningStats
             ->selectRaw('qari_id, SUM(seconds) as total')
             ->groupBy('qari_id')
             ->orderByDesc('total')
+            ->orderBy('qari_id')
             ->limit($limit)
             ->pluck('total', 'qari_id');
 
@@ -174,6 +175,7 @@ class ListeningStats
             ->selectRaw('tilawa_id, SUM(seconds) as total')
             ->groupBy('tilawa_id')
             ->orderByDesc('total')
+            ->orderBy('tilawa_id')
             ->limit($limit)
             ->pluck('total', 'tilawa_id');
 

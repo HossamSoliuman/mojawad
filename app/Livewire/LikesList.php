@@ -44,7 +44,7 @@ class LikesList extends Component
     public function render()
     {
         if (auth()->check()) {
-            $likedRows = auth()->user()->likes()->with('tilawa.qari')->latest()->take($this->likedPerPage + 1)->get();
+            $likedRows = auth()->user()->likes()->with('tilawa.qari')->latest()->orderBy('id')->take($this->likedPerPage + 1)->get();
             $hasMoreLiked = $likedRows->count() > $this->likedPerPage;
             $liked = $likedRows->take($this->likedPerPage)->pluck('tilawa')->filter();
         } else {

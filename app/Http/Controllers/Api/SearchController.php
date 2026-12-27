@@ -49,6 +49,7 @@ class SearchController extends Controller
                     $query->orWhereIn('surah_number', $surahNumbers);
                 }
             })
+            ->orderBy('id')
             ->take(6)
             ->get()
             ->map(fn ($r) => [

@@ -36,6 +36,7 @@ class TilawaController extends Controller
             ->when($sort === 'downloads', fn (Builder $q) => $q->orderByDesc('downloads_count'))
             ->when($sort === 'likes', fn (Builder $q) => $q->orderByDesc('likes_count'))
             ->when(! in_array($sort, ['oldest', 'plays', 'downloads', 'likes'], true), fn (Builder $q) => $q->latest())
+            ->orderBy('id')
             ->paginate(15)
             ->withQueryString();
 

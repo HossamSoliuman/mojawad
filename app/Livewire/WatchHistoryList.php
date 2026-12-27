@@ -32,6 +32,7 @@ class WatchHistoryList extends Component
             ->with('tilawa.qari')
             ->whereHas('tilawa', fn ($q) => $q->where('status', 'active'))
             ->orderByDesc('last_watched_at')
+            ->orderBy('id')
             ->take($this->perPage + 1)
             ->get();
 

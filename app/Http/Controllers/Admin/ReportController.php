@@ -36,6 +36,7 @@ class ReportController extends Controller
             ->selectRaw('tilawa_id, COUNT(*) as total')
             ->groupBy('tilawa_id')
             ->orderByDesc('total')
+            ->orderBy('tilawa_id')
             ->take(10)
             ->with('tilawa.qari')
             ->get()
@@ -46,6 +47,7 @@ class ReportController extends Controller
             ->selectRaw('tilawa_id, COUNT(*) as total')
             ->groupBy('tilawa_id')
             ->orderByDesc('total')
+            ->orderBy('tilawa_id')
             ->take(10)
             ->with('tilawa.qari')
             ->get()
@@ -56,6 +58,7 @@ class ReportController extends Controller
             ->withSum('tilawat as total_likes', 'likes_count')
             ->withSum('tilawat as total_downloads', 'downloads_count')
             ->orderByRaw('total_downloads desc nulls last')
+            ->orderBy('id')
             ->take(10)
             ->get();
 
@@ -90,6 +93,7 @@ class ReportController extends Controller
             ->selectRaw('uploaded_by, COUNT(*) as total')
             ->groupBy('uploaded_by')
             ->orderByDesc('total')
+            ->orderBy('uploaded_by')
             ->with('uploader:id,name')
             ->take(10)
             ->get()

@@ -44,7 +44,7 @@ class SavesList extends Component
     public function render()
     {
         if (auth()->check()) {
-            $savedRows = auth()->user()->savedTilawat()->with('tilawa.qari')->latest()->take($this->savedPerPage + 1)->get();
+            $savedRows = auth()->user()->savedTilawat()->with('tilawa.qari')->latest()->orderBy('id')->take($this->savedPerPage + 1)->get();
             $hasMoreSaved = $savedRows->count() > $this->savedPerPage;
             $saved = $savedRows->take($this->savedPerPage)->pluck('tilawa')->filter();
         } else {

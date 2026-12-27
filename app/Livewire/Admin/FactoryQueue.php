@@ -82,6 +82,7 @@ class FactoryQueue extends Component
         return $this->baseQuery()
             ->where('status', '!=', 'completed')
             ->latest()
+            ->orderBy('id')
             ->limit(50)
             ->get();
     }
@@ -97,6 +98,7 @@ class FactoryQueue extends Component
             ->where('status', 'completed')
             ->whereHas('tilawa', fn ($q) => $q->where('status', '!=', 'active'))
             ->latest()
+            ->orderBy('id')
             ->limit(50)
             ->get();
     }

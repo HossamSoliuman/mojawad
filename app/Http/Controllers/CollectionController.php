@@ -14,6 +14,7 @@ class CollectionController extends Controller
             ->withCount(['tilawat as tilawat_count' => fn ($q) => $q->where('status', 'active')])
             ->orderBy('sort_order')
             ->latest()
+            ->orderBy('id')
             ->get();
 
         return view('pages.collections.index', compact('collections'));

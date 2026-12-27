@@ -96,6 +96,7 @@ class ProductionQueue extends Component
             ->where('qari_id', $this->selectedQariId)
             ->with('qari')
             ->latest()
+            ->orderBy('id')
             ->limit(200)
             ->get();
     }
@@ -122,7 +123,7 @@ class ProductionQueue extends Component
     #[Computed]
     public function preparationList()
     {
-        return $this->stageQuery('preparing')->latest()->limit(50)->get();
+        return $this->stageQuery('preparing')->latest()->orderBy('id')->limit(50)->get();
     }
 
     /**
@@ -202,7 +203,7 @@ class ProductionQueue extends Component
     #[Computed]
     public function publishedList()
     {
-        return $this->stageQuery('published')->latest('updated_at')->limit(50)->get();
+        return $this->stageQuery('published')->latest('updated_at')->orderBy('id')->limit(50)->get();
     }
 
     #[Computed]

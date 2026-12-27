@@ -222,7 +222,7 @@ class Shorts extends Component
             'played' => $query->orderByDesc('plays_count')->latest('id'),
             'newest' => $query->latest()->latest('id'),
             'longest' => $query->orderByDesc('duration')->latest('id'),
-            'mushaf' => $query->orderByRaw('surah_number is null')->orderBy('surah_number')->orderByRaw('ayah_from asc nulls first')->orderBy('title_ar'),
+            'mushaf' => $query->orderByRaw('surah_number is null')->orderBy('surah_number')->orderByRaw('ayah_from asc nulls first')->orderBy('title_ar')->orderBy('id'),
             default => $query->orderBy('clips_count')->orderByDesc('plays_count')->latest('id'),
         };
 

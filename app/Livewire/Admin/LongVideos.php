@@ -201,7 +201,7 @@ class LongVideos extends Component
             'longest' => $query->orderByDesc('duration')->latest('id'),
             'shortest' => $query->orderBy('duration')->latest('id'),
             'played' => $query->orderByDesc('plays_count')->latest()->latest('id'),
-            'mushaf' => $query->orderByRaw('surah_number is null')->orderBy('surah_number')->orderByRaw('ayah_from asc nulls first')->orderBy('title_ar'),
+            'mushaf' => $query->orderByRaw('surah_number is null')->orderBy('surah_number')->orderByRaw('ayah_from asc nulls first')->orderBy('title_ar')->orderBy('id'),
             default => $query->latest()->latest('id'),
         };
 

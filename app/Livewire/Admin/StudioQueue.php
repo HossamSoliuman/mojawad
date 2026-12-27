@@ -15,6 +15,7 @@ class StudioQueue extends Component
         return TilawatSource::with(['qari', 'tilawa'])
             ->when(! Auth::user()->hasRole('admin'), fn ($q) => $q->where('created_by', Auth::id()))
             ->latest()
+            ->orderBy('id')
             ->limit(50)
             ->get();
     }

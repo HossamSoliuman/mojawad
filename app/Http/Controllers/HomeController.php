@@ -21,16 +21,16 @@ class HomeController extends Controller
         $short = $this->selector->forViewer($viewerKey);
 
         $data = Cache::remember('homepage_data', 600, fn () => [
-            'featured_tilawat' => Tilawa::with('qari')->where('status', 'active')->where('is_featured', true)->latest()->take(6)->get(),
+            'featured_tilawat' => Tilawa::with('qari')->where('status', 'active')->where('is_featured', true)->latest()->orderBy('id')->take(6)->get(),
             'hero_qaris' => Qari::where('status', 'active')->whereNotNull('image')->withCount(['tilawat' => fn ($q) => $q->where('status', 'active')])->ordered()->take(12)->get(),
             'top_qaris' => Qari::where('status', 'active')->withCount(['tilawat' => fn ($q) => $q->where('status', 'active')])->ordered()->take(12)->get(),
-            'recent_tilawat' => Tilawa::with('qari')->where('status', 'active')->latest()->take(12)->get(),
-            'popular_tilawat' => Tilawa::with('qari')->where('status', 'active')->orderByDesc('likes_count')->take(12)->get(),
+            'recent_tilawat' => Tilawa::with('qari')->where('status', 'active')->latest()->orderBy('id')->take(12)->get(),
+            'popular_tilawat' => Tilawa::with('qari')->where('status', 'active')->orderByDesc('likes_count')->orderBy('id')->take(12)->get(),
             'trending_tilawat' => $this->trendingTilawat(),
             'collections' => Collection::active()
                 ->with(['tilawat' => fn ($q) => $q->where('status', 'active')->limit(1)])
                 ->withCount(['tilawat as tilawat_count' => fn ($q) => $q->where('status', 'active')])
-                ->orderBy('sort_order')->latest()->take(8)->get(),
+                ->orderBy('sort_order')->latest()->orderBy('id')->take(8)->get(),
         ]);
 
         return view('pages.home', [
@@ -60,6 +60,7 @@ class HomeController extends Controller
             ->where('status', 'active')
             ->whereIn('qari_id', $followedIds)
             ->latest()
+            ->orderBy('id')
             ->take(12)
             ->get();
     }
@@ -72,6 +73,7 @@ class HomeController extends Controller
             ->selectRaw('COUNT(*) as plays')
             ->groupBy('tilawa_id')
             ->orderByDesc('plays')
+            ->orderBy('tilawa_id')
             ->limit(12)
             ->pluck('tilawa_id');
 

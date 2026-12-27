@@ -40,7 +40,7 @@ class SurahTilawat extends Component
             default => $query->orderByDesc('likes_count'),
         };
 
-        $rows = $query->take($this->perPage + 1)->get();
+        $rows = $query->orderBy('id')->take($this->perPage + 1)->get();
         $hasMore = $rows->count() > $this->perPage;
         $tilawat = $rows->take($this->perPage);
 

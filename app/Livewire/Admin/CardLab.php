@@ -46,6 +46,7 @@ class CardLab extends Component
             ->when(! Auth::user()->hasRole('admin'), fn ($q) => $q->where('uploaded_by', Auth::id()))
             ->with('qari')
             ->latest()
+            ->orderBy('id')
             ->limit(50)
             ->get();
     }

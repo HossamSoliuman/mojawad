@@ -33,6 +33,7 @@ class ShortController extends Controller
             ->when($request->status, fn ($q) => $q->where('status', $request->status))
             ->orderBy('sort_order')
             ->latest()
+            ->orderBy('id')
             ->paginate(15)
             ->withQueryString();
 

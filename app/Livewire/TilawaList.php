@@ -66,7 +66,7 @@ class TilawaList extends Component
             default => $query->latest(),
         };
 
-        $rows = $query->take($this->perPage + 1)->get();
+        $rows = $query->orderBy('id')->take($this->perPage + 1)->get();
         $hasMore = $rows->count() > $this->perPage;
         $tilawat = $rows->take($this->perPage);
 

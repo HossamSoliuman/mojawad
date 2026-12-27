@@ -52,7 +52,7 @@ class QariList extends Component
         };
 
         // Fetch one extra to know if more exist
-        $rows = $query->take($this->perPage + 1)->get();
+        $rows = $query->orderBy('id')->take($this->perPage + 1)->get();
         $hasMore = $rows->count() > $this->perPage;
         $qaris = $rows->take($this->perPage);
 

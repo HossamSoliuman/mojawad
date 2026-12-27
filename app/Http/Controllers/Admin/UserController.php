@@ -19,16 +19,17 @@ class UserController extends Controller
                 ->orWhereLike('email', '%'.$request->search.'%')))
             ->when($request->role, fn ($q) => $q->whereHas('roles', fn ($sub) => $sub->where('name', $request->role)))
             ->latest()
+            ->orderBy('id')
             ->paginate(15)
             ->withQueryString();
-        $roles = Role::all();
+        $roles = Role::query()->orderBy('id')->get();
 
         return view('admin.users.index', compact('users', 'roles'));
     }
 
     public function create()
     {
-        $roles = Role::all();
+        $roles = Role::query()->orderBy('id')->get();
 
         return view('admin.users.create', compact('roles'));
     }

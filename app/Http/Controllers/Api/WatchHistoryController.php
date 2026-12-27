@@ -22,6 +22,7 @@ class WatchHistoryController extends Controller
             ->with('tilawa.qari')
             ->whereHas('tilawa', fn ($q) => $q->where('status', 'active'))
             ->orderByDesc('last_watched_at')
+            ->orderBy('id')
             ->take(20)
             ->get()
             ->map(fn (WatchHistory $h): array => $h->tilawa->playerPayload() + [
