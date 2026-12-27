@@ -198,7 +198,10 @@ class VideoCardService
         }
     }
 
-    protected function browsershot(string $html): Browsershot
+    /**
+     * A headless Chrome capture of the markup, on the configured browser.
+     */
+    public function browsershot(string $html): Browsershot
     {
         $shot = Browsershot::html($html);
         $chromePath = config('publishing.browsershot.chrome_path');

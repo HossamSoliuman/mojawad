@@ -8,7 +8,6 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\Str;
 use RuntimeException;
-use Spatie\Browsershot\Browsershot;
 use Throwable;
 
 class BrandCoverService
@@ -46,7 +45,7 @@ class BrandCoverService
         try {
             $size = (int) config('publishing.cover.size');
 
-            Browsershot::html($this->html($tilawa))
+            app(VideoCardService::class)->browsershot($this->html($tilawa))
                 ->windowSize($size, $size)
                 ->deviceScaleFactor(1)
                 ->waitUntilNetworkIdle()
@@ -55,6 +54,8 @@ class BrandCoverService
 
             return is_file($outAbs);
         } catch (Throwable $e) {
+            report($e);
+
             return false;
         }
     }
