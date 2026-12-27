@@ -501,7 +501,7 @@
                             <i class="far fa-calendar-check"></i>
                             <div>
                                 <strong>{{ $desk->dayLabel($slot) }} · {{ $slot->translatedFormat('j F') }} · {{ $slot->translatedFormat('g:i A') }}</strong>
-                                <span>{{ __('Its planned slot. Schedule it on each platform for this time.') }}</span>
+                                <span>{{ $this->channels->contains('auto_post', true) ? __('Its planned slot. It goes out on Facebook by itself.') : __('Its planned slot. Schedule it on each platform for this time.') }}</span>
                             </div>
                         </div>
                     @endif

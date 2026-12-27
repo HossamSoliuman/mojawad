@@ -627,7 +627,7 @@
                                 <i class="far fa-calendar-check"></i>
                                 <div>
                                     <strong>{{ $desk->dayLabel($slot) }} · {{ $slot->translatedFormat('j F') }} · {{ $slot->translatedFormat('g:i A') }}</strong>
-                                    <span>{{ __('Its planned slot. Schedule it on each platform for this time.') }}</span>
+                                    <span>{{ $this->channels->contains('auto_post', true) ? __('Its planned slot. It goes out on Facebook by itself.') : __('Its planned slot. Schedule it on each platform for this time.') }}</span>
                                 </div>
                             </div>
                         @endif
@@ -700,10 +700,24 @@
                                                 <input type="url" wire:model="links.{{ $channel->key }}" placeholder="{{ __('Paste the link') }}" class="cb-input" aria-label="{{ __('Link') }}">
                                                 <button type="button" class="btn btn-ghost btn-sm" wire:click="saveLink('{{ $channel->key }}')">{{ __('Save') }}</button>
                                             @endif
-                                            <button type="button" class="btn-icon" wire:click="unmarkPosted('{{ $channel->key }}')" title="{{ __('Undo') }}" aria-label="{{ __('Undo') }}"><i class="fas fa-rotate-left"></i></button>
+                                            @unless($delivery->isSentByApp())
+                                                <button type="button" class="btn-icon" wire:click="unmarkPosted('{{ $channel->key }}')" title="{{ __('Undo') }}" aria-label="{{ __('Undo') }}"><i class="fas fa-rotate-left"></i></button>
+                                            @endunless
                                         </div>
                                         @error("links.{$channel->key}")<p class="cb-err">{{ $message }}</p>@enderror
+                                    @elseif($delivery?->status === 'processing')
+                                        <p class="cb-ch-note">{{ __('Being uploaded now.') }}</p>
+                                    @elseif($channel->auto_post && $channelState === 'idle' && in_array($item->stage, ['ready', 'scheduled'], true))
+                                        <p class="cb-ch-note">{{ __('Goes out by itself.') }}</p>
                                     @else
+                                        @if($channelState === 'failed')
+                                            <p class="cb-err">{{ \Illuminate\Support\Str::limit((string) $delivery->error, 400) }}</p>
+                                            @if($channel->auto_post)
+                                                <button type="button" class="btn btn-primary btn-sm" wire:click="retryDelivery('{{ $channel->key }}')" wire:loading.attr="disabled" wire:target="retryDelivery">
+                                                    <i class="fas fa-rotate-right"></i> {{ __('Send it again') }}
+                                                </button>
+                                            @endif
+                                        @endif
                                         @if(isset($uploadLinks[$channel->key]))
                                             <a href="{{ $uploadLinks[$channel->key] }}" target="_blank" rel="noopener" class="cb-ch-link"><i class="fas fa-arrow-up-from-bracket"></i> {{ __('Open the upload page') }}</a>
                                         @endif

@@ -4,6 +4,8 @@ namespace App\Livewire\Admin;
 
 use App\Models\Channel;
 use App\Models\ContentItem;
+use App\Services\FacebookAutoPoster;
+use App\Services\FacebookPublisher;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\Rule;
@@ -52,6 +54,32 @@ class ChannelSettings extends Component
         $this->dispatch('admin-toast', message: $channel->is_active ? __(':name is on.', ['name' => $channel->name]) : __(':name is off.', ['name' => $channel->name]), tone: 'success');
     }
 
+    /**
+     * Send approved content to the channel by itself, or stop. Only Facebook
+     * can take it, and only while its page connection works.
+     */
+    public function toggleAutoPost(int $channelId, FacebookAutoPoster $poster): void
+    {
+        $channel = Channel::query()->where('key', 'facebook')->findOrFail($channelId);
+
+        if (! $channel->auto_post) {
+            $problem = FacebookPublisher::enabled()
+                ? $poster->checkConnection()
+                : __('Add the Facebook page id and access token before publishing.');
+
+            if ($problem !== null) {
+                $this->dispatch('admin-toast', message: $problem, tone: 'error');
+
+                return;
+            }
+        }
+
+        $channel->update(['auto_post' => ! $channel->auto_post]);
+
+        unset($this->channels);
+        $this->dispatch('admin-toast', message: $channel->auto_post ? __('Auto posting is on.') : __('Auto posting is off.'), tone: 'success');
+    }
+
     public function save(int $channelId): void
     {
         $channel = Channel::query()->findOrFail($channelId);
@@ -80,6 +108,8 @@ class ChannelSettings extends Component
 
     public function render(): View
     {
-        return view('livewire.admin.channel-settings');
+        return view('livewire.admin.channel-settings', [
+            'facebookProblem' => FacebookAutoPoster::problem(),
+        ]);
     }
 }

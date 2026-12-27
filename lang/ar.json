@@ -1503,5 +1503,16 @@
     "Draw the chosen word over its sound, or move its edges": "ارسم الكلمة المختارة فوق صوتها، أو حرّك طرفيها",
     "Before or after the chosen word: its nearest edge moves there": "قبل الكلمة المختارة أو بعدها: ينتقل أقرب طرفيها إلى هناك",
     "Hear the chosen word": "اسمع الكلمة المختارة",
-    "Start a new line after the chosen word, or join it back": "ابدأ سطرًا جديدًا بعد الكلمة المختارة، أو صِلها من جديد"
+    "Start a new line after the chosen word, or join it back": "ابدأ سطرًا جديدًا بعد الكلمة المختارة، أو صِلها من جديد",
+    "Post approved content automatically": "نشر المحتوى المعتمد تلقائيًا",
+    "Auto posting is on.": "تم تشغيل النشر التلقائي.",
+    "Auto posting is off.": "تم إيقاف النشر التلقائي.",
+    "Posting is on hold. Facebook answered: :error": "النشر متوقف مؤقتًا. رد فيسبوك: :error",
+    "Facebook could not be reached.": "تعذر الوصول إلى فيسبوك.",
+    "The upload was cut off. Check the page before trying again.": "انقطع الرفع. راجع الصفحة قبل المحاولة من جديد.",
+    "It goes out at its next slot.": "سيُنشر في موعده القادم.",
+    "Its planned slot. It goes out on Facebook by itself.": "موعده المخطط. يُنشر على فيسبوك تلقائيًا.",
+    "Being uploaded now.": "يُرفع الآن.",
+    "Goes out by itself.": "يُنشر تلقائيًا.",
+    "Send it again": "أرسله من جديد"
 }

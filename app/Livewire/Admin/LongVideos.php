@@ -283,7 +283,7 @@ class LongVideos extends Component
 
         return match ($this->stage) {
             'ready' => $query->get()
-                ->sortBy(fn (ContentItem $item) => $this->plannedSlots->get($item->subject_id)['at'] ?? CarbonImmutable::maxValue())
+                ->sortBy(fn (ContentItem $item) => [$item->deliveries->contains('status', 'failed') ? 0 : 1, $this->plannedSlots->get($item->subject_id)['at'] ?? CarbonImmutable::create(9999)])
                 ->values()
                 ->take($this->limit + 1),
             'scheduled' => $query->get()
@@ -828,6 +828,21 @@ class LongVideos extends Component
         $done = $actions->unmarkPosted($item, $channel);
 
         $this->toast($done ? __('Undone.') : __('That is not possible at this stage.'), $done ? 'success' : 'error');
+
+        if ($done) {
+            $this->open($item->id, keepStage: true);
+        }
+    }
+
+    /**
+     * Clear a failed upload, so the piece gets a slot and is sent again.
+     */
+    public function retryDelivery(string $channel, ContentActions $actions): void
+    {
+        $item = $this->item((int) $this->openId);
+        $done = $actions->retryDelivery($item, $channel);
+
+        $this->toast($done ? __('It goes out at its next slot.') : __('That is not possible at this stage.'), $done ? 'success' : 'error');
 
         if ($done) {
             $this->open($item->id, keepStage: true);

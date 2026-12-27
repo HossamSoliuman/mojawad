@@ -5,7 +5,7 @@
                 <span class="chs-icon chs-icon--{{ $channel->key }}"><i class="{{ $channel->icon() }}"></i></span>
                 <div class="chs-name">
                     <h2>{{ $channel->name }}</h2>
-                    <span class="cb-pill {{ $channel->isAuto() ? 'cb-pill--live' : '' }}">{{ $channel->isAuto() ? __('Automatic') : __('Posted by hand') }}</span>
+                    <span class="cb-pill {{ $channel->isAuto() || $channel->auto_post ? 'cb-pill--live' : '' }}">{{ $channel->isAuto() || $channel->auto_post ? __('Automatic') : __('Posted by hand') }}</span>
                 </div>
                 <button type="button" role="switch" aria-checked="{{ $channel->is_active ? 'true' : 'false' }}"
                         aria-label="{{ $channel->is_active ? __('Turn off') : __('Turn on') }}: {{ $channel->name }}"
@@ -19,6 +19,20 @@
                 <div><dt>{{ __('Posted') }}</dt><dd>{{ number_format($channel->posted_count) }}</dd></div>
                 <div><dt>{{ __('Booked') }}</dt><dd>{{ number_format($channel->booked_count) }}</dd></div>
             </dl>
+
+            @if($channel->key === 'facebook')
+                <div class="chs-auto">
+                    <span id="chs-auto-{{ $channel->id }}">{{ __('Post approved content automatically') }}</span>
+                    <button type="button" role="switch" aria-checked="{{ $channel->auto_post ? 'true' : 'false' }}" aria-labelledby="chs-auto-{{ $channel->id }}"
+                            class="status-toggle {{ $channel->auto_post ? 'is-on' : '' }}" wire:click="toggleAutoPost({{ $channel->id }})" wire:loading.attr="disabled" wire:target="toggleAutoPost">
+                        <span class="status-toggle-track"><span class="status-toggle-knob"></span></span>
+                        <span>{{ $channel->auto_post ? __('On') : __('Off') }}</span>
+                    </button>
+                </div>
+                @if($channel->auto_post && $facebookProblem)
+                    <p class="cb-err">{{ __('Posting is on hold. Facebook answered: :error', ['error' => $facebookProblem]) }}</p>
+                @endif
+            @endif
 
             <form wire:submit="save({{ $channel->id }})" class="chs-form">
                 <fieldset class="chs-types">

@@ -3776,6 +3776,9 @@ body.adm .chs-stats div { padding: .5rem .7rem; border-radius: 10px; background:
 body.adm .chs-stats dt { font-size: .72rem; color: var(--text3); }
 body.adm .chs-stats dd { margin: 0; font-size: 1.05rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 
+body.adm .chs-auto { display: flex; align-items: center; justify-content: space-between; gap: .75rem; font-size: .82rem; font-weight: 600; color: var(--text2); }
+body.adm .chs-auto .status-toggle { width: auto; flex-shrink: 0; }
+
 body.adm .chs-form { display: flex; flex-direction: column; gap: .6rem; }
 body.adm .chs-types { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0; padding: 0; border: 0; }
 body.adm .chs-types legend { width: 100%; margin-bottom: .35rem; font-size: .76rem; font-weight: 600; color: var(--text2); }
