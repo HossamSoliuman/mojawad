@@ -10,6 +10,7 @@ use App\Services\ContentActions;
 use App\Services\ContentSpine;
 use App\Services\LongVideoDesk;
 use App\Services\PublishingPipeline;
+use App\Services\RecitationSuggester;
 use App\Services\VideoCardService;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
@@ -48,12 +49,6 @@ class LongVideos extends Component
 
     /** How many recitations a suggestion picks: a week of daily posts. */
     public const SUGGEST = 7;
-
-    /** The most picks one qari gets in a suggestion, while others are left. */
-    private const SUGGEST_PER_QARI = 2;
-
-    /** Long video stages that are still on their way out. */
-    private const QUEUED = ['make', 'failed', 'review', 'ready', 'scheduled'];
 
     private const PAGE = 24;
 
@@ -223,7 +218,7 @@ class LongVideos extends Component
             ->groupBy('qari_id')
             ->pluck('total', 'qari_id');
 
-        $queued = $this->queuedPerQari();
+        $queued = app(RecitationSuggester::class)->queuedPerQari('long_video');
         $ids = $pickable->keys()->when($this->qari, fn (Collection $ids, int $qari) => $ids->push($qari));
 
         return Qari::query()
@@ -539,56 +534,10 @@ class LongVideos extends Component
      * than two while others are left, and a surah with no long video yet is
      * preferred. Longest waiting first.
      */
-    public function suggestPicks(): void
+    public function suggestPicks(RecitationSuggester $suggester): void
     {
         $picked = $this->ids($this->picked);
-
-        $pools = $this->pickQuery()
-            ->whereNotIn('id', $picked)
-            ->oldest()
-            ->oldest('id')
-            ->get(['id', 'qari_id', 'surah_number'])
-            ->groupBy('qari_id');
-
-        $load = $this->queuedPerQari();
-
-        foreach (Tilawa::query()->whereIn('id', $picked)->pluck('qari_id') as $qariId) {
-            $load[$qariId] = ($load[$qariId] ?? 0) + 1;
-        }
-
-        $usedSurahs = Tilawa::query()
-            ->where(fn (Builder $q) => $q->whereNotNull('production_stage')->orWhereIn('id', $picked))
-            ->whereNotNull('surah_number')
-            ->pluck('surah_number')
-            ->flip()
-            ->all();
-
-        $rank = $this->qaris->pluck('id')->flip();
-        $added = [];
-        $taken = [];
-
-        while (count($added) < self::SUGGEST && $pools->isNotEmpty()) {
-            $open = $pools->keys()->filter(fn ($id) => ($taken[$id] ?? 0) < self::SUGGEST_PER_QARI);
-            $qariId = ($open->isEmpty() ? $pools->keys() : $open)->sortBy(fn ($id) => [$load[$id] ?? 0, $rank[$id] ?? PHP_INT_MAX])->first();
-            $taken[$qariId] = ($taken[$qariId] ?? 0) + 1;
-            $pool = $pools->get($qariId);
-            $choice = $pool->first(fn (Tilawa $tilawa) => ! isset($usedSurahs[$tilawa->surah_number])) ?? $pool->first();
-
-            $added[] = $choice->id;
-            $load[$qariId] = ($load[$qariId] ?? 0) + 1;
-
-            if ($choice->surah_number !== null) {
-                $usedSurahs[$choice->surah_number] = true;
-            }
-
-            $rest = $pool->reject(fn (Tilawa $tilawa) => $tilawa->id === $choice->id)->values();
-
-            if ($rest->isEmpty()) {
-                $pools->forget($qariId);
-            } else {
-                $pools->put($qariId, $rest);
-            }
-        }
+        $added = $suggester->longVideos($this->pickQuery(), self::SUGGEST, $picked);
 
         $this->picked = array_values(array_merge($picked, $added));
         $this->toast(
@@ -984,9 +933,7 @@ class LongVideos extends Component
     {
         $needle = trim($this->search);
 
-        return Tilawa::query()
-            ->whereNull('production_stage')
-            ->whereDoesntHave('longVideo')
+        return app(RecitationSuggester::class)->longVideoPool()
             ->when($byQari && $this->qari, fn (Builder $q) => $q->where('qari_id', $this->qari))
             ->when($needle !== '', fn (Builder $q) => $q->where(function (Builder $q) use ($needle): void {
                 $q->whereLike('title_ar', "%{$needle}%")
@@ -1004,24 +951,6 @@ class LongVideos extends Component
         return $this->itemQuery()
             ->inStage('make')
             ->whereHasMorph('subject', [Tilawa::class], fn (Builder $q) => $q->where('brand_status', 'none'));
-    }
-
-    /**
-     * How many long videos of each qari are still on their way out.
-     *
-     * @return array<int, int>
-     */
-    private function queuedPerQari(): array
-    {
-        return ContentItem::query()
-            ->ofType('long_video')
-            ->whereIn('stage', self::QUEUED)
-            ->whereNotNull('qari_id')
-            ->selectRaw('qari_id, count(*) as total')
-            ->groupBy('qari_id')
-            ->pluck('total', 'qari_id')
-            ->map(fn ($total) => (int) $total)
-            ->all();
     }
 
     /**

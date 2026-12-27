@@ -10,6 +10,7 @@ use App\Models\VideoClip;
 use App\Services\AutoShortQueue;
 use App\Services\ContentActions;
 use App\Services\ContentSpine;
+use App\Services\RecitationSuggester;
 use App\Services\ShortDesk;
 use App\Services\ShortDrafts;
 use Carbon\CarbonImmutable;
@@ -46,12 +47,6 @@ class Shorts extends Component
 
     /** @var list<string> */
     public const SORTS = ['fewest', 'played', 'newest', 'longest', 'mushaf'];
-
-    /** The most picks one qari gets in a suggestion, while others are left. */
-    private const SUGGEST_PER_QARI = 3;
-
-    /** Short stages that are still on their way out. */
-    private const QUEUED = ['make', 'failed', 'review', 'ready', 'scheduled'];
 
     private const PAGE = 24;
 
@@ -250,7 +245,7 @@ class Shorts extends Component
             ->groupBy('qari_id')
             ->pluck('total', 'qari_id');
 
-        $queued = $this->queuedPerQari();
+        $queued = app(RecitationSuggester::class)->queuedPerQari('short');
         $ids = $pickable->keys()->when($this->qari, fn (Collection $ids, int $qari) => $ids->push($qari));
 
         return Qari::query()
@@ -599,60 +594,10 @@ class Shorts extends Component
      * three while others are left, recitations with no short yet come first
      * and a surah not cut into a short yet is preferred. Most played first.
      */
-    public function suggestPicks(): void
+    public function suggestPicks(RecitationSuggester $suggester): void
     {
         $picked = $this->ids($this->picked);
-
-        $pools = $this->pickQuery()
-            ->whereNotIn('id', $picked)
-            ->select(['id', 'qari_id', 'surah_number'])
-            ->withCount('clips')
-            ->orderBy('clips_count')
-            ->orderByDesc('plays_count')
-            ->orderBy('id')
-            ->get()
-            ->groupBy('qari_id');
-
-        $load = $this->queuedPerQari();
-
-        foreach (Tilawa::query()->whereIn('id', $picked)->pluck('qari_id') as $qariId) {
-            $load[$qariId] = ($load[$qariId] ?? 0) + 1;
-        }
-
-        $usedSurahs = Tilawa::query()
-            ->where(fn (Builder $q) => $q->whereHas('clips')->orWhereIn('id', $picked))
-            ->whereNotNull('surah_number')
-            ->pluck('surah_number')
-            ->flip()
-            ->all();
-
-        $rank = $this->qaris->pluck('id')->flip();
-        $added = [];
-        $taken = [];
-
-        while (count($added) < self::weekOfShorts() && $pools->isNotEmpty()) {
-            $open = $pools->keys()->filter(fn ($id) => ($taken[$id] ?? 0) < self::SUGGEST_PER_QARI);
-            $qariId = ($open->isEmpty() ? $pools->keys() : $open)->sortBy(fn ($id) => [$load[$id] ?? 0, $rank[$id] ?? PHP_INT_MAX])->first();
-            $taken[$qariId] = ($taken[$qariId] ?? 0) + 1;
-            $pool = $pools->get($qariId);
-            $fewest = $pool->min('clips_count');
-            $choice = $pool->first(fn (Tilawa $tilawa) => $tilawa->clips_count === $fewest && ! isset($usedSurahs[$tilawa->surah_number])) ?? $pool->first();
-
-            $added[] = $choice->id;
-            $load[$qariId] = ($load[$qariId] ?? 0) + 1;
-
-            if ($choice->surah_number !== null) {
-                $usedSurahs[$choice->surah_number] = true;
-            }
-
-            $rest = $pool->reject(fn (Tilawa $tilawa) => $tilawa->id === $choice->id)->values();
-
-            if ($rest->isEmpty()) {
-                $pools->forget($qariId);
-            } else {
-                $pools->put($qariId, $rest);
-            }
-        }
+        $added = $suggester->shorts($this->pickQuery(), self::weekOfShorts(), $picked);
 
         $this->picked = array_values(array_merge($picked, $added));
         $this->toast(
@@ -1075,32 +1020,12 @@ class Shorts extends Component
     {
         $needle = trim($this->search);
 
-        return Tilawa::query()
-            ->where('status', 'active')
-            ->where('duration', '>=', AutoShortQueue::MIN_TILAWA_SECONDS)
+        return app(RecitationSuggester::class)->shortPool()
             ->when($byQari && $this->qari, fn (Builder $q) => $q->where('qari_id', $this->qari))
             ->when($needle !== '', fn (Builder $q) => $q->where(function (Builder $q) use ($needle): void {
                 $q->whereLike('title_ar', "%{$needle}%")
                     ->orWhereHas('qari', fn (Builder $q) => $q->whereLike('name_ar', "%{$needle}%")->orWhereLike('name_en', "%{$needle}%"));
             }));
-    }
-
-    /**
-     * How many shorts of each qari are still on their way out.
-     *
-     * @return array<int, int>
-     */
-    private function queuedPerQari(): array
-    {
-        return ContentItem::query()
-            ->ofType('short')
-            ->whereIn('stage', self::QUEUED)
-            ->whereNotNull('qari_id')
-            ->selectRaw('qari_id, count(*) as total')
-            ->groupBy('qari_id')
-            ->pluck('total', 'qari_id')
-            ->map(fn ($total) => (int) $total)
-            ->all();
     }
 
     private function defaultStage(): string
