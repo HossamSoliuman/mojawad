@@ -92,14 +92,16 @@ class CardVideoRenderer
 
     /**
      * The still card at the video size, with the ayah subtitles burned in
-     * when the recitation has them.
+     * when the recitation has them. The card is decoded once and that frame
+     * repeated, which is several times faster than reading it for every frame.
      */
     public function filterComplex(?string $subtitleAbs): string
     {
         $w = (int) config('publishing.video.width');
         $h = (int) config('publishing.video.height');
+        $fps = (int) config('publishing.video.fps');
 
-        $filters = ["[1:v]scale={$w}:{$h},setsar=1[card]"];
+        $filters = ["[1:v]scale={$w}:{$h},setsar=1,format=yuv420p,trim=end_frame=1,loop=loop=-1:size=1:start=0,setpts=N/{$fps}/TB[card]"];
         $base = '[card]';
 
         if ($subtitleAbs !== null) {
