@@ -12,7 +12,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /**
  * A place finished content goes out to: the site, a social platform or the
  * podcast feed. `accepts` lists the content types it takes; `mode` says
- * whether posts go out by hand (with a copy kit) or automatically.
+ * whether posts go out by hand (with a copy kit) or automatically. A manual
+ * channel with `auto_post` on also gets its approved content sent to it.
  */
 class Channel extends Model
 {
@@ -35,6 +36,7 @@ class Channel extends Model
         'key',
         'name',
         'mode',
+        'auto_post',
         'is_active',
         'accepts',
         'handle',
@@ -45,6 +47,7 @@ class Channel extends Model
     protected function casts(): array
     {
         return [
+            'auto_post' => 'boolean',
             'is_active' => 'boolean',
             'accepts' => 'array',
         ];
