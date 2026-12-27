@@ -32,7 +32,7 @@ use Illuminate\Support\Facades\Route;
 // ── Public ──────────────────────────────────────────────────────────────
 Route::get('/', HomeController::class)->name('home');
 Route::get('/prayer-times', PrayerTimesController::class)->name('prayer-times')->middleware('throttle:30,1');
-Route::post('/shorts/{short}/view', ShortViewController::class)->name('shorts.view');
+Route::post('/shorts/{short}/view', ShortViewController::class)->whereNumber('short')->name('shorts.view');
 
 // Podcast RSS feed pulled by Spotify & Anghami — submit this URL to each once.
 Route::get('/podcast/feed.xml', [PodcastFeedController::class, 'feed'])->name('podcast.feed');
@@ -69,7 +69,7 @@ Route::middleware('auth')->group(function () {
 });
 
 // ── AJAX API ─────────────────────────────────────────────────────────────
-Route::middleware('auth')->prefix('api')->group(function () {
+Route::middleware('auth')->prefix('api')->whereNumber(['tilawa', 'qari'])->group(function () {
     Route::get('/likes/ids', [LikeController::class,        'ids'])->name('api.likes.ids');
     Route::get('/like/{tilawa}', [LikeController::class,    'status'])->name('api.like.status');
     Route::post('/like/{tilawa}', [LikeController::class,   'toggle'])->name('api.like');
@@ -93,10 +93,11 @@ Route::middleware('auth')->prefix('api')->group(function () {
 });
 Route::get('/api/search', SearchController::class)->name('api.search');
 Route::post('/api/play/{tilawa}', [PlayController::class, 'increment'])
-    ->name('api.play')->middleware('throttle:60,1');
+    ->whereNumber('tilawa')->name('api.play')->middleware('throttle:60,1');
 
 // ── Admin ────────────────────────────────────────────────────────────────
-Route::prefix('admin')->name('admin.')->middleware(['auth'])->group(function () {
+Route::prefix('admin')->name('admin.')->middleware(['auth'])
+    ->whereNumber(['tilawa', 'qari', 'short', 'clip', 'source', 'post', 'user'])->group(function () {
 
     // ── Content management (admins & creators) ────────────────────────────
     Route::middleware('role:admin|creator')->group(function () {
