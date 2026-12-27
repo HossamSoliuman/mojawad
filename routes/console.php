@@ -1,6 +1,7 @@
 <?php
 
 use App\Console\Commands\CleanTmpUploads;
+use App\Console\Commands\MakeDailyContent;
 use App\Services\ContentSpine;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -15,6 +16,11 @@ Schedule::command(CleanTmpUploads::class)->hourly();
 Schedule::call(fn () => app(ContentSpine::class)->settleDue())
     ->name('content:settle-due')
     ->everyFiveMinutes();
+
+Schedule::command(MakeDailyContent::class)
+    ->dailyAt(config('publishing.daily.time'))
+    ->timezone(config('publishing.daily.timezone'))
+    ->when(fn (): bool => config('publishing.daily.enabled'));
 
 /*
  * Facebook publishing is no longer scheduled: posts go out by hand from the
