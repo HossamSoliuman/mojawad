@@ -1,5 +1,6 @@
 <?php
 
+use App\Console\Commands\AutoPostToFacebook;
 use App\Console\Commands\CleanTmpUploads;
 use App\Console\Commands\MakeDailyContent;
 use App\Services\ContentSpine;
@@ -23,7 +24,11 @@ Schedule::command(MakeDailyContent::class)
     ->when(fn (): bool => config('publishing.daily.enabled'));
 
 /*
- * Facebook publishing is no longer scheduled: posts go out by hand from the
- * publishing workspace. The `facebook:publish-due` command is still there to
- * be run manually if the automatic queue is ever brought back.
+ * Runs in its own process, not on the queue, so a long render never makes a
+ * post miss its slot. Does nothing until auto posting is switched on for
+ * Facebook on the Channels page.
  */
+Schedule::command(AutoPostToFacebook::class)
+    ->everyFiveMinutes()
+    ->withoutOverlapping(60)
+    ->runInBackground();
