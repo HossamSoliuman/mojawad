@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Exceptions\FacebookPublishException;
 use App\Models\FacebookPost;
+use App\Support\FacebookSchedule;
+use Carbon\CarbonInterface;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
@@ -26,9 +28,12 @@ class FacebookPostPublisher
     }
 
     /**
-     * @return array{id: string, url: string}
+     * Publish a post, or hand it to Facebook to hold until its time. The
+     * returned `goes_live_at` is null when it went live at once.
+     *
+     * @return array{id: string, url: string, goes_live_at: ?CarbonInterface}
      */
-    public function publish(FacebookPost $post): array
+    public function publish(FacebookPost $post, ?CarbonInterface $goesLiveAt = null): array
     {
         $message = $post->publishText('facebook');
 
@@ -36,9 +41,16 @@ class FacebookPostPublisher
             throw new RuntimeException('The post has no copy to publish.');
         }
 
-        return $this->read($post->hasImage()
-            ? $this->postPhoto($post, $message)
-            : $this->postMessage($message));
+        $held = FacebookSchedule::canHold($goesLiveAt);
+        $timing = $held
+            ? ['published' => 'false', 'unpublished_content_type' => 'SCHEDULED', 'scheduled_publish_time' => $goesLiveAt->getTimestamp()]
+            : [];
+
+        $result = $this->read($post->hasImage()
+            ? $this->postPhoto($post, $message, $timing)
+            : $this->postMessage($message, $timing));
+
+        return $result + ['goes_live_at' => $held ? $goesLiveAt : null];
     }
 
     /**
@@ -110,22 +122,28 @@ class FacebookPostPublisher
         }
     }
 
-    private function postPhoto(FacebookPost $post, string $message): Response
+    /**
+     * @param  array<string, string|int>  $timing
+     */
+    private function postPhoto(FacebookPost $post, string $message, array $timing = []): Response
     {
         $image = $post->imagePath();
 
         return $this->request()
             ->attach('source', (string) file_get_contents($image), basename($image))
-            ->post($this->endpoint('photos'), [
+            ->post($this->endpoint('photos'), $timing + [
                 'access_token' => $this->token(),
                 'message' => $message,
                 'published' => 'true',
             ]);
     }
 
-    private function postMessage(string $message): Response
+    /**
+     * @param  array<string, string|int>  $timing
+     */
+    private function postMessage(string $message, array $timing = []): Response
     {
-        return $this->request()->asForm()->post($this->endpoint('feed'), [
+        return $this->request()->asForm()->post($this->endpoint('feed'), $timing + [
             'access_token' => $this->token(),
             'message' => $message,
         ]);

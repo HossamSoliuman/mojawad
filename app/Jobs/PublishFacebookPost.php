@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Exceptions\FacebookPublishException;
 use App\Models\FacebookPost;
 use App\Services\FacebookPostPublisher;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Str;
@@ -21,7 +22,10 @@ class PublishFacebookPost implements ShouldQueue
      */
     public int $tries = 1;
 
-    public function __construct(public int $postId) {}
+    /**
+     * @param  int|null  $goesLiveAt  when Facebook should show the post, or null for at once
+     */
+    public function __construct(public int $postId, public ?int $goesLiveAt = null) {}
 
     public function handle(FacebookPostPublisher $publisher): void
     {
@@ -39,11 +43,11 @@ class PublishFacebookPost implements ShouldQueue
 
         $post->update(['publish_attempted_at' => now(), 'publish_error' => null]);
 
-        $result = $publisher->publish($post);
+        $result = $publisher->publish($post, $this->goesLiveAt === null ? null : CarbonImmutable::createFromTimestampUTC($this->goesLiveAt));
 
         $post->update([
             'status' => 'published',
-            'published_at' => now(),
+            'published_at' => $result['goes_live_at'] ?? now(),
             'external_id' => $result['id'],
             'external_url' => $result['url'],
             'publish_error' => null,
