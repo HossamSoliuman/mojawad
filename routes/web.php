@@ -96,7 +96,7 @@ Route::post('/api/play/{tilawa}', [PlayController::class, 'increment'])
     ->whereNumber('tilawa')->name('api.play')->middleware('throttle:60,1');
 
 // ── Admin ────────────────────────────────────────────────────────────────
-Route::prefix('admin')->name('admin.')->middleware(['auth'])->whereNumber(['tilawa', 'qari', 'short', 'clip', 'source', 'post', 'user'])->group(function () {
+Route::prefix('admin')->name('admin.')->middleware(['auth'])->whereNumber(['tilawa', 'short', 'clip', 'source', 'post', 'user'])->group(function () {
 
     // ── Content management (admins & creators) ────────────────────────────
     Route::middleware('role:admin|creator')->group(function () {
