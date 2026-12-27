@@ -246,7 +246,7 @@ class Posts extends Component
             'make' => $query->inStage('make')->orderByRaw('stage_changed_at desc nulls last')->orderByDesc('id')->limit($this->limit + 1)->get(),
             'review' => $query->inStage('review')->orderByRaw('stage_changed_at asc nulls first')->orderBy('id')->limit($this->limit + 1)->get(),
             'ready' => $query->whereIn('stage', ['ready', 'failed'])->get()
-                ->sortBy(fn (ContentItem $item) => [$item->stage === 'failed' ? 0 : 1, $this->plannedSlots->get($item->id) ?? CarbonImmutable::maxValue()])
+                ->sortBy(fn (ContentItem $item) => [$item->stage === 'failed' ? 0 : 1, $this->plannedSlots->get($item->id) ?? CarbonImmutable::create(9999)])
                 ->values()
                 ->take($this->limit + 1),
             'scheduled' => $query->inStage('scheduled')->get()
