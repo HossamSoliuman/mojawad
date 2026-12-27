@@ -1070,10 +1070,10 @@ class Posts extends Component
             ->whereHasMorph('subject', [FacebookPost::class], function (Builder $q) use ($needle): void {
                 $q->when($this->categoryFilter !== '', fn (Builder $q) => $q->forCategory($this->categoryFilter))
                     ->when($needle !== '', fn (Builder $q) => $q->where(fn (Builder $q) => $q
-                        ->where('title', 'like', "%{$needle}%")
-                        ->orWhere('hook', 'like', "%{$needle}%")
-                        ->orWhere('body', 'like', "%{$needle}%")
-                        ->orWhere('hashtags', 'like', "%{$needle}%")));
+                        ->whereLike('title', "%{$needle}%")
+                        ->orWhereLike('hook', "%{$needle}%")
+                        ->orWhereLike('body', "%{$needle}%")
+                        ->orWhereLike('hashtags', "%{$needle}%")));
             });
     }
 

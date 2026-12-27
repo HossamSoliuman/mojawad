@@ -260,10 +260,10 @@ class FacebookCampaign extends Component
             ->when($needle !== '', function ($query) use ($needle): void {
                 $query->where(function ($query) use ($needle): void {
                     $query
-                        ->where('title', 'like', "%{$needle}%")
-                        ->orWhere('hook', 'like', "%{$needle}%")
-                        ->orWhere('body', 'like', "%{$needle}%")
-                        ->orWhere('hashtags', 'like', "%{$needle}%");
+                        ->whereLike('title', "%{$needle}%")
+                        ->orWhereLike('hook', "%{$needle}%")
+                        ->orWhereLike('body', "%{$needle}%")
+                        ->orWhereLike('hashtags', "%{$needle}%");
                 });
             })
             ->orderByRaw("case status when 'scheduled' then 1 when 'ready' then 2 when 'draft' then 3 when 'published' then 4 else 5 end")

@@ -21,7 +21,7 @@ class QariController extends Controller
     {
         $qaris = Qari::withCount('tilawat')
             ->when(! Auth::user()->hasRole('admin'), fn ($q) => $q->where('created_by', Auth::id()))
-            ->when($request->search, fn ($q) => $q->where(fn ($sub) => $sub->where('name_ar', 'like', '%'.$request->search.'%')->orWhere('name_en', 'like', '%'.$request->search.'%')))
+            ->when($request->search, fn ($q) => $q->where(fn ($sub) => $sub->whereLike('name_ar', '%'.$request->search.'%')->orWhereLike('name_en', '%'.$request->search.'%')))
             ->when($request->status, fn ($q) => $q->where('status', $request->status))
             ->ordered()
             ->paginate(15)

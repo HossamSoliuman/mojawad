@@ -28,7 +28,7 @@ class ShortController extends Controller
     {
         $shorts = Short::with(['creator', 'qari'])
             ->when(! Auth::user()->hasRole('admin'), fn ($q) => $q->where('created_by', Auth::id()))
-            ->when($request->search, fn ($q) => $q->where(fn ($sub) => $sub->where('title_ar', 'like', '%'.$request->search.'%')->orWhere('title_en', 'like', '%'.$request->search.'%')))
+            ->when($request->search, fn ($q) => $q->where(fn ($sub) => $sub->whereLike('title_ar', '%'.$request->search.'%')->orWhereLike('title_en', '%'.$request->search.'%')))
             ->when($request->type, fn ($q) => $q->where('type', $request->type))
             ->when($request->status, fn ($q) => $q->where('status', $request->status))
             ->orderBy('sort_order')

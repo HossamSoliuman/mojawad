@@ -15,8 +15,8 @@ class UserController extends Controller
     {
         $users = User::with('roles')
             ->when($request->search, fn ($q) => $q->where(fn ($sub) => $sub
-                ->where('name', 'like', '%'.$request->search.'%')
-                ->orWhere('email', 'like', '%'.$request->search.'%')))
+                ->whereLike('name', '%'.$request->search.'%')
+                ->orWhereLike('email', '%'.$request->search.'%')))
             ->when($request->role, fn ($q) => $q->whereHas('roles', fn ($sub) => $sub->where('name', $request->role)))
             ->latest()
             ->paginate(15)

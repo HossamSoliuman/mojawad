@@ -40,8 +40,8 @@ class QariList extends Component
 
         if ($this->search !== '') {
             $query->where(function ($q) {
-                $q->where('name_ar', 'like', '%'.$this->search.'%')
-                    ->orWhere('name_en', 'like', '%'.$this->search.'%');
+                $q->whereLike('name_ar', '%'.$this->search.'%')
+                    ->orWhereLike('name_en', '%'.$this->search.'%');
             });
         }
 

@@ -20,8 +20,8 @@ class SearchController extends Controller
 
         $qaris = Qari::where('status', 'active')
             ->where(function ($query) use ($q) {
-                $query->where('name_ar', 'like', '%'.$q.'%')
-                    ->orWhere('name_en', 'like', '%'.$q.'%');
+                $query->whereLike('name_ar', '%'.$q.'%')
+                    ->orWhereLike('name_en', '%'.$q.'%');
             })
             ->ordered()
             ->take(5)
@@ -38,11 +38,11 @@ class SearchController extends Controller
         $tilawat = Tilawa::with('qari')
             ->where('status', 'active')
             ->where(function ($query) use ($q, $surahNumbers) {
-                $query->where('title_ar', 'like', '%'.$q.'%')
-                    ->orWhere('title_en', 'like', '%'.$q.'%')
+                $query->whereLike('title_ar', '%'.$q.'%')
+                    ->orWhereLike('title_en', '%'.$q.'%')
                     ->orWhereHas('qari', function ($sub) use ($q) {
-                        $sub->where('name_ar', 'like', '%'.$q.'%')
-                            ->orWhere('name_en', 'like', '%'.$q.'%');
+                        $sub->whereLike('name_ar', '%'.$q.'%')
+                            ->orWhereLike('name_en', '%'.$q.'%');
                     });
 
                 if ($surahNumbers !== []) {

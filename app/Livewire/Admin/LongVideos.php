@@ -972,8 +972,8 @@ class LongVideos extends Component
             ->ofType('long_video')
             ->when($this->qari, fn (Builder $q, int $qari) => $q->where('qari_id', $qari))
             ->when($needle !== '', fn (Builder $q) => $q->where(function (Builder $q) use ($needle): void {
-                $q->where('title', 'like', "%{$needle}%")
-                    ->orWhereHas('qari', fn (Builder $q) => $q->where('name_ar', 'like', "%{$needle}%")->orWhere('name_en', 'like', "%{$needle}%"));
+                $q->whereLike('title', "%{$needle}%")
+                    ->orWhereHas('qari', fn (Builder $q) => $q->whereLike('name_ar', "%{$needle}%")->orWhereLike('name_en', "%{$needle}%"));
             }));
     }
 
@@ -989,8 +989,8 @@ class LongVideos extends Component
             ->whereDoesntHave('longVideo')
             ->when($byQari && $this->qari, fn (Builder $q) => $q->where('qari_id', $this->qari))
             ->when($needle !== '', fn (Builder $q) => $q->where(function (Builder $q) use ($needle): void {
-                $q->where('title_ar', 'like', "%{$needle}%")
-                    ->orWhereHas('qari', fn (Builder $q) => $q->where('name_ar', 'like', "%{$needle}%")->orWhere('name_en', 'like', "%{$needle}%"));
+                $q->whereLike('title_ar', "%{$needle}%")
+                    ->orWhereHas('qari', fn (Builder $q) => $q->whereLike('name_ar', "%{$needle}%")->orWhereLike('name_en', "%{$needle}%"));
             }));
     }
 

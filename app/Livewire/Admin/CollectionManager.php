@@ -128,10 +128,10 @@ class CollectionManager extends Component
         return Tilawa::with('qari')
             ->where('status', 'active')
             ->whereNotIn('id', $this->picked)
-            ->where(fn ($q) => $q->where('title_ar', 'like', '%'.$this->search.'%')
-                ->orWhere('title_en', 'like', '%'.$this->search.'%')
-                ->orWhereHas('qari', fn ($sub) => $sub->where('name_ar', 'like', '%'.$this->search.'%')
-                    ->orWhere('name_en', 'like', '%'.$this->search.'%')))
+            ->where(fn ($q) => $q->whereLike('title_ar', '%'.$this->search.'%')
+                ->orWhereLike('title_en', '%'.$this->search.'%')
+                ->orWhereHas('qari', fn ($sub) => $sub->whereLike('name_ar', '%'.$this->search.'%')
+                    ->orWhereLike('name_en', '%'.$this->search.'%')))
             ->limit(15)
             ->get();
     }

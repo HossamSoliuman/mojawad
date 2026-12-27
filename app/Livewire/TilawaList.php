@@ -50,9 +50,9 @@ class TilawaList extends Component
 
         if ($this->search !== '') {
             $query->where(function ($q) {
-                $q->where('title_ar', 'like', '%'.$this->search.'%')
-                    ->orWhere('title_en', 'like', '%'.$this->search.'%')
-                    ->orWhere('recorded_place', 'like', '%'.$this->search.'%');
+                $q->whereLike('title_ar', '%'.$this->search.'%')
+                    ->orWhereLike('title_en', '%'.$this->search.'%')
+                    ->orWhereLike('recorded_place', '%'.$this->search.'%');
             });
         }
 

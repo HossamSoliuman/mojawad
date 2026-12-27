@@ -337,8 +337,8 @@ class ContentBoard extends Component
             ->when($this->type ?? ($this->kind ?: null), fn (Builder $q, string $type) => $q->ofType($type))
             ->when($this->qari, fn (Builder $q, int $qari) => $q->where('qari_id', $qari))
             ->when($needle !== '', fn (Builder $q) => $q->where(function (Builder $q) use ($needle): void {
-                $q->where('title', 'like', "%{$needle}%")
-                    ->orWhereHas('qari', fn (Builder $q) => $q->where('name_ar', 'like', "%{$needle}%")->orWhere('name_en', 'like', "%{$needle}%"));
+                $q->whereLike('title', "%{$needle}%")
+                    ->orWhereHas('qari', fn (Builder $q) => $q->whereLike('name_ar', "%{$needle}%")->orWhereLike('name_en', "%{$needle}%"));
             }));
     }
 

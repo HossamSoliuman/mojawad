@@ -26,7 +26,7 @@ class TilawaController extends Controller
 
         $tilawat = $this->scopedQuery()
             ->with('qari', 'uploader')
-            ->when($request->search, fn (Builder $q) => $q->where(fn (Builder $sub) => $sub->where('title_ar', 'like', '%'.$request->search.'%')->orWhere('title_en', 'like', '%'.$request->search.'%')))
+            ->when($request->search, fn (Builder $q) => $q->where(fn (Builder $sub) => $sub->whereLike('title_ar', '%'.$request->search.'%')->orWhereLike('title_en', '%'.$request->search.'%')))
             ->when($request->status, fn (Builder $q) => $q->where('status', $request->status))
             ->when($request->review, fn (Builder $q) => $q->where('review_status', $request->review))
             ->when($request->qari, fn (Builder $q) => $q->where('qari_id', $request->qari))
@@ -88,7 +88,7 @@ class TilawaController extends Controller
         return $this->qariScope($isAdmin)
             ->withCount(['tilawat as tilawat_count' => $ownScope])
             ->withSum(['tilawat as plays_sum' => $ownScope], 'plays_count')
-            ->when($request->search, fn (Builder $q) => $q->where(fn (Builder $sub) => $sub->where('name_ar', 'like', '%'.$request->search.'%')->orWhere('name_en', 'like', '%'.$request->search.'%')))
+            ->when($request->search, fn (Builder $q) => $q->where(fn (Builder $sub) => $sub->whereLike('name_ar', '%'.$request->search.'%')->orWhereLike('name_en', '%'.$request->search.'%')))
             ->ordered()
             ->get();
     }
