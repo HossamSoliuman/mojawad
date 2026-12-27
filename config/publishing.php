@@ -115,6 +115,20 @@ return [
         'friday' => ['08:00'],
     ],
 
+    // ── Daily making ───────────────────────────────────────────────────
+    // Once a day new recitations are picked and their videos and shorts are
+    // rendered, ready for review. A type is skipped while `max_in_review`
+    // of it are still waiting, and all of it when the disk runs low.
+    'daily' => [
+        'enabled' => (bool) env('DAILY_CONTENT_ENABLED', false),
+        'time' => env('DAILY_CONTENT_TIME', '02:00'),
+        'timezone' => env('DAILY_CONTENT_TIMEZONE', 'Africa/Cairo'),
+        'long_videos' => (int) env('DAILY_LONG_VIDEOS', 1),
+        'shorts' => (int) env('DAILY_SHORTS', 2),
+        'max_in_review' => ['long_video' => 7, 'short' => 14],
+        'min_free_gb' => 5,
+    ],
+
     // ── Podcast RSS ────────────────────────────────────────────────────
     'podcast' => [
         'title' => 'Mojawad — مجوّد',
