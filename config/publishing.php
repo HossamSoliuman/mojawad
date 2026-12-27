@@ -174,7 +174,7 @@ return [
     'facebook' => [
         'page_id' => env('FACEBOOK_PAGE_ID'),
         'access_token' => env('FACEBOOK_PAGE_TOKEN'),
-        'graph_version' => 'v21.0',
+        'graph_version' => 'v26.0',
 
         /*
         |------------------------------------------------------------------
