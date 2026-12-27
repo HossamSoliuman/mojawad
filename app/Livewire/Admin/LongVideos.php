@@ -201,7 +201,7 @@ class LongVideos extends Component
             'longest' => $query->orderByDesc('duration')->latest('id'),
             'shortest' => $query->orderBy('duration')->latest('id'),
             'played' => $query->orderByDesc('plays_count')->latest()->latest('id'),
-            'mushaf' => $query->orderByRaw('surah_number is null')->orderBy('surah_number')->orderBy('ayah_from')->orderBy('title_ar'),
+            'mushaf' => $query->orderByRaw('surah_number is null')->orderBy('surah_number')->orderByRaw('ayah_from asc nulls first')->orderBy('title_ar'),
             default => $query->latest()->latest('id'),
         };
 
@@ -278,7 +278,7 @@ class LongVideos extends Component
         if ($this->stage === 'make') {
             return $query->whereIn('stage', ['make', 'failed'])
                 ->orderByRaw("case when stage = 'failed' then 0 else 1 end")
-                ->orderByDesc('stage_changed_at')
+                ->orderByRaw('stage_changed_at desc nulls last')
                 ->orderByDesc('id')
                 ->limit($this->limit + 1)
                 ->get();
@@ -297,11 +297,11 @@ class LongVideos extends Component
                 ->take($this->limit + 1),
             'live' => $query
                 ->when($this->missing, fn (Builder $q) => app(LongVideoDesk::class)->scopeMissingChannel($q))
-                ->orderByDesc('stage_changed_at')
+                ->orderByRaw('stage_changed_at desc nulls last')
                 ->orderByDesc('id')
                 ->limit($this->limit + 1)
                 ->get(),
-            default => $query->orderByDesc('stage_changed_at')->orderByDesc('id')->limit($this->limit + 1)->get(),
+            default => $query->orderByRaw('stage_changed_at desc nulls last')->orderByDesc('id')->limit($this->limit + 1)->get(),
         };
     }
 

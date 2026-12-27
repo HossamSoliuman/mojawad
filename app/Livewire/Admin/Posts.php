@@ -243,8 +243,8 @@ class Posts extends Component
         $query = $this->itemQuery()->with(['subject.tilawa.qari', 'deliveries']);
 
         return match ($this->stage) {
-            'make' => $query->inStage('make')->orderByDesc('stage_changed_at')->orderByDesc('id')->limit($this->limit + 1)->get(),
-            'review' => $query->inStage('review')->orderBy('stage_changed_at')->orderBy('id')->limit($this->limit + 1)->get(),
+            'make' => $query->inStage('make')->orderByRaw('stage_changed_at desc nulls last')->orderByDesc('id')->limit($this->limit + 1)->get(),
+            'review' => $query->inStage('review')->orderByRaw('stage_changed_at asc nulls first')->orderBy('id')->limit($this->limit + 1)->get(),
             'ready' => $query->whereIn('stage', ['ready', 'failed'])->get()
                 ->sortBy(fn (ContentItem $item) => [$item->stage === 'failed' ? 0 : 1, $this->plannedSlots->get($item->id) ?? CarbonImmutable::maxValue()])
                 ->values()
@@ -255,7 +255,7 @@ class Posts extends Component
                 ->take($this->limit + 1),
             default => $query->inStage('live')
                 ->when($this->missing, fn (Builder $q) => app(PostDesk::class)->scopeMissingChannel($q))
-                ->orderByDesc('stage_changed_at')
+                ->orderByRaw('stage_changed_at desc nulls last')
                 ->orderByDesc('id')
                 ->limit($this->limit + 1)
                 ->get(),
@@ -331,7 +331,7 @@ class Posts extends Component
     {
         return $this->itemQuery()
             ->inStage('review')
-            ->orderBy('stage_changed_at')
+            ->orderByRaw('stage_changed_at asc nulls first')
             ->orderBy('id')
             ->pluck('id')
             ->map(fn ($id) => (int) $id)
@@ -1099,7 +1099,7 @@ class Posts extends Component
     {
         return $this->itemQuery()
             ->inStage('make')
-            ->orderByDesc('stage_changed_at')
+            ->orderByRaw('stage_changed_at desc nulls last')
             ->orderByDesc('id')
             ->pluck('id')
             ->map(fn ($id) => (int) $id)

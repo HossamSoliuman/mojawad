@@ -33,8 +33,8 @@ class DashboardController extends Controller
             ->mapWithKeys(fn (string $stage) => [$stage => (int) ($counts[$type][$stage] ?? 0)])
             ->all()]);
 
-        $needsReview = ContentItem::query()->inStage('review')->with(['subject', 'qari'])->latest('stage_changed_at')->limit(6)->get();
-        $failed = ContentItem::query()->inStage('failed')->with(['subject', 'qari'])->latest('stage_changed_at')->limit(6)->get();
+        $needsReview = ContentItem::query()->inStage('review')->with(['subject', 'qari'])->orderByRaw('stage_changed_at desc nulls last')->limit(6)->get();
+        $failed = ContentItem::query()->inStage('failed')->with(['subject', 'qari'])->orderByRaw('stage_changed_at desc nulls last')->limit(6)->get();
 
         $upcoming = Delivery::query()
             ->with('contentItem.subject')

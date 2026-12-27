@@ -108,7 +108,7 @@ class ContentBoard extends Component
 
         match ($this->stage) {
             'ready' => $query->orderBy('approved_at')->orderBy('id'),
-            'make', 'review', 'failed' => $query->orderByDesc('stage_changed_at')->orderByDesc('id'),
+            'make', 'review', 'failed' => $query->orderByRaw('stage_changed_at desc nulls last')->orderByDesc('id'),
             default => $query->orderByDesc('updated_at')->orderByDesc('id'),
         };
 

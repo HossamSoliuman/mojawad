@@ -55,7 +55,7 @@ class ReportController extends Controller
             ->withCount(['tilawat as active_tilawat_count' => fn ($q) => $q->where('status', 'active')])
             ->withSum('tilawat as total_likes', 'likes_count')
             ->withSum('tilawat as total_downloads', 'downloads_count')
-            ->orderByDesc('total_downloads')
+            ->orderByRaw('total_downloads desc nulls last')
             ->take(10)
             ->get();
 

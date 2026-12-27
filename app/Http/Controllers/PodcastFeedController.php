@@ -20,7 +20,7 @@ class PodcastFeedController extends Controller
         $items = Delivery::with('tilawa.qari')
             ->where('channel', 'podcast')
             ->where('status', 'completed')
-            ->latest('published_at')
+            ->orderByRaw('published_at desc nulls last')
             ->get()
             ->filter(fn (Delivery $p) => $p->tilawa && $p->tilawa->master_audio_path)
             ->map(function (Delivery $p) use ($disk) {
