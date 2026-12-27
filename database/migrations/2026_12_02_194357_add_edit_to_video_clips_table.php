@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -15,6 +16,12 @@ return new class extends Migration
             $table->json('edit')->nullable()->after('subtitles');
             $table->string('status')->default('pending')->change();
         });
+
+        // PostgreSQL keeps the old list of allowed statuses as a check constraint,
+        // which would refuse drafts.
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement('alter table video_clips drop constraint if exists video_clips_status_check');
+        }
     }
 
     /**

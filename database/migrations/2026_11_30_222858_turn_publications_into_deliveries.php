@@ -37,9 +37,13 @@ return new class extends Migration
         $this->createLongVideoItems();
         $this->linkDeliveries();
 
-        Schema::table('deliveries', function (Blueprint $table) {
-            $table->dropForeign(['tilawa_id']);
-        });
+        // The foreign key still carries the old table name, and PostgreSQL drops it
+        // together with the column.
+        if (DB::getDriverName() !== 'pgsql') {
+            Schema::table('deliveries', function (Blueprint $table) {
+                $table->dropForeign(['tilawa_id']);
+            });
+        }
 
         Schema::table('deliveries', function (Blueprint $table) {
             $table->dropColumn('tilawa_id');
