@@ -55,9 +55,13 @@ html {
   --scroll-thumb-hover: rgba(255, 255, 255, .3);
 }
 
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--scroll-thumb) transparent;
+/* Only where ::-webkit-scrollbar is missing (Firefox): Chrome ignores those
+   rules, and brings its arrow buttons back, once these are set. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
 }
 
 *::-webkit-scrollbar {
