@@ -18,23 +18,35 @@ class TilawaStorageService
     private array $reservedVideoSequences = [];
 
     /**
+     * Move the recitation's files to where its title and reciter put them. The
+     * new paths are saved in one go: this runs inside the model's own save, and
+     * a second save there would hide what the first one changed from the
+     * observers that run after it.
+     *
      * @return array<string, array{from: string, to: string, move: bool}>
      */
     public function organize(Tilawa $tilawa): array
     {
         $changes = $this->plannedChanges($tilawa);
         $disk = $this->disk();
+        $paths = [];
 
-        foreach ($changes as $attribute => $change) {
-            if ($change['move']) {
-                $disk->makeDirectory(Str::beforeLast($change['to'], '/'));
+        try {
+            foreach ($changes as $attribute => $change) {
+                if ($change['move']) {
+                    $disk->makeDirectory(Str::beforeLast($change['to'], '/'));
 
-                if (! $disk->move($change['from'], $change['to'])) {
-                    throw new RuntimeException("Unable to move tilawa file from {$change['from']} to {$change['to']}.");
+                    if (! $disk->move($change['from'], $change['to'])) {
+                        throw new RuntimeException("Unable to move tilawa file from {$change['from']} to {$change['to']}.");
+                    }
                 }
-            }
 
-            $tilawa->updateQuietly([$attribute => $change['to']]);
+                $paths[$attribute] = $change['to'];
+            }
+        } finally {
+            if ($paths !== []) {
+                $tilawa->updateQuietly($paths);
+            }
         }
 
         return $changes;
