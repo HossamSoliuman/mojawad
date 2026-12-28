@@ -496,14 +496,9 @@
                     @endif
 
                     @php($slot = $this->plannedSlots->get($item->id))
-                    @if($slot && $item->stage === 'ready')
-                        <div class="lv-slot-box">
-                            <i class="far fa-calendar-check"></i>
-                            <div>
-                                <strong>{{ $desk->dayLabel($slot) }} · {{ $slot->translatedFormat('j F') }} · {{ $slot->translatedFormat('g:i A') }}</strong>
-                                <span>{{ $this->channels->contains('auto_post', true) ? __('Its planned slot. It goes out on Facebook by itself.') : __('Its planned slot. Schedule it on each platform for this time.') }}</span>
-                            </div>
-                        </div>
+                    @php($slotShown = $slot && $item->stage === 'ready' && ! $item->deliveryTo('facebook')?->isBeingSent())
+                    @if($slotShown)
+                        @include('livewire.admin.partials.slot-box', ['postNow' => 'confirmPublish'])
                     @endif
 
                     @php($filePath = $desk->imagePath($post))
@@ -578,7 +573,7 @@
                                     </div>
                                     @error("links.{$channel->key}")<p class="cb-err">{{ $message }}</p>@enderror
                                 @else
-                                    @if($channel->key === 'facebook' && $this->facebookConnected)
+                                    @if($channel->key === 'facebook' && $this->facebookConnected && ! $slotShown)
                                         <button type="button" class="btn btn-primary btn-sm ps-publish" wire:click="confirmPublish({{ $item->id }})">
                                             <i class="fas fa-paper-plane"></i> {{ $item->stage === 'failed' ? __('Try publishing again') : __('Publish on the page now') }}
                                         </button>
@@ -588,7 +583,7 @@
                                     @endif
                                     <div class="cb-ch-form">
                                         <input type="url" wire:model="links.{{ $channel->key }}" placeholder="{{ __('Link to the post (optional)') }}" class="cb-input" aria-label="{{ __('Link') }}">
-                                        <input type="datetime-local" wire:model="times.{{ $channel->key }}" class="cb-input" aria-label="{{ __('Goes live at') }}">
+                                        <x-date-time wire:model="times.{{ $channel->key }}" :timezone="$timezone" aria-label="{{ __('Goes live at') }}" />
                                         <div class="cb-ch-buttons">
                                             <button type="button" class="btn {{ $channel->key === 'facebook' && $this->facebookConnected ? 'btn-ghost' : 'btn-primary' }} btn-sm" wire:click="markPosted('{{ $channel->key }}', false)" wire:loading.attr="disabled" wire:target="markPosted">
                                                 <i class="far fa-calendar-check"></i> {{ __('Scheduled for this time') }}

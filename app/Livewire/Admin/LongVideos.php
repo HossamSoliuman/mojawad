@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin;
 
+use App\Livewire\Admin\Concerns\ManagesSlot;
 use App\Models\Channel;
 use App\Models\ContentItem;
 use App\Models\Qari;
@@ -32,6 +33,8 @@ use Livewire\Component;
  */
 class LongVideos extends Component
 {
+    use ManagesSlot;
+
     public const STAGES = ['pick', 'make', 'review', 'ready', 'scheduled', 'live'];
 
     /** @var array<string, string> */
@@ -903,6 +906,7 @@ class LongVideos extends Component
 
         $this->links = $item->deliveries->mapWithKeys(fn ($delivery) => [$delivery->channel => (string) $delivery->external_url])->all();
         $this->times = $this->plannedTimes($item);
+        $this->slotDraft = null;
         $this->resetValidation();
         $this->forget();
     }
@@ -912,6 +916,7 @@ class LongVideos extends Component
         $this->openId = null;
         $this->links = [];
         $this->times = [];
+        $this->slotDraft = null;
         $this->resetValidation();
     }
 
@@ -1056,6 +1061,21 @@ class LongVideos extends Component
         ])]);
 
         return $tilawa;
+    }
+
+    protected function slotTimezone(): string
+    {
+        return app(LongVideoDesk::class)->timezone();
+    }
+
+    protected function slotContentType(): string
+    {
+        return 'long_video';
+    }
+
+    protected function plannedSlotOf(ContentItem $item): ?CarbonImmutable
+    {
+        return $this->plannedSlots->get($item->subject_id)['at'] ?? null;
     }
 
     private function item(int $itemId): ContentItem

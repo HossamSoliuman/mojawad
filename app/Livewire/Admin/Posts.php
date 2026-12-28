@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin;
 
 use App\Jobs\PublishFacebookPost;
+use App\Livewire\Admin\Concerns\ManagesSlot;
 use App\Models\Channel;
 use App\Models\ContentItem;
 use App\Models\FacebookCampaign;
@@ -38,6 +39,7 @@ use Throwable;
  */
 class Posts extends Component
 {
+    use ManagesSlot;
     use WithFileUploads;
 
     public const STAGES = ['make', 'review', 'ready', 'scheduled', 'live'];
@@ -1031,6 +1033,7 @@ class Posts extends Component
 
         $this->links = $item->deliveries->mapWithKeys(fn ($delivery) => [$delivery->channel => (string) $delivery->external_url])->all();
         $this->times = $this->plannedTimes($item);
+        $this->slotDraft = null;
         $this->resetValidation();
         $this->forget();
     }
@@ -1044,6 +1047,7 @@ class Posts extends Component
         $this->draft = [];
         $this->links = [];
         $this->times = [];
+        $this->slotDraft = null;
         $this->resetValidation();
     }
 
@@ -1298,6 +1302,21 @@ class Posts extends Component
         $value = trim((string) $value);
 
         return $value !== '' ? $value : null;
+    }
+
+    protected function slotTimezone(): string
+    {
+        return app(PostDesk::class)->timezone();
+    }
+
+    protected function slotContentType(): string
+    {
+        return 'post';
+    }
+
+    protected function plannedSlotOf(ContentItem $item): ?CarbonImmutable
+    {
+        return $this->plannedSlots->get($item->id);
     }
 
     private function item(int $itemId): ContentItem

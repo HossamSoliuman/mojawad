@@ -3291,9 +3291,10 @@ body.adm .lv-slot-box {
 }
 
 body.adm .lv-slot-box > i { margin-top: .2rem; }
-body.adm .lv-slot-box div { display: flex; flex-direction: column; gap: .15rem; }
+body.adm .lv-slot-box > div { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: .15rem; }
 body.adm .lv-slot-box strong { font-size: .92rem; }
-body.adm .lv-slot-box span { font-size: .78rem; color: var(--text2); }
+body.adm .lv-slot-box > div > span { font-size: .78rem; color: var(--text2); }
+body.adm .lv-slot-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .55rem; }
 body.adm .lv-slot-box.is-kahf { background: #fbf3dc; color: #8a6510; }
 
 body.adm .lv-files { display: flex; flex-wrap: wrap; gap: .4rem; }

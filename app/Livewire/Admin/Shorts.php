@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin;
 
+use App\Livewire\Admin\Concerns\ManagesSlot;
 use App\Models\Channel;
 use App\Models\ContentItem;
 use App\Models\Qari;
@@ -33,6 +34,8 @@ use Livewire\Component;
  */
 class Shorts extends Component
 {
+    use ManagesSlot;
+
     public const STAGES = ['pick', 'make', 'review', 'ready', 'scheduled', 'live'];
 
     /** @var array<string, string> */
@@ -989,6 +992,7 @@ class Shorts extends Component
 
         $this->links = $item->deliveries->mapWithKeys(fn ($delivery) => [$delivery->channel => (string) $delivery->external_url])->all();
         $this->times = $this->plannedTimes($item);
+        $this->slotDraft = null;
         $this->resetValidation();
         $this->forget();
     }
@@ -998,6 +1002,7 @@ class Shorts extends Component
         $this->openId = null;
         $this->links = [];
         $this->times = [];
+        $this->slotDraft = null;
         $this->resetValidation();
     }
 
@@ -1122,6 +1127,21 @@ class Shorts extends Component
             ->reject(fn (Channel $channel) => $item->deliveryTo($channel->key)?->isPosted())
             ->mapWithKeys(fn (Channel $channel) => [$channel->key => $slot->format('Y-m-d\TH:i')])
             ->all();
+    }
+
+    protected function slotTimezone(): string
+    {
+        return app(ShortDesk::class)->timezone();
+    }
+
+    protected function slotContentType(): string
+    {
+        return 'short';
+    }
+
+    protected function plannedSlotOf(ContentItem $item): ?CarbonImmutable
+    {
+        return $this->plannedSlots->get($item->id);
     }
 
     private function item(int $itemId): ContentItem

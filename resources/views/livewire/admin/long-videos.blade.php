@@ -1,5 +1,5 @@
 <div class="cb cb--long_video lv">
-    @if($this->hasRendering)
+    @if($this->hasRendering || $this->isSending)
         <div wire:poll.5s class="lv-poll" aria-hidden="true"></div>
     @endif
 
@@ -600,14 +600,9 @@
                     @endif
 
                     @php($slot = $this->plannedSlots->get($tilawa->id))
-                    @if($slot && $item->stage === 'ready')
-                        <div class="lv-slot-box {{ $slot['kahf'] ? 'is-kahf' : '' }}">
-                            <i class="{{ $slot['kahf'] ? 'fas fa-book-quran' : 'far fa-calendar-check' }}"></i>
-                            <div>
-                                <strong>{{ $desk->dayLabel($slot['at']) }} · {{ $slot['at']->translatedFormat('j F') }} · {{ $slot['at']->translatedFormat('g:i A') }}</strong>
-                                <span>{{ $slot['kahf'] ? __('Kept for Friday, the day of Al-Kahf.') : ($this->channels->contains('auto_post', true) ? __('Its planned slot. It goes out on Facebook by itself.') : __('Its planned slot. Schedule it on each platform for this time.')) }}</span>
-                            </div>
-                        </div>
+                    @php($slotShown = $slot && $item->stage === 'ready' && ! $item->deliveryTo('facebook')?->isBeingSent())
+                    @if($slotShown)
+                        @include('livewire.admin.partials.slot-box', ['slot' => $slot['at'], 'kahf' => $slot['kahf'], 'postNow' => 'confirmPostNow'])
                     @endif
 
                     @if($tilawa->brand_video_path)
@@ -681,10 +676,15 @@
                                         @endunless
                                     </div>
                                     @error("links.{$channel->key}")<p class="cb-err">{{ $message }}</p>@enderror
-                                @elseif($delivery?->status === 'processing')
+                                @elseif($delivery?->isBeingSent())
                                     <p class="cb-ch-note">{{ __('Being uploaded now.') }}</p>
                                 @elseif($channel->auto_post && $state === 'idle' && in_array($item->stage, ['ready', 'scheduled'], true))
                                     <p class="cb-ch-note">{{ __('Goes out by itself.') }}</p>
+                                    @if($channel->key === 'facebook' && ! $slotShown && $this->canPostNow($item))
+                                        <button type="button" class="btn btn-primary btn-sm" wire:click="confirmPostNow({{ $item->id }})">
+                                            <i class="fas fa-paper-plane"></i> {{ __('Post now on Facebook') }}
+                                        </button>
+                                    @endif
                                 @else
                                     @if($state === 'failed')
                                         <p class="cb-err">{{ \Illuminate\Support\Str::limit((string) $delivery->error, 400) }}</p>
@@ -694,12 +694,17 @@
                                             </button>
                                         @endif
                                     @endif
+                                    @if($channel->key === 'facebook' && ! $slotShown && $this->canPostNow($item))
+                                        <button type="button" class="btn btn-primary btn-sm" wire:click="confirmPostNow({{ $item->id }})">
+                                            <i class="fas fa-paper-plane"></i> {{ __('Post now on Facebook') }}
+                                        </button>
+                                    @endif
                                     @if(isset($uploadLinks[$channel->key]))
                                         <a href="{{ $uploadLinks[$channel->key] }}" target="_blank" rel="noopener" class="cb-ch-link"><i class="fas fa-arrow-up-from-bracket"></i> {{ __('Open the upload page') }}</a>
                                     @endif
                                     <div class="cb-ch-form">
                                         <input type="url" wire:model="links.{{ $channel->key }}" placeholder="{{ __('Link to the post (optional)') }}" class="cb-input" aria-label="{{ __('Link') }}">
-                                        <input type="datetime-local" wire:model="times.{{ $channel->key }}" class="cb-input" aria-label="{{ __('Goes live at') }}">
+                                        <x-date-time wire:model="times.{{ $channel->key }}" :timezone="$timezone" aria-label="{{ __('Goes live at') }}" />
                                         <div class="cb-ch-buttons">
                                             <button type="button" class="btn btn-primary btn-sm" wire:click="markPosted('{{ $channel->key }}', false)" wire:loading.attr="disabled" wire:target="markPosted">
                                                 <i class="far fa-calendar-check"></i> {{ __('Scheduled for this time') }}
@@ -745,6 +750,8 @@
             </div>
         </aside>
     @endif
+
+    @include('livewire.admin.partials.post-now-dialog')
 
     {{-- Send back confirmation — an in-page modal, never the browser's confirm() --}}
     @if($confirmingSendBackId !== null)
