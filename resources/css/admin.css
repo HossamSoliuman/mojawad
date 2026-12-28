@@ -3781,6 +3781,15 @@ body.adm .chs-auto { display: flex; align-items: center; justify-content: space-
 body.adm .chs-auto .status-toggle { width: auto; flex-shrink: 0; }
 
 body.adm .chs-form { display: flex; flex-direction: column; gap: .6rem; }
+body.adm .chs-link { display: flex; flex-direction: column; gap: .6rem; padding: .8rem; border: 1px solid var(--border); border-radius: 12px; background: var(--surface2); }
+body.adm .chs-link .is-invalid { border-color: var(--red); }
+body.adm .chs-account { display: flex; align-items: center; gap: .5rem; font-size: .88rem; }
+body.adm .chs-account i { color: var(--gold); }
+body.adm .chs-copy { display: flex; align-items: center; gap: .4rem; }
+body.adm .chs-copy code { flex: 1; min-width: 0; padding: .45rem .6rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font-size: .72rem; font-weight: 400; overflow-wrap: anywhere; }
+
+body.adm .is-brand-facebook { color: #1877f2; }
+body.adm .is-brand-youtube { color: #e62117; }
 body.adm .chs-types { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0; padding: 0; border: 0; }
 body.adm .chs-types legend { width: 100%; margin-bottom: .35rem; font-size: .76rem; font-weight: 600; color: var(--text2); }
 

@@ -11,6 +11,7 @@ use App\Http\Controllers\Admin\SocialController;
 use App\Http\Controllers\Admin\StudioController;
 use App\Http\Controllers\Admin\TmpUploadController;
 use App\Http\Controllers\Admin\UserController;
+use App\Http\Controllers\Admin\YoutubeController;
 use App\Http\Controllers\Api\FollowController;
 use App\Http\Controllers\Api\LikeController;
 use App\Http\Controllers\Api\PlayController;
@@ -161,6 +162,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth'])->whereNumber(['tila
         Route::delete('/tilawat/{tilawa}', [App\Http\Controllers\Admin\TilawaController::class, 'destroy'])->name('tilawat.destroy')->middleware('can:delete,tilawa');
 
         Route::middleware('role:admin')->group(function () {
+            Route::get('/channels/youtube/connect', [YoutubeController::class, 'connect'])->name('channels.youtube.connect');
+            Route::get('/channels/youtube/callback', [YoutubeController::class, 'callback'])->name('channels.youtube.callback');
             Route::get('/collections', [App\Http\Controllers\Admin\CollectionController::class, 'index'])->name('collections.index');
             Route::get('/reports', ReportController::class)->name('reports');
             Route::get('/users', [UserController::class, 'index'])->name('users.index');

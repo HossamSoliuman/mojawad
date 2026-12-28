@@ -4,22 +4,31 @@ namespace App\Livewire\Admin;
 
 use App\Models\Channel;
 use App\Models\ContentItem;
+use App\Services\AutoPoster;
 use App\Services\FacebookAutoPoster;
-use App\Services\FacebookPublisher;
+use App\Services\YoutubeAutoPoster;
+use App\Services\YoutubeConnection;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Component;
 
 /**
  * The channels content goes out to: switch one on or off, say which content
- * types it takes and where it lives.
+ * types it takes and where it lives, connect it and let it post by itself.
  */
 class ChannelSettings extends Component
 {
     /** @var array<int, array{handle: string, url: string, accepts: list<string>}> */
     public array $forms = [];
+
+    public bool $editingYoutubeKeys = false;
+
+    public string $youtubeClientId = '';
+
+    public string $youtubeClientSecret = '';
 
     public function mount(): void
     {
@@ -55,17 +64,16 @@ class ChannelSettings extends Component
     }
 
     /**
-     * Send approved content to the channel by itself, or stop. Only Facebook
-     * can take it, and only while its page connection works.
+     * Send approved content to the channel by itself, or stop. It can only be
+     * switched on while the connection to the channel works.
      */
-    public function toggleAutoPost(int $channelId, FacebookAutoPoster $poster): void
+    public function toggleAutoPost(int $channelId): void
     {
-        $channel = Channel::query()->where('key', 'facebook')->findOrFail($channelId);
+        $channel = Channel::query()->findOrFail($channelId);
+        $poster = $this->posters()[$channel->key] ?? abort(404);
 
         if (! $channel->auto_post) {
-            $problem = FacebookPublisher::enabled()
-                ? $poster->checkConnection()
-                : __('Add the Facebook page id and access token before publishing.');
+            $problem = $poster->isConnected() ? $poster->checkConnection() : $this->connectFirst($channel);
 
             if ($problem !== null) {
                 $this->dispatch('admin-toast', message: $problem, tone: 'error');
@@ -78,6 +86,46 @@ class ChannelSettings extends Component
 
         unset($this->channels);
         $this->dispatch('admin-toast', message: $channel->auto_post ? __('Auto posting is on.') : __('Auto posting is off.'), tone: 'success');
+    }
+
+    public function editYoutubeKeys(YoutubeConnection $youtube): void
+    {
+        $this->youtubeClientId = (string) $youtube->clientId();
+        $this->youtubeClientSecret = '';
+        $this->resetValidation();
+        $this->editingYoutubeKeys = true;
+    }
+
+    public function cancelYoutubeKeys(): void
+    {
+        $this->reset('editingYoutubeKeys', 'youtubeClientId', 'youtubeClientSecret');
+        $this->resetValidation();
+    }
+
+    /**
+     * Save the keys of the Google app, which are only good for the site's admin
+     * to change.
+     */
+    public function saveYoutubeKeys(YoutubeConnection $youtube): void
+    {
+        abort_unless((bool) Auth::user()?->hasRole('admin'), 403);
+
+        $this->youtubeClientId = trim($this->youtubeClientId);
+        $this->youtubeClientSecret = trim($this->youtubeClientSecret);
+
+        $this->validate([
+            'youtubeClientId' => ['required', 'string', 'max:255', 'ends_with:.apps.googleusercontent.com'],
+            'youtubeClientSecret' => ['required', 'string', 'max:255'],
+        ], [
+            'youtubeClientId.required' => __('Enter the client ID.'),
+            'youtubeClientId.*' => __('The client ID ends with .apps.googleusercontent.com.'),
+            'youtubeClientSecret.*' => __('Enter the client secret.'),
+        ]);
+
+        $youtube->saveKeys($this->youtubeClientId, $this->youtubeClientSecret);
+
+        $this->cancelYoutubeKeys();
+        $this->dispatch('admin-toast', message: __('Saved'), tone: 'success');
     }
 
     public function save(int $channelId): void
@@ -106,10 +154,28 @@ class ChannelSettings extends Component
         $this->dispatch('admin-toast', message: __('Saved'), tone: 'success');
     }
 
-    public function render(): View
+    public function render(YoutubeConnection $youtube): View
     {
         return view('livewire.admin.channel-settings', [
-            'facebookProblem' => FacebookAutoPoster::problem(),
+            'posters' => $this->posters(),
+            'youtube' => $youtube,
         ]);
+    }
+
+    /**
+     * The channels the app can post to by itself.
+     *
+     * @return array<string, AutoPoster>
+     */
+    private function posters(): array
+    {
+        return ['facebook' => app(FacebookAutoPoster::class), 'youtube' => app(YoutubeAutoPoster::class)];
+    }
+
+    private function connectFirst(Channel $channel): string
+    {
+        return $channel->key === 'facebook'
+            ? __('Add the Facebook page id and access token before publishing.')
+            : __('Connect :channel first.', ['channel' => $channel->label()]);
     }
 }

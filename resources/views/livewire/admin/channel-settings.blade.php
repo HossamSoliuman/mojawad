@@ -20,7 +20,11 @@
                 <div><dt>{{ __('Booked') }}</dt><dd>{{ number_format($channel->booked_count) }}</dd></div>
             </dl>
 
-            @if($channel->key === 'facebook')
+            @if($channel->key === 'youtube')
+                @include('livewire.admin.partials.youtube-connection')
+            @endif
+
+            @if($poster = $posters[$channel->key] ?? null)
                 <div class="chs-auto">
                     <span id="chs-auto-{{ $channel->id }}">{{ __('Post approved content automatically') }}</span>
                     <button type="button" role="switch" aria-checked="{{ $channel->auto_post ? 'true' : 'false' }}" aria-labelledby="chs-auto-{{ $channel->id }}"
@@ -29,8 +33,8 @@
                         <span>{{ $channel->auto_post ? __('On') : __('Off') }}</span>
                     </button>
                 </div>
-                @if($channel->auto_post && $facebookProblem)
-                    <p class="cb-err">{{ __('Posting is on hold. Facebook answered: :error', ['error' => $facebookProblem]) }}</p>
+                @if($channel->auto_post && $poster->problem())
+                    <p class="cb-err">{{ __('Posting is on hold. :channel answered: :error', ['channel' => $channel->label(), 'error' => $poster->problem()]) }}</p>
                 @endif
             @endif
 
