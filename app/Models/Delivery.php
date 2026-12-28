@@ -23,6 +23,9 @@ class Delivery extends Model
     /** @use HasFactory<DeliveryFactory> */
     use HasFactory;
 
+    /** Statuses that keep a piece from going out by itself until someone decides. */
+    public const STOPPED = ['failed', 'removed'];
+
     protected $fillable = [
         'content_item_id',
         'channel',
@@ -90,6 +93,24 @@ class Delivery extends Model
     public function isSentByApp(): bool
     {
         return $this->isBeingSent() || filled($this->external_id);
+    }
+
+    /**
+     * Posted on the page by the app, now or held there for later, so the app
+     * can delete it there too.
+     */
+    public function isDeletable(): bool
+    {
+        return $this->channel === 'facebook' && $this->isPosted() && filled($this->external_id);
+    }
+
+    /**
+     * Nothing on the channel, and nothing on its way there by itself: the
+     * upload failed, or the post was deleted on purpose.
+     */
+    public function isStopped(): bool
+    {
+        return in_array($this->status, self::STOPPED, true);
     }
 
     /**

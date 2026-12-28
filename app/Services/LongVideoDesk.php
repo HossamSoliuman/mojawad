@@ -50,7 +50,7 @@ class LongVideoDesk
             ->get()
             ->partition(fn (Tilawa $tilawa) => $this->postedDeliveries($tilawa)->isNotEmpty());
 
-        $waiting = $waiting->reject(fn (Tilawa $tilawa) => $tilawa->deliveries->contains('status', 'failed'));
+        $waiting = $waiting->reject(fn (Tilawa $tilawa) => $tilawa->deliveries->contains(fn (Delivery $delivery) => $delivery->isStopped()));
 
         $chosenSlots = $this->chosenSlots($waiting);
         [$chosen, $waiting] = $waiting->partition(fn (Tilawa $tilawa) => $chosenSlots->has($tilawa->id));

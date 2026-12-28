@@ -57,7 +57,7 @@ class ShortDesk
      * by content item id, in approval order. A time chosen by hand is kept and
      * the others are planned around it. Slots already held by shorts
      * posted or scheduled on a platform from today on are skipped, and one
-     * whose upload failed gets no slot until it is tried again. Worked out
+     * whose upload failed or was deleted gets no slot until it is tried again. Worked out
      * live, so it re-plans whenever the queue changes.
      *
      * @return Collection<int, CarbonImmutable>
@@ -67,7 +67,7 @@ class ShortDesk
         $ready = ContentItem::query()
             ->ofType('short')
             ->inStage('ready')
-            ->whereDoesntHave('deliveries', fn (Builder $q) => $q->where('status', 'failed'))
+            ->whereDoesntHave('deliveries', fn (Builder $q) => $q->whereIn('status', Delivery::STOPPED))
             ->orderBy('approved_at')
             ->orderBy('id')
             ->get(['id', 'slot_at']);

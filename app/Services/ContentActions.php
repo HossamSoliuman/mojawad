@@ -9,6 +9,7 @@ use App\Models\FacebookPost;
 use App\Models\Tilawa;
 use App\Models\VideoClip;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The stage moves every content type shares — approve, send back, record a
@@ -17,7 +18,7 @@ use Carbon\CarbonInterface;
  */
 class ContentActions
 {
-    public function __construct(private ContentSpine $spine) {}
+    public function __construct(private ContentSpine $spine, private FacebookPostPublisher $facebook) {}
 
     /**
      * Start a long video for a recitation: it joins production at the card step.
@@ -167,7 +168,7 @@ class ContentActions
 
         $delivery = Delivery::firstOrNew(['content_item_id' => $item->id, 'channel' => 'facebook']);
 
-        if ($delivery->exists && $delivery->status !== 'failed') {
+        if ($delivery->exists && ! $delivery->isStopped()) {
             return false;
         }
 
@@ -303,6 +304,69 @@ class ContentActions
         if ($subject instanceof Tilawa && $subject->production_stage === 'published') {
             $subject->update(['production_stage' => 'publishing']);
         }
+
+        return true;
+    }
+
+    /**
+     * Take a piece the app posted off the Facebook page. It waits in review
+     * again, so auto posting does not send it back. One that is also out on
+     * another channel keeps its stage, and a removed delivery holds it back.
+     */
+    public function deleteFromFacebook(ContentItem $item): bool
+    {
+        $delivery = $item->deliveries()->where('channel', 'facebook')->first();
+
+        if ($delivery === null || ! $delivery->isDeletable()) {
+            return false;
+        }
+
+        $this->facebook->deletePost($delivery->external_id);
+
+        DB::transaction(function () use ($item, $delivery): void {
+            $subject = $item->subject;
+
+            if ($subject instanceof FacebookPost) {
+                $subject->update([
+                    'status' => 'ready',
+                    'scheduled_for' => null,
+                    'published_at' => null,
+                    'external_id' => null,
+                    'external_url' => null,
+                    'publish_attempted_at' => null,
+                    'publish_error' => null,
+                ]);
+                $item->refresh()->update(['slot_at' => null]);
+
+                return;
+            }
+
+            $delivery->update([
+                'status' => 'removed',
+                'external_id' => null,
+                'external_url' => null,
+                'published_at' => null,
+                'scheduled_at' => null,
+                'error' => null,
+            ]);
+            $item->refresh()->update(['slot_at' => null]);
+
+            if ($item->deliveries()->posted()->exists()) {
+                return;
+            }
+
+            if (! $subject instanceof Tilawa) {
+                $this->sendBack($item);
+
+                return;
+            }
+
+            if ($subject->production_stage === 'published') {
+                $subject->update(['production_stage' => 'publishing']);
+            }
+
+            $this->backToReview($item->refresh());
+        });
 
         return true;
     }

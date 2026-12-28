@@ -18,7 +18,10 @@ use RuntimeException;
  */
 class FacebookPostPublisher
 {
-    /** Seconds allowed for the identity probe, which uploads nothing. */
+    /** The Graph subcode for an object that does not exist (any more). */
+    private const MISSING_OBJECT = 33;
+
+    /** Seconds allowed for the calls that upload nothing. */
     private const PROBE_TIMEOUT = 30;
 
     public static function enabled(): bool
@@ -108,17 +111,20 @@ class FacebookPostPublisher
         return ['id' => $id, 'url' => "https://www.facebook.com/{$id}"];
     }
 
-    /** Removes a post from the page, letting a diagnostic clean up after itself. */
+    /**
+     * Removes a post, photo or video from the page. One that is already gone
+     * counts as removed.
+     */
     public function deletePost(string $id): void
     {
         $version = config('publishing.facebook.graph_version');
 
-        $response = $this->request()->delete("https://graph.facebook.com/{$version}/{$id}", [
+        $response = Http::timeout(self::PROBE_TIMEOUT)->delete("https://graph.facebook.com/{$version}/{$id}", [
             'access_token' => $this->token(),
         ]);
 
-        if ($response->failed()) {
-            throw new RuntimeException('Facebook refused to delete the post: '.$this->readError($response));
+        if ($response->failed() && (int) $response->json('error.error_subcode') !== self::MISSING_OBJECT) {
+            throw new RuntimeException(__('Facebook refused to delete the post: :error', ['error' => $this->readError($response)]));
         }
     }
 
