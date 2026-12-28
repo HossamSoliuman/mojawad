@@ -2,144 +2,290 @@
 
 namespace App\Services;
 
+use App\Exceptions\YoutubeException;
 use App\Models\Delivery;
-use Google\Client as GoogleClient;
-use Google\Http\MediaFileUpload;
-use Google\Service\YouTube;
-use Google\Service\YouTube\Video;
-use Google\Service\YouTube\VideoSnippet;
-use Google\Service\YouTube\VideoStatus;
+use App\Models\Tilawa;
+use App\Models\VideoClip;
+use Carbon\CarbonInterface;
+use GuzzleHttp\Psr7\LimitStream;
+use GuzzleHttp\Psr7\Utils;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Sleep;
+use Illuminate\Support\Str;
+use Psr\Http\Message\StreamInterface;
 use RuntimeException;
+use Throwable;
 
+/**
+ * Uploads long videos and shorts to the YouTube channel, either public at once
+ * or held by YouTube until their time. YouTube itself files a vertical video
+ * of up to three minutes under Shorts.
+ */
 class YoutubePublisher
 {
+    private const API = 'https://www.googleapis.com/youtube/v3';
+
+    private const UPLOAD_API = 'https://www.googleapis.com/upload/youtube/v3';
+
+    /** Bytes sent per request. YouTube only takes multiples of 256 KB. */
+    private const PIECE = 16 * 1024 * 1024;
+
+    /** Seconds one piece may take. */
+    private const PIECE_TIMEOUT = 600;
+
+    /** Interruptions in a row after which an upload is given up. */
+    private const MAX_INTERRUPTIONS = 5;
+
+    private const TITLE_LIMIT = 100;
+
+    private const DESCRIPTION_BYTES = 5000;
+
+    /** Seconds a time must be ahead for YouTube to be asked to hold the video. */
+    private const MIN_SECONDS_AHEAD = 120;
+
+    public function __construct(
+        private YoutubeConnection $connection,
+        private ShortDesk $shorts,
+        private LongVideoDesk $longVideos,
+    ) {}
+
     public static function enabled(): bool
     {
-        return filled(config('publishing.youtube.client_id'))
-            && filled(config('publishing.youtube.client_secret'))
-            && filled(config('publishing.youtube.refresh_token'));
+        return app(YoutubeConnection::class)->isConnected();
+    }
+
+    public static function canHold(?CarbonInterface $goesLiveAt): bool
+    {
+        return $goesLiveAt !== null && $goesLiveAt->getTimestamp() >= now()->getTimestamp() + self::MIN_SECONDS_AHEAD;
     }
 
     /**
-     * Resumable upload of the branded video, then a best-effort caption track.
+     * The returned `goes_live_at` is null when the video went out at once.
      *
-     * @return array{id: string, url: string}
+     * @return array{id: string, url: string, goes_live_at: ?CarbonInterface}
      */
-    public function publish(Delivery $publication): array
+    public function publish(Delivery $publication, ?CarbonInterface $goesLiveAt = null): array
     {
-        $tilawa = $publication->tilawa;
+        $subject = $publication->contentItem?->subject;
 
-        if ($tilawa === null || ! $tilawa->brand_video_path) {
-            throw new RuntimeException('No branded video to publish.');
+        return match (true) {
+            $subject instanceof VideoClip => $this->publishShort($subject, $goesLiveAt),
+            $subject instanceof Tilawa => $this->publishLongVideo($subject, $publication->meta ?? [], $goesLiveAt),
+            default => throw new RuntimeException('No video to publish.'),
+        };
+    }
+
+    /**
+     * Removes a video from the channel. One that is already gone counts as removed.
+     */
+    public function delete(string $id): void
+    {
+        $response = $this->connection->request()->delete(self::API.'/videos?'.http_build_query(['id' => $id]));
+
+        if ($response->failed() && ! $response->notFound()) {
+            throw YoutubeException::rejected($response);
+        }
+    }
+
+    /**
+     * @return array{id: string, url: string, goes_live_at: ?CarbonInterface}
+     */
+    private function publishShort(VideoClip $clip, ?CarbonInterface $goesLiveAt): array
+    {
+        $path = $this->shorts->videoPath($clip);
+
+        if ($path === null) {
+            throw new RuntimeException("Short video missing: {$clip->output_path}");
         }
 
-        $videoAbs = Storage::disk(config('publishing.disk'))->path($tilawa->brand_video_path);
+        $copy = $this->shorts->copy($clip);
+        $video = $this->upload($path, $copy['youtube_title'], $copy['youtube_description'], $goesLiveAt);
 
-        if (! is_file($videoAbs)) {
+        return ['url' => "https://www.youtube.com/shorts/{$video['id']}"] + $video;
+    }
+
+    /**
+     * @param  array{title?: string, description?: string}  $meta
+     * @return array{id: string, url: string, goes_live_at: ?CarbonInterface}
+     */
+    private function publishLongVideo(Tilawa $tilawa, array $meta, ?CarbonInterface $goesLiveAt): array
+    {
+        $path = Storage::disk(config('publishing.disk'))->path((string) $tilawa->brand_video_path);
+
+        if (blank($tilawa->brand_video_path) || ! is_file($path)) {
             throw new RuntimeException("Branded video missing: {$tilawa->brand_video_path}");
         }
 
-        $client = $this->client();
-        $service = new YouTube($client);
+        $copy = $this->longVideos->copy($tilawa);
+        $video = $this->upload(
+            $path,
+            filled($meta['title'] ?? null) ? $meta['title'] : $copy['youtube_title'],
+            filled($meta['description'] ?? null) ? $meta['description'] : $copy['youtube_description'],
+            $goesLiveAt,
+        );
 
-        $meta = $publication->meta ?? [];
+        $this->addCaptions($video['id'], $tilawa);
 
-        $snippet = new VideoSnippet;
-        $snippet->setTitle(filled($meta['title'] ?? null) ? $meta['title'] : $tilawa->title_ar);
-        $snippet->setDescription(filled($meta['description'] ?? null) ? $meta['description'] : $this->description($tilawa));
-        $snippet->setCategoryId((string) config('publishing.youtube.category_id'));
-
-        $status = new VideoStatus;
-        $status->setPrivacyStatus((string) config('publishing.youtube.privacy_status'));
-        $status->setMadeForKids((bool) config('publishing.youtube.made_for_kids'));
-
-        $video = new Video;
-        $video->setSnippet($snippet);
-        $video->setStatus($status);
-
-        $videoId = $this->resumableUpload($client, $service, $video, $videoAbs);
-
-        $this->uploadCaption($client, $service, $videoId, $tilawa);
-
-        return ['id' => $videoId, 'url' => 'https://youtu.be/'.$videoId];
+        return ['url' => "https://youtu.be/{$video['id']}"] + $video;
     }
 
-    private function client(): GoogleClient
+    /**
+     * @return array{id: string, goes_live_at: ?CarbonInterface}
+     */
+    private function upload(string $path, string $title, string $description, ?CarbonInterface $goesLiveAt): array
     {
-        $client = new GoogleClient;
-        $client->setClientId((string) config('publishing.youtube.client_id'));
-        $client->setClientSecret((string) config('publishing.youtube.client_secret'));
-        $client->setScopes([YouTube::YOUTUBE_UPLOAD, YouTube::YOUTUBE_FORCE_SSL]);
-        $client->setAccessType('offline');
-        $client->fetchAccessTokenWithRefreshToken((string) config('publishing.youtube.refresh_token'));
+        $privacy = (string) config('publishing.youtube.privacy_status');
+        $held = $privacy === 'public' && self::canHold($goesLiveAt);
+        $size = (int) filesize($path);
 
-        return $client;
-    }
-
-    private function resumableUpload(GoogleClient $client, YouTube $service, Video $video, string $videoAbs): string
-    {
-        $client->setDefer(true);
-
-        $request = $service->videos->insert('snippet,status', $video);
-
-        $media = new MediaFileUpload($client, $request, 'video/*', null, true, 1024 * 1024);
-        $media->setFileSize(filesize($videoAbs) ?: 0);
-
-        $uploaded = false;
-        $handle = fopen($videoAbs, 'rb');
-
-        try {
-            while (! $uploaded && ! feof($handle)) {
-                $uploaded = $media->nextChunk((string) fread($handle, 1024 * 1024));
-            }
-        } finally {
-            fclose($handle);
-            $client->setDefer(false);
-        }
-
-        if (! is_object($uploaded) || ! isset($uploaded['id'])) {
-            throw new RuntimeException('YouTube upload did not return a video id.');
-        }
-
-        return (string) $uploaded['id'];
-    }
-
-    private function uploadCaption(GoogleClient $client, YouTube $service, string $videoId, $tilawa): void
-    {
-        if (! $tilawa->subtitle_path) {
-            return;
-        }
-
-        $captionAbs = Storage::disk(config('publishing.disk'))->path($tilawa->subtitle_path);
-
-        if (! is_file($captionAbs)) {
-            return;
-        }
-
-        try {
-            $snippet = new YouTube\CaptionSnippet;
-            $snippet->setVideoId($videoId);
-            $snippet->setLanguage('ar');
-            $snippet->setName('العربية');
-
-            $caption = new YouTube\Caption;
-            $caption->setSnippet($snippet);
-
-            $service->captions->insert('snippet', $caption, [
-                'data' => (string) file_get_contents($captionAbs),
-                'mimeType' => 'text/vtt',
-                'uploadType' => 'multipart',
+        $session = $this->connection->request()
+            ->withHeaders(['X-Upload-Content-Length' => (string) $size, 'X-Upload-Content-Type' => 'video/mp4'])
+            ->post(self::UPLOAD_API.'/videos?'.http_build_query(['uploadType' => 'resumable', 'part' => 'snippet,status,paidProductPlacementDetails']), [
+                'snippet' => [
+                    'title' => rtrim(Str::substr($this->plain($title), 0, self::TITLE_LIMIT)),
+                    'description' => mb_strcut($this->plain($description), 0, self::DESCRIPTION_BYTES),
+                    'categoryId' => (string) config('publishing.youtube.category_id'),
+                    'defaultLanguage' => 'ar',
+                    'defaultAudioLanguage' => 'ar',
+                ],
+                'status' => [
+                    'privacyStatus' => $held ? 'private' : $privacy,
+                    'selfDeclaredMadeForKids' => (bool) config('publishing.youtube.made_for_kids'),
+                ] + ($held ? ['publishAt' => $goesLiveAt->copy()->utc()->format('Y-m-d\TH:i:s\Z')] : []),
+                'paidProductPlacementDetails' => ['hasPaidProductPlacement' => false],
             ]);
-        } catch (\Throwable $e) {
-            // Captions are a best-effort enhancement; the burned-in copy still ships.
+
+        if (! $session->successful()) {
+            throw YoutubeException::rejected($session);
+        }
+
+        $id = (string) $this->transfer($session->header('Location'), $path, $size)->json('id');
+
+        if ($id === '') {
+            throw new RuntimeException('YouTube did not return a video id.');
+        }
+
+        return ['id' => $id, 'goes_live_at' => $held ? $goesLiveAt : null];
+    }
+
+    /**
+     * Send the file piece by piece. After an interruption YouTube is asked how
+     * much it has, and the upload goes on from there, so nothing is sent twice.
+     */
+    private function transfer(string $session, string $path, int $size): Response
+    {
+        $from = 0;
+        $interruptions = 0;
+        $interrupted = false;
+
+        while (true) {
+            $response = $interrupted
+                ? $this->askProgress($session, $size)
+                : $this->sendPiece($session, $path, $from, $size);
+
+            if ($response?->successful()) {
+                return $response;
+            }
+
+            if ($response !== null && $response->status() !== 308 && ! $response->serverError()) {
+                throw YoutubeException::rejected($response);
+            }
+
+            $received = $response?->status() === 308 ? $this->received($response) : $from;
+
+            if ($received > $from) {
+                $interruptions = 0;
+                $interrupted = false;
+                $from = $received;
+
+                continue;
+            }
+
+            if ($interrupted && $response?->status() === 308) {
+                $interrupted = false;
+
+                continue;
+            }
+
+            if (++$interruptions > self::MAX_INTERRUPTIONS) {
+                throw new RuntimeException(__('The upload to YouTube kept breaking off.'));
+            }
+
+            $interrupted = true;
+            Sleep::for(2 ** $interruptions)->seconds();
         }
     }
 
-    private function description($tilawa): string
+    /**
+     * Null when the connection broke before an answer came.
+     */
+    private function sendPiece(string $session, string $path, int $from, int $size): ?Response
     {
-        $link = 'https://mojawad.com?utm_source=youtube&utm_medium=video&utm_campaign=publishing';
+        $length = min(self::PIECE, $size - $from);
+        $piece = new LimitStream(Utils::streamFor(Utils::tryFopen($path, 'rb')), $length, $from);
 
-        return trim(($tilawa->qari?->name ? $tilawa->qari->name."\n" : '').$link);
+        return $this->put($session, $piece, 'bytes '.$from.'-'.($from + $length - 1).'/'.$size);
+    }
+
+    private function askProgress(string $session, int $size): ?Response
+    {
+        return $this->put($session, Utils::streamFor(''), "bytes */{$size}");
+    }
+
+    private function put(string $session, StreamInterface $body, string $range): ?Response
+    {
+        try {
+            return $this->connection->request(self::PIECE_TIMEOUT)
+                ->withHeaders(['Content-Range' => $range])
+                ->withBody($body, 'video/mp4')
+                ->put($session);
+        } catch (ConnectionException) {
+            return null;
+        }
+    }
+
+    /**
+     * How many bytes YouTube has, from its "bytes=0-N" answer. No range means none.
+     */
+    private function received(Response $response): int
+    {
+        return preg_match('/-(\d+)$/', $response->header('Range'), $matches) === 1 ? (int) $matches[1] + 1 : 0;
+    }
+
+    /**
+     * The subtitles are a bonus: the video is out by now, so a refusal is only
+     * reported.
+     */
+    private function addCaptions(string $videoId, Tilawa $tilawa): void
+    {
+        $path = Storage::disk(config('publishing.disk'))->path((string) $tilawa->subtitle_path);
+
+        if (blank($tilawa->subtitle_path) || ! is_file($path)) {
+            return;
+        }
+
+        $boundary = 'captions-'.Str::random(20);
+        $details = json_encode(['snippet' => ['videoId' => $videoId, 'language' => 'ar', 'name' => 'العربية']]);
+        $body = "--{$boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{$details}\r\n"
+            ."--{$boundary}\r\nContent-Type: text/vtt\r\n\r\n".file_get_contents($path)."\r\n--{$boundary}--";
+
+        try {
+            $this->connection->request()
+                ->withBody($body, "multipart/related; boundary={$boundary}")
+                ->post(self::UPLOAD_API.'/captions?'.http_build_query(['uploadType' => 'multipart', 'part' => 'snippet']))
+                ->throw();
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+    }
+
+    /**
+     * YouTube refuses titles and descriptions with angle brackets in them.
+     */
+    private function plain(string $text): string
+    {
+        return trim(str_replace(['<', '>'], '', $text));
     }
 }
