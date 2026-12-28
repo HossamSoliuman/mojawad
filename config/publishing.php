@@ -141,12 +141,15 @@ return [
     ],
 
     // ── YouTube Data API ───────────────────────────────────────────────
+    // The keys and the channel are connected on the Channels page and saved in
+    // the settings; these keys only count until then. Any other privacy than
+    // "public" uploads every video that way, with no go-live time.
     'youtube' => [
         'client_id' => env('YOUTUBE_CLIENT_ID'),
         'client_secret' => env('YOUTUBE_CLIENT_SECRET'),
         'refresh_token' => env('YOUTUBE_REFRESH_TOKEN'),
-        'privacy_status' => env('YOUTUBE_PRIVACY', 'private'),
-        'category_id' => '22',
+        'privacy_status' => env('YOUTUBE_PRIVACY', 'public'),
+        'category_id' => '27', // Education
         'made_for_kids' => false,
     ],
 
