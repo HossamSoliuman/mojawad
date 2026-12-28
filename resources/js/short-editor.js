@@ -1,9 +1,8 @@
 /**
- * The short editor. The timeline runs over the whole recitation: the short
- * is the stretch between `in` and `out` with the cut ranges taken out. Two
- * players share the playhead: the recitation itself (free listening, cuts
- * skipped inside the short) and a server-made copy of the cut short, which
- * plays the joins gaplessly exactly as the render will.
+ * The short editor. A short is the stretch of its recitation between `in`
+ * and `out` with the cut ranges taken out. Two players share the playhead: a
+ * server-made copy of the cut short, which every tab plays, and the whole
+ * recitation, opened only on the Audio tab where the stretch is chosen.
  */
 
 const PEAK_RATE = 100;
@@ -79,6 +78,11 @@ function shortEditor(config, i18n) {
     let stageKey = '';
     let observer = null;
     let loopId = 0;
+    let recitationOpen = false;
+    let loadingKey = null;
+    let shortUrl = null;
+    let shortPeaks = null;
+    let waitingFrom = null;
     let gesture = null;
 
     return {
@@ -104,6 +108,7 @@ function shortEditor(config, i18n) {
         future: [],
         saveState: 'saved',
         previewLoading: false,
+        waiting: false,
         peaksReady: false,
         peaksFailed: false,
         currentWordId: null,
@@ -131,15 +136,16 @@ function shortEditor(config, i18n) {
             frame = config.frame;
 
             srcAudio = new Audio();
-            srcAudio.preload = 'auto';
-            srcAudio.src = config.tilawa.audio;
             shortAudio = new Audio();
             shortAudio.preload = 'auto';
 
             this.normalizeEdit();
             this.fitRegion(false);
-            this.loadPeaks();
             this.schedulePreview(0);
+
+            if (this.tab === 'audio') {
+                this.openRecitation();
+            }
 
             observer = new ResizeObserver(() => this.resize());
             observer.observe(this.$refs.track);
@@ -159,12 +165,17 @@ function shortEditor(config, i18n) {
                 this.updateHeads();
             });
             this.$watch('tab', (tab) => {
-                if (tab !== 'timing' || ! this.words.length) {
-                    return;
+                if (tab === 'audio') {
+                    this.openRecitation();
+                } else {
+                    this.stayInShort();
                 }
 
-                this.ensurePicked();
-                this.fitScope();
+                if (tab === 'timing' && this.words.length) {
+                    this.ensurePicked();
+                    this.fitScope();
+                }
+
                 this.$nextTick(() => this.resize());
             });
 
@@ -183,6 +194,30 @@ function shortEditor(config, i18n) {
                 this.updateHeads();
                 this.updateStage(true);
             });
+        },
+
+        destroy() {
+            this.pause();
+            observer?.disconnect();
+
+            if (shortUrl) {
+                URL.revokeObjectURL(shortUrl);
+            }
+        },
+
+        /**
+         * The whole recitation, its sound and its waveform, is fetched once
+         * and only when the short is being chosen from it.
+         */
+        openRecitation() {
+            if (recitationOpen) {
+                return;
+            }
+
+            recitationOpen = true;
+            srcAudio.preload = 'auto';
+            srcAudio.src = config.tilawa.audio;
+            this.loadPeaks();
         },
 
         async loadPeaks() {
@@ -571,7 +606,7 @@ function shortEditor(config, i18n) {
 
             clearTimeout(previewTimer);
 
-            if (key === previewKey) {
+            if (key === previewKey || key === loadingKey) {
                 return;
             }
 
@@ -579,25 +614,92 @@ function shortEditor(config, i18n) {
                 this.pause();
             }
 
-            previewTimer = setTimeout(async () => {
-                if (this.shortLength() <= 0) {
-                    return;
+            previewTimer = setTimeout(() => this.loadPreview(key), delay);
+        },
+
+        async loadPreview(key) {
+            if (this.shortLength() <= 0) {
+                return;
+            }
+
+            loadingKey = key;
+            this.previewLoading = true;
+
+            try {
+                const url = await wire.previewAudio({ in: this.edit.in, out: this.edit.out, cuts: this.edit.cuts });
+
+                if (url && key === this.editKey()) {
+                    await this.openShort(url);
+                    previewKey = key;
                 }
-
-                this.previewLoading = true;
-
-                try {
-                    const url = await wire.previewAudio({ in: this.edit.in, out: this.edit.out, cuts: this.edit.cuts });
-
-                    if (url && key === this.editKey()) {
-                        shortAudio.src = url;
-                        shortAudio.load();
-                        previewKey = key;
-                    }
-                } finally {
+            } finally {
+                if (loadingKey === key) {
+                    loadingKey = null;
                     this.previewLoading = false;
                 }
-            }, delay);
+
+                if (this.waiting && key === this.editKey()) {
+                    this.playWaiting();
+                }
+
+                this.requestDraw();
+            }
+        },
+
+        /**
+         * Take the cut short into memory: the player seeks in it instantly
+         * and its waveform is read from the very sound being played.
+         */
+        async openShort(url) {
+            shortPeaks = null;
+
+            try {
+                const response = await fetch(url);
+
+                if (! response.ok) {
+                    throw new Error(response.statusText);
+                }
+
+                const bytes = await response.arrayBuffer();
+                const previous = shortUrl;
+
+                shortUrl = URL.createObjectURL(new Blob([bytes], { type: 'audio/mpeg' }));
+                shortAudio.src = shortUrl;
+
+                if (previous) {
+                    URL.revokeObjectURL(previous);
+                }
+
+                shortPeaks = this.readPeaks(await new OfflineAudioContext(1, 1, 22050).decodeAudioData(bytes));
+            } catch (error) {
+                if (! shortAudio.src || shortAudio.src !== shortUrl) {
+                    shortAudio.src = url;
+                }
+            }
+        },
+
+        /**
+         * Loudness of every 10ms of the short, from 0 to 1.
+         */
+        readPeaks(buffer) {
+            const samples = buffer.getChannelData(0);
+            const size = Math.round(buffer.sampleRate / PEAK_RATE);
+            const levels = new Float32Array(Math.ceil(samples.length / size));
+            let loudest = 0.001;
+
+            for (let i = 0; i < levels.length; i++) {
+                const end = Math.min(samples.length, (i + 1) * size);
+                let sum = 0;
+
+                for (let n = i * size; n < end; n++) {
+                    sum += samples[n] * samples[n];
+                }
+
+                levels[i] = Math.sqrt(sum / size);
+                loudest = Math.max(loudest, levels[i]);
+            }
+
+            return levels.map((level) => level / loudest);
         },
 
         previewReady() {
@@ -606,34 +708,61 @@ function shortEditor(config, i18n) {
 
         // ── Playback ────────────────────────────────────────────────
 
+        /**
+         * One button for both: stop here, or go on from here.
+         */
         togglePlay() {
-            if (this.playing) {
+            if (this.playing || this.waiting) {
                 return this.pause();
             }
 
-            this.play(this.playhead >= this.edit.out - 0.05 && this.playhead < this.edit.out + 0.05 ? this.edit.in : this.playhead);
+            if (Math.abs(this.playhead - this.edit.out) < 0.05) {
+                return this.playShort();
+            }
+
+            this.play(this.playhead);
+        },
+
+        playShort() {
+            this.pause();
+            this.seek(this.edit.in);
+            this.play(this.edit.in);
         },
 
         play(from) {
-            if (this.inRegion(from) && this.previewReady()) {
+            if (this.inRegion(from)) {
                 const output = this.toOutput(from) ?? this.toOutput(this.cutAt(from)?.[1] ?? from) ?? 0;
 
-                return this.startShort(output);
+                if (this.previewReady()) {
+                    return this.startShort(output);
+                }
+
+                if (this.tab !== 'audio') {
+                    waitingFrom = output;
+                    this.waiting = true;
+
+                    return this.schedulePreview(0);
+                }
             }
 
             this.startSource(from, this.inRegion(from) ? this.edit.out : null);
         },
 
-        playShort() {
-            if (this.playing) {
-                return this.pause();
-            }
+        /**
+         * Play was pressed before the short was ready; go now. Without a
+         * preview the recitation itself is played over the same stretch.
+         */
+        playWaiting() {
+            const output = waitingFrom ?? 0;
+
+            this.waiting = false;
+            waitingFrom = null;
 
             if (this.previewReady()) {
-                return this.startShort(0);
+                return this.startShort(output);
             }
 
-            this.startSource(this.edit.in, this.edit.out);
+            this.startSource(this.toSource(output), this.edit.out);
         },
 
         startShort(output) {
@@ -641,19 +770,24 @@ function shortEditor(config, i18n) {
             engine = 'short';
             stopAt = null;
             shortAudio.playbackRate = this.rate;
-            shortAudio.currentTime = Math.max(0, output);
-            shortAudio.play().catch(() => this.pause());
+
+            if (Math.abs(shortAudio.currentTime - output) > 0.005) {
+                shortAudio.currentTime = Math.max(0, output);
+            }
+
+            shortAudio.play().catch((error) => error.name === 'AbortError' || this.pause());
             this.playing = true;
             this.loop();
         },
 
         startSource(time, until = null) {
+            this.openRecitation();
             this.stopAudio();
             engine = 'source';
             stopAt = until;
             srcAudio.playbackRate = this.rate;
             srcAudio.currentTime = clamp(time, 0, config.tilawa.duration);
-            srcAudio.play().catch(() => this.pause());
+            srcAudio.play().catch((error) => error.name === 'AbortError' || this.pause());
             this.playing = true;
             this.loop();
         },
@@ -665,9 +799,18 @@ function shortEditor(config, i18n) {
 
         pause() {
             this.stopAudio();
+
+            if (engine === 'short') {
+                this.playhead = this.toSource(shortAudio.currentTime);
+            }
+
             this.playing = false;
+            this.waiting = false;
+            waitingFrom = null;
             engine = null;
             stopAt = null;
+            this.updateHeads();
+            this.updateStage();
         },
 
         loop() {
@@ -698,8 +841,10 @@ function shortEditor(config, i18n) {
                     this.playhead = time;
 
                     if ((stopAt !== null && time >= stopAt) || srcAudio.ended) {
+                        const end = stopAt ?? time;
+
                         this.pause();
-                        this.playhead = stopAt ?? time;
+                        this.playhead = end;
                     }
                 }
 
@@ -714,17 +859,41 @@ function shortEditor(config, i18n) {
         },
 
         seek(time) {
-            const wasPlaying = this.playing;
-
             this.playhead = clamp(time, 0, config.tilawa.duration);
 
-            if (wasPlaying) {
-                this.play(this.playhead);
+            if (this.playing) {
+                if (engine === 'short' && this.inRegion(this.playhead)) {
+                    shortAudio.currentTime = this.toOutput(this.playhead) ?? this.toOutput(this.cutAt(this.playhead)?.[1]) ?? 0;
+                } else {
+                    this.play(this.playhead);
+                }
             }
 
             this.ensureVisible(this.playhead);
             this.updateHeads();
             this.updateStage();
+        },
+
+        /**
+         * Go to a moment on the short's own clock.
+         */
+        seekOutput(output) {
+            const length = this.shortLength();
+
+            this.seek(output >= length - 0.01 ? this.edit.out : this.toSource(clamp(output, 0, length)));
+        },
+
+        /**
+         * Away from the Audio tab the playhead never leaves the short.
+         */
+        stayInShort() {
+            if (engine === 'source') {
+                this.pause();
+            }
+
+            if (! this.inRegion(this.playhead) && this.playhead !== this.edit.out) {
+                this.seek(this.edit.in);
+            }
         },
 
         outputNow() {
@@ -841,6 +1010,11 @@ function shortEditor(config, i18n) {
                 const output = this.outputNow();
 
                 this.$refs.outTime.textContent = output === null ? '—' : this.clock(output, 1);
+
+                if (output !== null && this.$refs.seek) {
+                    this.$refs.seek.value = output;
+                    this.$refs.seek.style.setProperty('--fill', output / (this.shortLength() || 1) * 100 + '%');
+                }
             }
         },
 
@@ -854,8 +1028,12 @@ function shortEditor(config, i18n) {
             drawQueued = true;
             requestAnimationFrame(() => {
                 drawQueued = false;
-                this.drawWave();
-                this.drawOverview();
+
+                if (this.tab === 'audio') {
+                    this.drawWave();
+                    this.drawOverview();
+                }
+
                 this.drawScope();
             });
         },
@@ -1374,7 +1552,7 @@ function shortEditor(config, i18n) {
                 });
             }
 
-            this.playShort();
+            this.togglePlay();
         },
 
         follow(onMove) {

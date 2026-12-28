@@ -52,7 +52,7 @@
                 <strong class="se-head-title">{{ $tilawa->title_ar }}</strong>
                 <span class="se-head-meta">
                     <span>{{ $tilawa->qari?->name }}</span>
-                    <span>{{ \App\Livewire\Admin\Shorts::clock((float) $tilawa->duration) }}</span>
+                    <span x-show="tab === 'audio'">{{ \App\Livewire\Admin\Shorts::clock((float) $tilawa->duration) }}</span>
                 </span>
             </div>
 
@@ -109,17 +109,19 @@
                 </div>
 
                 <div class="se-transport">
-                    <button type="button" class="se-play" @click="playShort()" :aria-label="playing ? @js(__('Pause')) : @js(__('Play the short'))" title="Enter">
-                        <i class="fas" :class="playing ? 'fa-pause' : 'fa-play'"></i>
+                    <button type="button" class="se-play" @click="togglePlay()" :aria-label="playing ? @js(__('Pause')) : @js(__('Play'))" title="{{ __('Play or pause') }} (Space)">
+                        <i class="fas" :class="waiting ? 'fa-circle-notch fa-spin' : (playing ? 'fa-pause' : 'fa-play')"></i>
                     </button>
                     <div class="se-transport-time">
                         <span class="se-time-now" x-ref="outTime">0:00.0</span>
                         <span class="se-time-total" x-text="'/ ' + clock(shortLength(), 1)"></span>
                     </div>
-                    <span class="se-preview-state" x-show="previewLoading" x-cloak><i class="fas fa-circle-notch fa-spin"></i></span>
+                    <span class="se-preview-state" x-show="previewLoading && ! waiting" x-cloak><i class="fas fa-circle-notch fa-spin"></i></span>
+                    <button type="button" class="se-icon-btn se-push" @click="playShort()" aria-label="{{ __('Play the short from its start') }}" title="{{ __('Play the short from its start') }}"><i class="fas fa-backward-step"></i></button>
                 </div>
+                <input type="range" class="se-seek" x-ref="seek" min="0" :max="shortLength()" step="0.01" value="0" @input="seekOutput(Number($event.target.value))" aria-label="{{ __('Position in the short') }}">
 
-                <div class="se-meter" :class="'is-' + lengthState()">
+                <div class="se-meter" :class="'is-' + lengthState()" x-show="tab === 'audio' || lengthState() !== 'ok'">
                     <div class="se-meter-bar"><span :style="'width:' + Math.min(100, shortLength() / config.maxLength * 100) + '%'"></span></div>
                     <div class="se-meter-text">
                         <strong x-text="shortLength().toFixed(1) + 's'"></strong>
@@ -427,8 +429,8 @@
             </section>
         </div>
 
-        {{-- Timeline --}}
-        <section class="se-timeline" :class="tab === 'timing' && 'is-timing'" dir="ltr" aria-label="{{ __('Timeline') }}">
+        {{-- The whole recitation, only while the short is chosen from it --}}
+        <section class="se-timeline" x-show="tab === 'audio'" dir="ltr" aria-label="{{ __('Timeline') }}">
             <div class="se-tools">
                 <button type="button" class="se-tool" @click="togglePlay()" :aria-label="playing ? @js(__('Pause')) : @js(__('Play'))" title="Space"><i class="fas" :class="playing ? 'fa-pause' : 'fa-play'"></i></button>
                 <button type="button" class="se-tool" @click="seek(edit.in); fitRegion(false)" aria-label="{{ __('To the start of the short') }}" title="Home"><i class="fas fa-backward-step"></i></button>

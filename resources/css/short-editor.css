@@ -177,6 +177,12 @@
 .se-time-total { color: var(--se-muted); font-size: .8rem; }
 .se-preview-state { color: var(--se-muted); margin-inline-start: auto; }
 
+.se input.se-seek { margin-top: -.15rem; }
+.se input.se-seek::-webkit-slider-runnable-track { height: 6px; background: linear-gradient(90deg, var(--se-gold) var(--fill, 0%), rgba(255,255,255,.12) var(--fill, 0%)); }
+.se input.se-seek::-moz-range-track { height: 6px; }
+.se input.se-seek::-moz-range-progress { height: 6px; border-radius: 6px; background: var(--se-gold); }
+.se input.se-seek::-webkit-slider-thumb { margin-top: -5px; }
+
 .se-meter { width: 100%; }
 .se-meter-bar { height: 6px; border-radius: 6px; background: rgba(255,255,255,.08); overflow: hidden; direction: ltr; }
 .se-meter-bar span { display: block; height: 100%; border-radius: 6px; background: var(--se-emerald); transition: width .2s; }
