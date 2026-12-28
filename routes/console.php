@@ -1,6 +1,6 @@
 <?php
 
-use App\Console\Commands\AutoPostToFacebook;
+use App\Console\Commands\AutoPostContent;
 use App\Console\Commands\CleanTmpUploads;
 use App\Console\Commands\MakeDailyContent;
 use App\Services\ContentSpine;
@@ -25,10 +25,10 @@ Schedule::command(MakeDailyContent::class)
 
 /*
  * Runs in its own process, not on the queue, so a long render never makes a
- * post miss its slot. Until auto posting is switched on for Facebook on the
+ * post miss its slot. Until auto posting is switched on for a channel on the
  * Channels page it only sends what was asked to be posted at once.
  */
-Schedule::command(AutoPostToFacebook::class)
+Schedule::command(AutoPostContent::class)
     ->everyMinute()
     ->withoutOverlapping(60)
     ->runInBackground();

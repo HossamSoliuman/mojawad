@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Services\FacebookPublisher;
+use App\Services\YoutubePublisher;
 use Database\Factories\ChannelFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -78,9 +80,44 @@ class Channel extends Model
         return $this->mode === 'auto';
     }
 
+    /**
+     * Whether the app itself can upload to the channel and delete from it.
+     */
+    public function isConnected(): bool
+    {
+        return match ($this->key) {
+            'facebook' => FacebookPublisher::enabled(),
+            'youtube' => YoutubePublisher::enabled(),
+            default => false,
+        };
+    }
+
+    /**
+     * The channel's name in the reader's language.
+     */
+    public function label(): string
+    {
+        return __($this->name);
+    }
+
+    public static function nameOf(string $key): string
+    {
+        return static::query()->where('key', $key)->first()?->label() ?? $key;
+    }
+
     public function icon(): string
     {
         return self::ICONS[$this->key] ?? 'fa-solid fa-share-nodes';
+    }
+
+    /**
+     * Keys of the channels a content type is sent to by itself.
+     *
+     * @return list<string>
+     */
+    public static function autoPostKeys(string $type): array
+    {
+        return static::targetsFor($type)->where('auto_post', true)->pluck('key')->values()->all();
     }
 
     /**
