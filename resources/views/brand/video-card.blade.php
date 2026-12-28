@@ -256,7 +256,7 @@
         <div class="badge">{{ $rareBadge }}</div>
       @endif
       @if($surahName !== '')
-        <div class="kicker">ما تيسر من</div>
+        <div class="kicker">{{ \App\Support\TilawaTitle::isFull($tilawaTitle) ? 'تلاوة كاملة' : 'ما تيسر من' }}</div>
       @endif
       @if($surahLine !== '')
         <div @class(['surah', 'long' => mb_strlen($surahLine) > 14])>{{ $surahLine }}</div>
