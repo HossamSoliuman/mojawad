@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin;
 
+use App\Livewire\Admin\Concerns\DeletesFromFacebook;
 use App\Livewire\Admin\Concerns\ManagesSlot;
 use App\Models\Channel;
 use App\Models\ContentItem;
@@ -33,6 +34,7 @@ use Livewire\Component;
  */
 class LongVideos extends Component
 {
+    use DeletesFromFacebook;
     use ManagesSlot;
 
     public const STAGES = ['pick', 'make', 'review', 'ready', 'scheduled', 'live'];

@@ -119,7 +119,7 @@ trait ManagesSlot
         return FacebookPublisher::enabled()
             && $item->approved_at !== null
             && $this->channels->contains('key', 'facebook')
-            && ($delivery === null || $delivery->status === 'failed');
+            && ($delivery === null || $delivery->isStopped());
     }
 
     /**

@@ -214,6 +214,9 @@
                                 @if($facebook?->external_url)
                                     <a href="{{ $facebook->external_url }}" target="_blank" rel="noopener" class="btn-icon" title="{{ __('Open the post') }}" aria-label="{{ __('Open the post') }}"><i class="fas fa-arrow-up-right-from-square"></i></a>
                                 @endif
+                                @if($this->canDeleteFromFacebook($item))
+                                    <button type="button" class="btn-icon cb-danger" wire:click="confirmFacebookDelete({{ $item->id }})" title="{{ __('Delete from Facebook') }}" aria-label="{{ __('Delete from Facebook') }}"><i class="fas fa-trash-can"></i></button>
+                                @endif
                         @endswitch
                         @if($post->tilawa_id)
                             <a href="{{ route('admin.recitations.show', $post->tilawa_id) }}" class="btn-icon" title="{{ __('Recitation tree') }}" aria-label="{{ __('Recitation tree') }}"><i class="fas fa-sitemap"></i></a>
@@ -567,6 +570,11 @@
                                             <input type="url" wire:model="links.{{ $channel->key }}" placeholder="{{ __('Paste the link') }}" class="cb-input" aria-label="{{ __('Link') }}">
                                             <button type="button" class="btn btn-ghost btn-sm" wire:click="saveLink('{{ $channel->key }}')">{{ __('Save') }}</button>
                                         @endif
+                                        @if($channel->key === 'facebook' && $this->canDeleteFromFacebook($item))
+                                            <button type="button" class="btn btn-ghost btn-sm cb-danger" wire:click="confirmFacebookDelete({{ $item->id }})">
+                                                <i class="fas fa-trash-can"></i> {{ __('Delete from Facebook') }}
+                                            </button>
+                                        @endif
                                         @if(! ($channel->key === 'facebook' && $post->isLive()))
                                             <button type="button" class="btn-icon" wire:click="unmarkPosted('{{ $channel->key }}')" title="{{ __('Undo') }}" aria-label="{{ __('Undo') }}"><i class="fas fa-rotate-left"></i></button>
                                         @endif
@@ -827,7 +835,7 @@
         <div class="modal-backdrop" wire:click.self="cancelPublish" x-data @keydown.escape.window="$wire.cancelPublish()">
             <div class="modal" style="max-width:480px">
                 <div class="modal-title"><i class="fab fa-facebook" style="color:#1877f2"></i> {{ __('Publish on the Facebook page now?') }}</div>
-                <p class="cb-modal-text">{{ __('It goes out to the page right away, with its image, and cannot be taken back from here.') }}</p>
+                <p class="cb-modal-text">{{ __('It goes out to the page right away, with its image.') }}</p>
                 <div class="cb-modal-actions">
                     <button type="button" wire:click="cancelPublish" class="btn btn-ghost">{{ __('Cancel') }}</button>
                     <button type="button" wire:click="publishNow" class="btn btn-primary" wire:loading.attr="disabled" wire:target="publishNow">
@@ -838,6 +846,8 @@
             </div>
         </div>
     @endif
+
+    @include('livewire.admin.partials.facebook-delete-dialog')
 
     {{-- Delete confirmation — an in-page modal, never the browser's confirm() --}}
     @if($confirmingDiscardId !== null)

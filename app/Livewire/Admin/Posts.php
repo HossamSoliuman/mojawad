@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin;
 
 use App\Jobs\PublishFacebookPost;
+use App\Livewire\Admin\Concerns\DeletesFromFacebook;
 use App\Livewire\Admin\Concerns\ManagesSlot;
 use App\Models\Channel;
 use App\Models\ContentItem;
@@ -39,6 +40,7 @@ use Throwable;
  */
 class Posts extends Component
 {
+    use DeletesFromFacebook;
     use ManagesSlot;
     use WithFileUploads;
 

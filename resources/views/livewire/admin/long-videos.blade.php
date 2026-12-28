@@ -469,6 +469,9 @@
                                     <button type="button" class="btn btn-ghost btn-sm" wire:click="open({{ $item->id }})">
                                         <i class="fas fa-up-right-and-down-left-from-center"></i> {{ __('Open') }}
                                     </button>
+                                    @if($this->canDeleteFromFacebook($item))
+                                        <button type="button" class="btn-icon cb-danger" wire:click="confirmFacebookDelete({{ $item->id }})" title="{{ __('Delete from Facebook') }}" aria-label="{{ __('Delete from Facebook') }}"><i class="fas fa-trash-can"></i></button>
+                                    @endif
                             @endswitch
                             <a href="{{ route('admin.recitations.show', $item->subject_id) }}" class="btn-icon" title="{{ __('Recitation tree') }}" aria-label="{{ __('Recitation tree') }}"><i class="fas fa-sitemap"></i></a>
                         </div>
@@ -671,6 +674,11 @@
                                             <input type="url" wire:model="links.{{ $channel->key }}" placeholder="{{ __('Paste the link') }}" class="cb-input" aria-label="{{ __('Link') }}">
                                             <button type="button" class="btn btn-ghost btn-sm" wire:click="saveLink('{{ $channel->key }}')">{{ __('Save') }}</button>
                                         @endif
+                                        @if($channel->key === 'facebook' && $this->canDeleteFromFacebook($item))
+                                            <button type="button" class="btn btn-ghost btn-sm cb-danger" wire:click="confirmFacebookDelete({{ $item->id }})">
+                                                <i class="fas fa-trash-can"></i> {{ __('Delete from Facebook') }}
+                                            </button>
+                                        @endif
                                         @unless($delivery->isSentByApp())
                                             <button type="button" class="btn-icon" wire:click="unmarkPosted('{{ $channel->key }}')" title="{{ __('Undo') }}" aria-label="{{ __('Undo') }}"><i class="fas fa-rotate-left"></i></button>
                                         @endunless
@@ -678,7 +686,7 @@
                                     @error("links.{$channel->key}")<p class="cb-err">{{ $message }}</p>@enderror
                                 @elseif($delivery?->isBeingSent())
                                     <p class="cb-ch-note">{{ __('Being uploaded now.') }}</p>
-                                @elseif($channel->auto_post && $state === 'idle' && in_array($item->stage, ['ready', 'scheduled'], true))
+                                @elseif($channel->auto_post && $state === 'idle' && ! $delivery?->isStopped() && in_array($item->stage, ['ready', 'scheduled'], true))
                                     <p class="cb-ch-note">{{ __('Goes out by itself.') }}</p>
                                     @if($channel->key === 'facebook' && ! $slotShown && $this->canPostNow($item))
                                         <button type="button" class="btn btn-primary btn-sm" wire:click="confirmPostNow({{ $item->id }})">
@@ -752,6 +760,7 @@
     @endif
 
     @include('livewire.admin.partials.post-now-dialog')
+    @include('livewire.admin.partials.facebook-delete-dialog')
 
     {{-- Send back confirmation — an in-page modal, never the browser's confirm() --}}
     @if($confirmingSendBackId !== null)

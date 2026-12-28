@@ -1386,7 +1386,7 @@
     "Image and checks": "الصورة والمراجعة",
     "Image removed.": "حُذفت الصورة.",
     "Instagram caption": "نص إنستغرام",
-    "It goes out to the page right away, with its image, and cannot be taken back from here.": "يُنشر على الصفحة فورًا مع صورته، ولا يمكن التراجع عنه من هنا.",
+    "It goes out to the page right away, with its image.": "يُنشر على الصفحة فورًا مع صورته.",
     "Moved back to Write.": "أُعيد إلى الكتابة.",
     "No image": "بلا صورة",
     "Post deleted.": "حُذف المنشور.",
@@ -1502,7 +1502,7 @@
     "Post now on Facebook": "انشر الآن على فيسبوك",
     "Change the time": "تغيير الموعد",
     "Automatic time": "الموعد التلقائي",
-    "It is uploaded now, goes live on the page as soon as it is there, and cannot be taken back from here.": "يُرفع الآن ويظهر على الصفحة فور اكتمال الرفع، ولا يمكن التراجع عنه من هنا.",
+    "It is uploaded now and goes live on the page as soon as it is there.": "يُرفع الآن ويظهر على الصفحة فور اكتمال الرفع.",
     "Hour": "الساعة",
     "Hour later": "ساعة لاحقة",
     "Hour earlier": "ساعة سابقة",
@@ -1517,5 +1517,14 @@
     "The sound of the short": "صوت المقطع",
     "Move every word": "تحريك كل الكلمات",
     "Lines": "الأسطر",
-    "New line after": "سطر جديد بعد"
+    "New line after": "سطر جديد بعد",
+    "Delete from Facebook": "حذف من فيسبوك",
+    "Delete it from Facebook?": "حذفه من فيسبوك؟",
+    "It is removed from the page for good, with its views, likes and comments. It stays here and is not posted again until you approve it or post it yourself.": "يُحذف من الصفحة نهائيًا مع مشاهداته وإعجاباته وتعليقاته. يبقى هنا ولا يُنشر مجددًا إلا إذا اعتمدته أو نشرته بنفسك.",
+    "Deleting…": "جارٍ الحذف…",
+    "Deleted from Facebook. It is back in Review.": "حُذف من فيسبوك، وعاد إلى المراجعة.",
+    "Deleted from Facebook.": "حُذف من فيسبوك.",
+    "Facebook did not answer. Try again.": "لم يستجب فيسبوك. حاول مرة أخرى.",
+    "Facebook refused to delete the post: :error": "رفض فيسبوك حذف المنشور: :error",
+    "Add the Facebook page id and access token first.": "أضف معرّف صفحة فيسبوك ورمز الوصول أولًا."
 }
