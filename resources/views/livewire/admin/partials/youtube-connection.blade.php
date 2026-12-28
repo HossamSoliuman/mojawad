@@ -12,7 +12,9 @@
         @error('youtubeClientId')<p class="cb-err">{{ $message }}</p>@enderror
         <label class="chs-field">
             <span>{{ __('Client secret') }}</span>
-            <x-password-input class="cb-input {{ $errors->has('youtubeClientSecret') ? 'is-invalid' : '' }}" dir="ltr" autocomplete="off" wire:model="youtubeClientSecret" />
+            <div dir="ltr">
+                <x-password-input class="cb-input {{ $errors->has('youtubeClientSecret') ? 'is-invalid' : '' }}" autocomplete="new-password" wire:model="youtubeClientSecret" />
+            </div>
         </label>
         @error('youtubeClientSecret')<p class="cb-err">{{ $message }}</p>@enderror
         <div class="chs-field" x-data="{ copied: false }">
