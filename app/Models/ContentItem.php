@@ -120,6 +120,23 @@ class ContentItem extends Model
     }
 
     /**
+     * Pieces that still need a slot: nothing failed or was deleted, or a
+     * channel that sends by itself has not had its turn yet.
+     *
+     * @param  list<string>  $autoChannels
+     */
+    public function scopeStillToSend(Builder $query, array $autoChannels): Builder
+    {
+        return $query->where(function (Builder $query) use ($autoChannels): void {
+            $query->whereDoesntHave('deliveries', fn (Builder $q) => $q->whereIn('status', Delivery::STOPPED));
+
+            foreach ($autoChannels as $channel) {
+                $query->orWhereDoesntHave('deliveries', fn (Builder $q) => $q->where('channel', $channel));
+            }
+        });
+    }
+
+    /**
      * The slot chosen by hand instead of the planned one, if it still counts.
      */
     public function chosenSlot(): ?CarbonImmutable
@@ -168,6 +185,15 @@ class ContentItem extends Model
     public function deliveryTo(string $channel): ?Delivery
     {
         return $this->deliveries->firstWhere('channel', $channel);
+    }
+
+    /**
+     * Whether an upload of the piece is running or about to. Uses the loaded
+     * deliveries.
+     */
+    public function isBeingSent(): bool
+    {
+        return $this->deliveries->contains(fn (Delivery $delivery) => $delivery->isBeingSent());
     }
 
     /**

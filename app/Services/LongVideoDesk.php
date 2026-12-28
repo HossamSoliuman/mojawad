@@ -36,9 +36,9 @@ class LongVideoDesk
     /**
      * Every approved video booked into its posting slot, around the posts
      * already out or scheduled on the platforms and the times chosen by hand
-     * (both marked in progress), soonest first. One whose
-     * upload failed gets no slot until it is tried again. Worked out live, so
-     * it re-plans whenever the queue changes.
+     * (both marked in progress), soonest first. One whose upload failed gets
+     * no slot until it is tried again, unless another channel still sends it
+     * by itself. Worked out live, so it re-plans whenever the queue changes.
      *
      * @return Collection<int, array{tilawa: Tilawa, at: CarbonImmutable, kahf: bool, in_progress: bool, posted: bool}>
      */
@@ -50,7 +50,9 @@ class LongVideoDesk
             ->get()
             ->partition(fn (Tilawa $tilawa) => $this->postedDeliveries($tilawa)->isNotEmpty());
 
-        $waiting = $waiting->reject(fn (Tilawa $tilawa) => $tilawa->deliveries->contains(fn (Delivery $delivery) => $delivery->isStopped()));
+        $autoChannels = Channel::autoPostKeys('long_video');
+        $waiting = $waiting->reject(fn (Tilawa $tilawa) => $tilawa->deliveries->contains(fn (Delivery $delivery) => $delivery->isStopped())
+            && array_diff($autoChannels, $tilawa->deliveries->pluck('channel')->all()) === []);
 
         $chosenSlots = $this->chosenSlots($waiting);
         [$chosen, $waiting] = $waiting->partition(fn (Tilawa $tilawa) => $chosenSlots->has($tilawa->id));
@@ -59,7 +61,7 @@ class LongVideoDesk
          * A half-posted video from an earlier day holds today's slot until it is
          * finished by hand, which would keep auto posting from ever sending the next.
          */
-        if (Channel::targetsFor('long_video')->contains('auto_post', true)) {
+        if ($autoChannels !== []) {
             $inProgress = $inProgress->reject(fn (Tilawa $tilawa) => $this->goesLiveAt($tilawa)?->lt($this->scheduler->today()));
         }
 
