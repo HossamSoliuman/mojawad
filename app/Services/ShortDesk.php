@@ -54,7 +54,8 @@ class ShortDesk
 
     /**
      * The planned slot of every approved short not posted anywhere yet, keyed
-     * by content item id, in approval order. Slots already held by shorts
+     * by content item id, in approval order. A time chosen by hand is kept and
+     * the others are planned around it. Slots already held by shorts
      * posted or scheduled on a platform from today on are skipped, and one
      * whose upload failed gets no slot until it is tried again. Worked out
      * live, so it re-plans whenever the queue changes.
@@ -63,19 +64,25 @@ class ShortDesk
      */
     public function slots(): Collection
     {
-        $waiting = ContentItem::query()
+        $ready = ContentItem::query()
             ->ofType('short')
             ->inStage('ready')
             ->whereDoesntHave('deliveries', fn (Builder $q) => $q->where('status', 'failed'))
             ->orderBy('approved_at')
             ->orderBy('id')
-            ->pluck('id');
+            ->get(['id', 'slot_at']);
+
+        $chosen = $ready
+            ->filter(fn (ContentItem $item) => $item->chosenSlot() !== null)
+            ->mapWithKeys(fn (ContentItem $item) => [$item->id => $item->chosenSlot()->setTimezone($this->timezone())])
+            ->toBase();
+        $waiting = $ready->pluck('id')->diff($chosen->keys())->values();
 
         if ($waiting->isEmpty()) {
-            return collect();
+            return $chosen;
         }
 
-        $held = $this->heldTimes()->groupBy(fn (CarbonImmutable $at) => $at->toDateString());
+        $held = $this->heldTimes()->concat($chosen->values())->groupBy(fn (CarbonImmutable $at) => $at->toDateString());
         $earliest = CarbonImmutable::now($this->timezone())->addMinutes((int) config('clips.schedule.lead_minutes', 15));
         $plan = collect();
         $day = $this->today();
@@ -99,7 +106,7 @@ class ShortDesk
             $day = $day->addDay();
         }
 
-        return $plan;
+        return $chosen->union($plan);
     }
 
     /**

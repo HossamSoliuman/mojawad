@@ -35,7 +35,8 @@ class LongVideoDesk
 
     /**
      * Every approved video booked into its posting slot, around the posts
-     * already out or scheduled on the platforms, soonest first. One whose
+     * already out or scheduled on the platforms and the times chosen by hand
+     * (both marked in progress), soonest first. One whose
      * upload failed gets no slot until it is tried again. Worked out live, so
      * it re-plans whenever the queue changes.
      *
@@ -51,6 +52,9 @@ class LongVideoDesk
 
         $waiting = $waiting->reject(fn (Tilawa $tilawa) => $tilawa->deliveries->contains('status', 'failed'));
 
+        $chosenSlots = $this->chosenSlots($waiting);
+        [$chosen, $waiting] = $waiting->partition(fn (Tilawa $tilawa) => $chosenSlots->has($tilawa->id));
+
         /**
          * A half-posted video from an earlier day holds today's slot until it is
          * finished by hand, which would keep auto posting from ever sending the next.
@@ -64,7 +68,8 @@ class LongVideoDesk
             ->values();
 
         $booked = $inProgress->map(fn (Tilawa $tilawa) => ['tilawa' => $tilawa, 'at' => $this->goesLiveAt($tilawa), 'posted' => false])
-            ->concat($this->postedFromToday()->map(fn (Tilawa $tilawa) => ['tilawa' => $tilawa, 'at' => $this->goesLiveAt($tilawa), 'posted' => true]));
+            ->concat($this->postedFromToday()->map(fn (Tilawa $tilawa) => ['tilawa' => $tilawa, 'at' => $this->goesLiveAt($tilawa), 'posted' => true]))
+            ->concat($chosen->map(fn (Tilawa $tilawa) => ['tilawa' => $tilawa, 'at' => $chosenSlots[$tilawa->id], 'posted' => false]));
 
         return $this->scheduler->plan($waiting->values(), $booked->values(), $this->recentlyPosted());
     }
@@ -174,6 +179,23 @@ class LongVideoDesk
         return $tilawa->deliveries
             ->whereIn('channel', $this->manualChannels()->all())
             ->where('status', 'completed');
+    }
+
+    /**
+     * The times chosen by hand for these recitations, keyed by recitation id.
+     *
+     * @param  Collection<int, Tilawa>  $tilawat
+     * @return Collection<int, CarbonImmutable>
+     */
+    private function chosenSlots(Collection $tilawat): Collection
+    {
+        return ContentItem::query()
+            ->ofType('long_video')
+            ->withChosenSlot()
+            ->whereIn('tilawa_id', $tilawat->pluck('id'))
+            ->get(['id', 'tilawa_id', 'slot_at'])
+            ->mapWithKeys(fn (ContentItem $item) => [$item->tilawa_id => $item->chosenSlot()])
+            ->toBase();
     }
 
     private function goesLiveAt(Tilawa $tilawa): ?CarbonImmutable

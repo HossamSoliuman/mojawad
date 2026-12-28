@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonImmutable;
 use Database\Factories\ContentItemFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -22,6 +23,9 @@ class ContentItem extends Model
     use HasFactory;
 
     public const TYPES = ['long_video', 'short', 'post'];
+
+    /** Hours a chosen slot still counts after it passed with nothing sent. */
+    private const CHOSEN_SLOT_GRACE_HOURS = 24;
 
     /**
      * Stages in the order a piece moves through them. Failed sits beside Make.
@@ -64,6 +68,7 @@ class ContentItem extends Model
         'qari_id',
         'title',
         'approved_at',
+        'slot_at',
         'stage_changed_at',
     ];
 
@@ -71,6 +76,7 @@ class ContentItem extends Model
     {
         return [
             'approved_at' => 'datetime',
+            'slot_at' => 'datetime',
             'stage_changed_at' => 'datetime',
         ];
     }
@@ -103,6 +109,24 @@ class ContentItem extends Model
     public function scopeInStage(Builder $query, string $stage): Builder
     {
         return $query->where('stage', $stage);
+    }
+
+    /**
+     * Pieces whose slot was chosen by hand and still counts.
+     */
+    public function scopeWithChosenSlot(Builder $query): Builder
+    {
+        return $query->where('slot_at', '>=', now()->subHours(self::CHOSEN_SLOT_GRACE_HOURS));
+    }
+
+    /**
+     * The slot chosen by hand instead of the planned one, if it still counts.
+     */
+    public function chosenSlot(): ?CarbonImmutable
+    {
+        return $this->slot_at !== null && $this->slot_at->gte(now()->subHours(self::CHOSEN_SLOT_GRACE_HOURS))
+            ? CarbonImmutable::instance($this->slot_at)
+            : null;
     }
 
     public function typeLabel(): string

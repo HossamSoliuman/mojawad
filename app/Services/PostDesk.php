@@ -75,7 +75,8 @@ class PostDesk
 
     /**
      * The planned slot of every approved post not posted anywhere yet, keyed
-     * by content item id, in approval order. Slots already held by posts out
+     * by content item id, in approval order. A time chosen by hand is kept and
+     * the others are planned around it. Slots already held by posts out
      * or scheduled on a platform from today on are skipped. Worked out live,
      * so it re-plans whenever the queue changes.
      *
@@ -83,18 +84,24 @@ class PostDesk
      */
     public function slots(): Collection
     {
-        $waiting = ContentItem::query()
+        $ready = ContentItem::query()
             ->ofType('post')
             ->inStage('ready')
             ->orderBy('approved_at')
             ->orderBy('id')
-            ->pluck('id');
+            ->get(['id', 'slot_at']);
+
+        $chosen = $ready
+            ->filter(fn (ContentItem $item) => $item->chosenSlot() !== null)
+            ->mapWithKeys(fn (ContentItem $item) => [$item->id => $item->chosenSlot()->setTimezone($this->timezone())])
+            ->toBase();
+        $waiting = $ready->pluck('id')->diff($chosen->keys())->values();
 
         if ($waiting->isEmpty()) {
-            return collect();
+            return $chosen;
         }
 
-        $held = $this->heldTimes()->groupBy(fn (CarbonImmutable $at) => $at->toDateString());
+        $held = $this->heldTimes()->concat($chosen->values())->groupBy(fn (CarbonImmutable $at) => $at->toDateString());
         $earliest = CarbonImmutable::now($this->timezone())->addMinutes((int) config('publishing.facebook.cadence.lead_minutes', 15));
         $plan = collect();
         $day = $this->today();
@@ -116,7 +123,7 @@ class PostDesk
             $day = $day->addDay();
         }
 
-        return $plan;
+        return $chosen->union($plan);
     }
 
     /**
