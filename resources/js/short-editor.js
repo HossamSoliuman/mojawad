@@ -39,10 +39,14 @@ function envelopeOpacity(time, from, to, fadeIn, fadeOut) {
 const MIN_REGION = 0.5;
 const MIN_CUT = 0.05;
 const MIN_WORD = 0.05;
-const SCOPE_MIN = 3.5;
-const SCOPE_PAD = 1.2;
-const SCOPE_LANE = 34;
-const SCOPE_RULER = 18;
+const WORD_ROOM = 0.2;
+const WORD_JOIN = 0.6;
+const HEAR_BEFORE = 0.8;
+const MAX_DRIFT = 3;
+const TAPE_SCALE = 150;
+const TAPE_BAR = 0.02;
+const TAPE_LANE = 44;
+const TAPE_RULER = 20;
 
 const INDIC = { '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4', '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9', '٫': '.', '،': ',' };
 
@@ -83,7 +87,10 @@ function shortEditor(config, i18n) {
     let shortUrl = null;
     let shortPeaks = null;
     let waitingFrom = null;
-    let gesture = null;
+    let sequence = null;
+    let tapeAt = 0;
+    let tapeId = 0;
+    let tapeHeld = false;
 
     return {
         config,
@@ -94,7 +101,7 @@ function shortEditor(config, i18n) {
         wordsRev: 0,
         subtitles: { state: config.subtitles.state, error: config.subtitles.error, covered: config.subtitles.covered },
         backgrounds: config.backgrounds,
-        tab: 'audio',
+        tab: (config.words || []).length ? 'timing' : 'audio',
         view: { start: 0, end: 60 },
         playhead: config.edit.in,
         playing: false,
@@ -114,12 +121,9 @@ function shortEditor(config, i18n) {
         currentWordId: null,
         currentLine: null,
         stageScale: 0.25,
-        tap: { on: false, index: 0 },
         pickedWord: null,
-        scope: { start: 0, end: SCOPE_MIN },
-        scopeHover: null,
         rate: 1,
-        shiftScope: 'all',
+        moreTiming: false,
         fitting: false,
         making: false,
         uploading: false,
@@ -141,6 +145,7 @@ function shortEditor(config, i18n) {
 
             this.normalizeEdit();
             this.fitRegion(false);
+            this.aimNearest();
             this.schedulePreview(0);
 
             if (this.tab === 'audio') {
@@ -151,7 +156,7 @@ function shortEditor(config, i18n) {
             observer.observe(this.$refs.track);
             observer.observe(this.$refs.overview);
             observer.observe(this.$refs.stage);
-            observer.observe(this.$refs.scope);
+            observer.observe(this.$refs.tape);
 
             this.$watch('look', () => {
                 this.markDirty();
@@ -159,11 +164,6 @@ function shortEditor(config, i18n) {
             });
             this.$watch('view', () => this.requestDraw());
             this.$watch('wordsRev', () => this.requestDraw());
-            this.$watch('pickedWord', () => this.fitScope(true));
-            this.$watch('scope', () => {
-                this.requestDraw();
-                this.updateHeads();
-            });
             this.$watch('tab', (tab) => {
                 if (tab === 'audio') {
                     this.openRecitation();
@@ -171,9 +171,8 @@ function shortEditor(config, i18n) {
                     this.stayInShort();
                 }
 
-                if (tab === 'timing' && this.words.length) {
-                    this.ensurePicked();
-                    this.fitScope();
+                if (tab === 'timing') {
+                    this.aimNearest();
                 }
 
                 this.$nextTick(() => this.resize());
@@ -300,15 +299,15 @@ function shortEditor(config, i18n) {
                 canvas.style.height = box.height + 'px';
             }
 
-            const scopeBox = this.$refs.scope.getBoundingClientRect();
+            const tapeBox = this.$refs.tape.getBoundingClientRect();
 
-            if (scopeBox.width > 0) {
-                const canvas = this.$refs.scopeCanvas;
+            if (tapeBox.width > 0) {
+                const canvas = this.$refs.tapeCanvas;
 
-                canvas.width = Math.round(scopeBox.width * dpr);
-                canvas.height = Math.round(scopeBox.height * dpr);
-                canvas.style.width = scopeBox.width + 'px';
-                canvas.style.height = scopeBox.height + 'px';
+                canvas.width = Math.round(tapeBox.width * dpr);
+                canvas.height = Math.round(tapeBox.height * dpr);
+                canvas.style.width = tapeBox.width + 'px';
+                canvas.style.height = tapeBox.height + 'px';
             }
 
             this.stageScale = this.$refs.stage.getBoundingClientRect().width / frame.width;
@@ -456,8 +455,12 @@ function shortEditor(config, i18n) {
 
         // ── History ─────────────────────────────────────────────────
 
+        stateNow() {
+            return JSON.stringify({ edit: this.edit, words: this.words, picked: this.pickedWord });
+        },
+
         snapshot() {
-            this.history.push(JSON.stringify({ edit: this.edit, words: this.words }));
+            this.history.push(this.stateNow());
 
             if (this.history.length > HISTORY_LIMIT) {
                 this.history.shift();
@@ -473,6 +476,7 @@ function shortEditor(config, i18n) {
         },
 
         afterEdit() {
+            sequence = null;
             this.normalizeEdit();
             this.touchWords(false);
             this.markDirty();
@@ -486,12 +490,8 @@ function shortEditor(config, i18n) {
 
             this.edit = parsed.edit;
             this.words = parsed.words;
+            this.pickedWord = this.words[parsed.picked] ? parsed.picked : null;
             this.selectedCut = null;
-
-            if (this.pickedWord !== null && ! this.words[this.pickedWord]) {
-                this.pickedWord = null;
-            }
-
             this.selection = null;
             this.afterEdit();
         },
@@ -501,7 +501,7 @@ function shortEditor(config, i18n) {
                 return this.toast(i18n.nothingToUndo, 'error');
             }
 
-            this.future.push(JSON.stringify({ edit: this.edit, words: this.words }));
+            this.future.push(this.stateNow());
             this.restore(this.history.pop());
             this.toast(i18n.undone);
         },
@@ -511,7 +511,7 @@ function shortEditor(config, i18n) {
                 return this.toast(i18n.nothingToRedo, 'error');
             }
 
-            this.history.push(JSON.stringify({ edit: this.edit, words: this.words }));
+            this.history.push(this.stateNow());
             this.restore(this.future.pop());
             this.toast(i18n.redone);
         },
@@ -849,6 +849,7 @@ function shortEditor(config, i18n) {
                 }
 
                 this.followPlayhead();
+                this.followWords();
                 this.updateHeads();
                 this.updateStage();
 
@@ -858,8 +859,17 @@ function shortEditor(config, i18n) {
             requestAnimationFrame(tick);
         },
 
-        seek(time) {
+        /**
+         * Move the playhead. A small correction keeps aiming at the same
+         * word; a jump aims at the word that starts nearest to it.
+         */
+        seek(time, keepAim = false) {
             this.playhead = clamp(time, 0, config.tilawa.duration);
+
+            if (! keepAim) {
+                sequence = null;
+                this.aimNearest();
+            }
 
             if (this.playing) {
                 if (engine === 'short' && this.inRegion(this.playhead)) {
@@ -877,10 +887,18 @@ function shortEditor(config, i18n) {
         /**
          * Go to a moment on the short's own clock.
          */
-        seekOutput(output) {
+        seekOutput(output, keepAim = false) {
             const length = this.shortLength();
 
-            this.seek(output >= length - 0.01 ? this.edit.out : this.toSource(clamp(output, 0, length)));
+            this.seek(output >= length - 0.01 ? this.edit.out : this.toSource(clamp(output, 0, length)), keepAim);
+        },
+
+        /**
+         * Stop and move by a hair, to put the line right where a word starts.
+         */
+        nudge(delta) {
+            this.pause();
+            this.seekOutput((this.outputNow() ?? 0) + delta, true);
         },
 
         /**
@@ -995,12 +1013,7 @@ function shortEditor(config, i18n) {
                 this.$refs.overviewHead.style.left = (this.playhead / (config.tilawa.duration || 1) * 100) + '%';
             }
 
-            if (this.$refs.scopeHead) {
-                const inScope = this.playhead >= this.scope.start && this.playhead <= this.scope.end;
-
-                this.$refs.scopeHead.style.display = inScope ? 'block' : 'none';
-                this.$refs.scopeHead.style.left = this.scopePct(this.playhead) + '%';
-            }
+            this.moveTape();
 
             if (this.$refs.srcTime) {
                 this.$refs.srcTime.textContent = this.clock(this.playhead, 2);
@@ -1034,7 +1047,7 @@ function shortEditor(config, i18n) {
                     this.drawOverview();
                 }
 
-                this.drawScope();
+                this.paintTape();
             });
         },
 
@@ -1339,11 +1352,6 @@ function shortEditor(config, i18n) {
             this.listen();
         },
 
-        wordDown(event, id) {
-            this.pickedWord = id;
-            this.seek(this.words[id].start);
-        },
-
         dragStart(event, kind, index = null) {
             if (event.button !== 0) {
                 return;
@@ -1351,12 +1359,6 @@ function shortEditor(config, i18n) {
 
             this.snapshot();
             drag = { kind, index };
-
-            if (kind === 'word' || kind === 'word-end') {
-                this.pickedWord = index;
-                drag.joined = this.joinedEdge(index, kind === 'word' ? 'start' : 'end');
-            }
-
             this.listen();
         },
 
@@ -1432,9 +1434,6 @@ function shortEditor(config, i18n) {
                 this.edit.cuts[index][0] = round3(clamp(time, this.edit.in, this.edit.cuts[index][1] - MIN_CUT));
             } else if (drag.kind === 'cut-end') {
                 this.edit.cuts[index][1] = round3(clamp(time, this.edit.cuts[index][0] + MIN_CUT, this.edit.out));
-            } else if (drag.kind === 'word' || drag.kind === 'word-end') {
-                this.setWordEdge(index, drag.kind === 'word' ? 'start' : 'end', time, drag.joined);
-                this.touchWords(false);
             }
 
             this.requestDraw();
@@ -1555,14 +1554,17 @@ function shortEditor(config, i18n) {
             this.togglePlay();
         },
 
-        follow(onMove) {
-            const up = () => {
+        follow(onMove, onEnd = null) {
+            const up = (event) => {
                 window.removeEventListener('pointermove', onMove);
                 window.removeEventListener('pointerup', up);
+                window.removeEventListener('pointercancel', up);
+                onEnd?.(event);
             };
 
             window.addEventListener('pointermove', onMove);
             window.addEventListener('pointerup', up);
+            window.addEventListener('pointercancel', up);
         },
 
         /**
@@ -1794,42 +1796,13 @@ function shortEditor(config, i18n) {
             return this.wordsCover() ? 'ready' : 'warn';
         },
 
-        seekWord(id, playIt = false) {
-            const word = this.words[id];
-
-            if (! word) {
-                return;
-            }
-
-            this.ensureVisible(word.start);
-            this.seek(word.start);
-
-            if (playIt && ! this.playing) {
-                this.play(word.start);
-            }
-        },
-
         shiftWords(delta) {
-            const from = this.shiftScope === 'after' && this.picked() ? this.pickedWord : 0;
-            const previous = this.words[from - 1];
-
             this.snapshot();
-            this.words.forEach((word, id) => {
-                if (id < from) {
-                    return;
-                }
-
-                word.start = round3(Math.max(previous ? previous.start + 0.05 : 0, word.start + delta));
-                word.end = round3(Math.max(word.start + 0.05, word.end + delta));
+            this.words.forEach((word) => {
+                word.start = round3(Math.max(0, word.start + delta));
+                word.end = round3(Math.max(word.start + MIN_WORD, word.end + delta));
             });
-
-            if (previous && previous.end > this.words[from].start) {
-                previous.end = this.words[from].start;
-            }
-
-            this.touchWords();
-            this.requestDraw();
-            this.updateStage(true);
+            this.wordsChanged();
             this.toast(i18n.shifted.replace(':ms', (delta > 0 ? '+' : '') + Math.round(delta * 1000)));
         },
 
@@ -1893,6 +1866,7 @@ function shortEditor(config, i18n) {
                     this.pickedWord = null;
                     this.touchWords(false);
                     this.updateStage(true);
+                    this.aimNearest();
                 }
             };
 
@@ -1908,7 +1882,7 @@ function shortEditor(config, i18n) {
             return Math.max(0, Math.round((this.now - this.workingSince) / 1000)) + 's';
         },
 
-        // ── Fine timing ─────────────────────────────────────────────
+        // ── Timing by pausing ───────────────────────────────────────
 
         /**
          * How long before the reciter starts a word it is lit.
@@ -1919,134 +1893,192 @@ function shortEditor(config, i18n) {
             return Number.isFinite(value) ? clamp(value, 0, MAX_LEAD) : WORD_LEAD;
         },
 
+        /**
+         * The words of the short in the order they are heard.
+         */
+        wordOrder() {
+            return this.captionLines().flatMap((line) => line.words.map((word) => word.id));
+        },
+
         picked() {
             return this.pickedWord !== null ? this.words[this.pickedWord] ?? null : null;
         },
 
-        pickWord(id) {
-            if (! this.words[id]) {
-                return;
-            }
+        /**
+         * When a word starts on the short's own clock.
+         */
+        wordOutput(id) {
+            const word = this.words[id];
 
-            this.pickedWord = id;
-            this.seekWord(id);
+            return word ? this.outputSpan(word.start, word.end)?.[0] ?? 0 : 0;
         },
 
         /**
-         * The chosen word, or else the word being recited, or the first one.
+         * Aim at the word that starts nearest to the playhead.
          */
+        aimNearest() {
+            const output = this.outputNow() ?? 0;
+            let nearest = null;
+            let distance = Infinity;
+
+            for (const id of this.wordOrder()) {
+                const away = Math.abs(this.wordOutput(id) - output);
+
+                if (away < distance) {
+                    distance = away;
+                    nearest = id;
+                }
+            }
+
+            this.pickedWord = nearest;
+        },
+
         ensurePicked() {
-            if (this.picked()) {
-                return true;
+            if (this.pickedWord === null || ! this.wordOrder().includes(this.pickedWord)) {
+                this.aimNearest();
             }
 
-            const order = this.tapOrder();
-            const id = this.currentWordId ?? order[0] ?? null;
+            return this.pickedWord !== null;
+        },
 
-            if (id === null) {
-                return false;
+        /**
+         * Where a word is expected while words are being set one after the
+         * other: its old place, off by as much as the last word was.
+         */
+        expectedAt(id) {
+            return sequence ? (sequence.starts.get(id) ?? 0) + sequence.drift : this.wordOutput(id);
+        },
+
+        /**
+         * As the short plays, aim at the word being started: once the next
+         * one is closer, the current one was fine as it is.
+         */
+        followWords() {
+            if (this.tab !== 'timing' || ! this.playing || ! this.words.length) {
+                return;
             }
 
+            const output = this.outputNow() ?? 0;
+            const order = this.wordOrder();
+            let index = Math.max(0, order.indexOf(this.pickedWord));
+
+            while (index < order.length - 1 && output > (this.expectedAt(order[index]) + this.expectedAt(order[index + 1])) / 2) {
+                index++;
+            }
+
+            if (order.length && order[index] !== this.pickedWord) {
+                this.pickedWord = order[index];
+            }
+        },
+
+        /**
+         * The aimed word between the two before it and the two after it.
+         */
+        aimWords() {
+            const order = this.wordOrder();
+            const index = order.indexOf(this.pickedWord);
+
+            return [-2, -1, 0, 1, 2].map((offset) => (index < 0 ? null : order[index + offset] ?? null));
+        },
+
+        aim(id) {
+            if (id !== null && this.words[id]) {
+                this.pickedWord = id;
+            }
+        },
+
+        aimStep(direction) {
+            const order = this.wordOrder();
+            const index = order.indexOf(this.pickedWord);
+
+            this.aim(order[clamp(index + direction, 0, order.length - 1)] ?? null);
+        },
+
+        pickWord(id) {
+            this.seekOutput(this.wordOutput(id));
             this.pickedWord = id;
-
-            return true;
         },
 
-        pickStep(direction) {
-            const order = this.tapOrder();
+        /**
+         * Play from just before a word, aiming at it.
+         */
+        hearWord(id) {
+            this.pause();
+            this.seekOutput(Math.max(0, this.wordOutput(id) - HEAR_BEFORE));
+            this.pickedWord = id;
+            this.play(this.playhead);
+        },
 
-            if (! order.length) {
+        /**
+         * The aimed word starts where the playhead stands. Aim at the next
+         * one and go on playing, so the short is timed by pausing on each
+         * word in turn.
+         */
+        markStart() {
+            if (! this.ensurePicked()) {
                 return;
             }
 
-            const index = order.indexOf(this.pickedWord);
-            const next = index < 0 ? (direction > 0 ? 0 : order.length - 1) : clamp(index + direction, 0, order.length - 1);
+            const id = this.pickedWord;
+            const order = this.wordOrder();
+            const next = order[order.indexOf(id) + 1];
+            const output = clamp(this.outputNow() ?? 0, 0, Math.max(0, this.shortLength() - 0.1));
+            const time = this.toSource(output);
 
-            this.pickWord(order[next]);
-        },
+            this.snapshot();
+            sequence ??= { starts: new Map(order.map((one) => [one, this.wordOutput(one)])), drift: 0 };
+            sequence.drift = clamp(output - (sequence.starts.get(id) ?? output), -MAX_DRIFT, MAX_DRIFT);
+            this.placeStart(id, time);
+            this.words[id].ok = true;
+            this.wordsChanged();
 
-        canStep(direction) {
-            const order = this.tapOrder();
-            const index = order.indexOf(this.pickedWord);
+            if (next === undefined) {
+                this.toast(i18n.tapDone);
+            } else {
+                this.pickedWord = next;
+            }
 
-            return index >= 0 && index + direction >= 0 && index + direction < order.length;
-        },
-
-        pickedPosition() {
-            const order = this.tapOrder();
-            const index = order.indexOf(this.pickedWord);
-
-            return index < 0 ? '' : (index + 1) + ' / ' + order.length;
-        },
-
-        pickedLength() {
-            const word = this.picked();
-
-            return word ? (word.end - word.start).toFixed(2) + 's' : '';
+            if (! this.playing) {
+                this.play(time);
+            }
         },
 
         /**
-         * A word time on the short's own clock, the clock of the preview.
+         * Start a word exactly at a moment of the recitation. Words that
+         * would now be out of order give way, and the word before runs on
+         * up to it unless there is silence between them.
          */
-        wordClock(time) {
-            if (time === undefined || time === null) {
-                return '—';
+        placeStart(id, time) {
+            const words = this.words;
+            const before = words.map((word) => [word.start, word.end]);
+            const room = (index) => clamp(before[index][0] - before[index - 1][0], MIN_WORD, WORD_ROOM);
+            let first = id;
+            let last = id;
+
+            words[id].start = round3(time);
+
+            while (first > 0 && words[first - 1].start > words[first].start - room(first)) {
+                first--;
+                words[first].start = round3(Math.max(0, words[first + 1].start - room(first + 1)));
             }
 
-            const output = this.toOutput(time);
-
-            return output === null ? '—' : this.clock(output, 2);
-        },
-
-        /**
-         * Whether the word shares an edge with its neighbour, so moving the
-         * edge moves the neighbour's too.
-         */
-        joinedEdge(id, which) {
-            const word = this.words[id];
-            const neighbour = this.words[which === 'start' ? id - 1 : id + 1];
-
-            if (! word || ! neighbour) {
-                return false;
+            while (last < words.length - 1 && words[last + 1].start < words[last].start + room(last + 1)) {
+                last++;
+                words[last].start = round3(words[last - 1].start + room(last));
             }
 
-            return which === 'start' ? neighbour.end >= word.start - 0.06 : neighbour.start <= word.end + 0.06;
-        },
+            for (let index = Math.max(0, first - 1); index <= last; index++) {
+                const word = words[index];
+                const [start, end] = before[index];
+                const limit = words[index + 1]?.start ?? config.tilawa.duration;
+                const joined = index < words.length - 1 && end >= before[index + 1][0] - 0.06;
+                let to = Math.max(end, word.start + Math.min(0.3, end - start));
 
-        /**
-         * Move one edge of a word, keeping it at least 50ms long and in
-         * order with its neighbours.
-         */
-        setWordEdge(id, which, time, joined = null) {
-            const word = this.words[id];
-
-            if (! word) {
-                return;
-            }
-
-            const previous = this.words[id - 1];
-            const next = this.words[id + 1];
-            const linked = joined ?? this.joinedEdge(id, which);
-
-            if (which === 'start') {
-                const start = round3(clamp(time, previous ? previous.start + 0.05 : 0, word.end - 0.05));
-
-                word.start = start;
-
-                if (previous && (linked || previous.end > start)) {
-                    previous.end = start;
+                if (joined && limit - to < WORD_JOIN) {
+                    to = limit;
                 }
 
-                return;
-            }
-
-            const limit = next ? (linked ? next.end - 0.05 : next.start) : config.tilawa.duration;
-            const end = round3(clamp(time, word.start + 0.05, Math.max(word.start + 0.05, limit)));
-
-            word.end = end;
-
-            if (next && linked) {
-                next.start = end;
+                word.end = round3(Math.max(word.start + MIN_WORD, Math.min(to, limit)));
             }
         },
 
@@ -2054,429 +2086,18 @@ function shortEditor(config, i18n) {
             this.touchWords();
             this.requestDraw();
             this.updateStage(true);
-            this.fitScope();
         },
 
-        editWord(which, time) {
-            if (! this.ensurePicked()) {
-                return this.toast(i18n.pickFirst, 'error');
-            }
-
-            this.snapshot();
-            this.setWordEdge(this.pickedWord, which, time);
-            this.wordsChanged();
-        },
-
-        // ── Word scope: the chosen word up close ───────────────────
-
-        scopeSpan() {
-            return Math.max(0.001, this.scope.end - this.scope.start);
-        },
-
-        scopePct(time) {
-            return (time - this.scope.start) / this.scopeSpan() * 100;
-        },
-
-        scopeStyle(from, to) {
-            const a = Math.max(from, this.scope.start - 1);
-            const b = Math.min(to, this.scope.end + 1);
-
-            if (b <= a) {
-                return 'display:none';
-            }
-
-            return `left:${this.scopePct(a)}%;width:${(b - a) / this.scopeSpan() * 100}%`;
-        },
-
-        scopeTimeAt(clientX) {
-            const box = this.$refs.scope.getBoundingClientRect();
-
-            return this.scope.start + clamp((clientX - box.left) / box.width, 0, 1) * this.scopeSpan();
-        },
-
-        /**
-         * Frame the chosen word with a second or so either side, and keep
-         * the frame still while the word stays well inside it.
-         */
-        fitScope(force = false) {
+        toggleBreak() {
             const word = this.picked();
 
             if (! word) {
                 return;
             }
 
-            const { start, end } = this.scope;
-
-            if (! force && word.start >= start + 0.25 && word.end <= end - 0.25) {
-                return;
-            }
-
-            const total = config.tilawa.duration;
-            const length = word.end - word.start;
-            const span = Math.min(total, Math.max(SCOPE_MIN, length + SCOPE_PAD * 2));
-            const from = clamp(word.start - (span - length) / 2, 0, Math.max(0, total - span));
-
-            this.scope = { start: from, end: from + span };
-        },
-
-        scopeWheel(event) {
-            const span = this.scopeSpan();
-            const total = config.tilawa.duration;
-            let next = span;
-            let start;
-
-            const sideways = Math.abs(event.deltaX) > Math.abs(event.deltaY);
-
-            if (event.ctrlKey || event.metaKey) {
-                const anchor = this.scopeTimeAt(event.clientX);
-
-                next = clamp(span * Math.exp(event.deltaY * 0.0015), 1, Math.min(30, total));
-                start = anchor - (anchor - this.scope.start) * (next / span);
-            } else if (sideways || event.shiftKey) {
-                const delta = sideways ? event.deltaX : event.deltaY;
-
-                start = this.scope.start + delta / this.$refs.scope.getBoundingClientRect().width * span;
-            } else {
-                return;
-            }
-
-            event.preventDefault();
-
-            start = clamp(start, 0, Math.max(0, total - next));
-            this.scope = { start, end: start + next };
-        },
-
-        /**
-         * The neighbours of the chosen word inside the frame.
-         */
-        scopeChips() {
-            const { start, end } = this.scope;
-            const ids = [];
-
-            this.words.forEach((word, id) => {
-                if (id !== this.pickedWord && word.end > start && word.start < end && String(word.text).trim()) {
-                    ids.push(id);
-                }
-            });
-
-            return ids;
-        },
-
-        scopeHoverAt(event) {
-            if (! gesture) {
-                this.scopeHover = this.scopeTimeAt(event.clientX);
-            }
-        },
-
-        scopeLeave() {
-            if (! gesture) {
-                this.scopeHover = null;
-            }
-        },
-
-        scopeSnap(time, event) {
-            if (! this.snap || event.altKey) {
-                return time;
-            }
-
-            const reach = SNAP_PX / this.$refs.scope.getBoundingClientRect().width * this.scopeSpan();
-            const targets = [this.playhead];
-
-            for (const [from, to] of pauses) {
-                if (to >= this.scope.start && from <= this.scope.end) {
-                    targets.push(from, to);
-                }
-            }
-
-            if (gesture?.previous) {
-                targets.push(gesture.previous.end);
-            }
-
-            if (gesture?.next) {
-                targets.push(gesture.next.start);
-            }
-
-            let best = time;
-            let distance = reach;
-
-            for (const target of targets) {
-                if (Math.abs(target - time) < distance) {
-                    distance = Math.abs(target - time);
-                    best = target;
-                }
-            }
-
-            return best;
-        },
-
-        /**
-         * Press on the frame: drag across the wave to draw the word over its
-         * sound, drag an edge or the word itself, or click before or after
-         * the word to bring its nearest edge there.
-         */
-        scopeDown(event, kind = 'draw') {
-            const id = this.pickedWord;
-            const word = this.picked();
-
-            if (event.button !== 0 || ! word) {
-                return;
-            }
-
-            event.preventDefault();
-
-            const previous = this.words[id - 1];
-            const next = this.words[id + 1];
-
-            gesture = {
-                kind,
-                id,
-                x: event.clientX,
-                moved: false,
-                word: { start: word.start, end: word.end },
-                previous: previous ? { start: previous.start, end: previous.end } : null,
-                next: next ? { start: next.start, end: next.end } : null,
-                joinStart: kind !== 'draw' && this.joinedEdge(id, 'start'),
-                joinEnd: kind !== 'draw' && this.joinedEdge(id, 'end'),
-            };
-            gesture.raw = this.scopeTimeAt(event.clientX);
-            gesture.time = this.scopeSnap(gesture.raw, event);
-
-            const move = (moveEvent) => this.scopeMove(moveEvent);
-            const up = (upEvent) => {
-                window.removeEventListener('pointermove', move);
-                window.removeEventListener('pointerup', up);
-                window.removeEventListener('pointercancel', up);
-                this.scopeUp(upEvent);
-            };
-
-            window.addEventListener('pointermove', move);
-            window.addEventListener('pointerup', up);
-            window.addEventListener('pointercancel', up);
-        },
-
-        scopeMove(event) {
-            if (! gesture) {
-                return;
-            }
-
-            const raw = this.scopeTimeAt(event.clientX);
-
-            this.scopeHover = raw;
-
-            if (! gesture.moved) {
-                if (Math.abs(event.clientX - gesture.x) <= 3) {
-                    return;
-                }
-
-                gesture.moved = true;
-                this.snapshot();
-                this.pause();
-            }
-
-            const time = this.scopeSnap(raw, event);
-            const { word } = gesture;
-
-            if (gesture.kind === 'draw') {
-                this.placeWord(Math.min(gesture.time, time), Math.max(gesture.time, time));
-            } else if (gesture.kind === 'start') {
-                this.placeWord(time, word.end);
-            } else if (gesture.kind === 'end') {
-                this.placeWord(word.start, time);
-            } else {
-                this.placeWord(word.start + raw - gesture.raw, word.end + raw - gesture.raw, true);
-            }
-
-            this.touchWords(false);
-            this.updateStage(true);
-        },
-
-        scopeUp() {
-            const current = gesture;
-
-            gesture = null;
-            this.scopeHover = null;
-
-            if (! current) {
-                return;
-            }
-
-            if (current.moved) {
-                return this.scopeDone();
-            }
-
-            const word = this.words[current.id];
-
-            if (current.kind === 'draw' && word && (current.time < word.start || current.time > word.end)) {
-                gesture = current;
-                this.snapshot();
-
-                if (current.time < word.start) {
-                    this.placeWord(current.time, word.end);
-                } else {
-                    this.placeWord(word.start, current.time);
-                }
-
-                gesture = null;
-
-                return this.scopeDone();
-            }
-
-            this.seek(current.time);
-        },
-
-        scopeDone() {
-            this.wordsChanged();
-            this.hearWord();
-        },
-
-        /**
-         * Put the chosen word at a span, measured from where the gesture
-         * began: neighbours joined to it follow its edges, neighbours it now
-         * runs into give way, and every word keeps at least 50ms.
-         */
-        placeWord(start, end, keepLength = false) {
-            const word = this.words[gesture.id];
-            const previous = this.words[gesture.id - 1];
-            const next = this.words[gesture.id + 1];
-            const low = gesture.previous ? gesture.previous.start + MIN_WORD : 0;
-            const high = gesture.next ? gesture.next.end - MIN_WORD : config.tilawa.duration;
-
-            if (keepLength) {
-                const length = Math.min(end - start, high - low);
-
-                start = clamp(start, low, high - length);
-                end = start + length;
-            }
-
-            start = clamp(start, low, high - MIN_WORD);
-            end = clamp(end, start + MIN_WORD, high);
-            word.start = round3(start);
-            word.end = round3(end);
-
-            if (previous) {
-                previous.end = gesture.joinStart || gesture.previous.end > word.start ? word.start : gesture.previous.end;
-            }
-
-            if (next) {
-                next.start = gesture.joinEnd || gesture.next.start < word.end ? word.end : gesture.next.start;
-            }
-        },
-
-        drawScope() {
-            const canvas = this.$refs.scopeCanvas;
-
-            if (! canvas || canvas.width < 2 || this.tab !== 'timing') {
-                return;
-            }
-
-            const context = canvas.getContext('2d');
-            const dpr = window.devicePixelRatio || 1;
-            const width = canvas.width;
-            const height = canvas.height;
-            const top = SCOPE_LANE * dpr;
-            const ruler = SCOPE_RULER * dpr;
-            const { start, end } = this.scope;
-            const span = end - start;
-            const word = this.picked();
-            const middle = top + (height - ruler - top) / 2;
-            const reach = (height - ruler - top) / 2 - 6 * dpr;
-
-            context.clearRect(0, 0, width, height);
-            context.fillStyle = 'rgba(255,255,255,.035)';
-            context.fillRect(0, 0, width, top);
-            context.fillRect(0, height - ruler, width, ruler);
-
-            if (peaks) {
-                const step = width / (span * PEAK_RATE);
-                const bar = Math.max(1, step * 0.6);
-                const first = Math.max(0, Math.floor(start * PEAK_RATE));
-                const last = Math.min(peaks.length - 1, Math.ceil(end * PEAK_RATE));
-
-                for (let i = first; i <= last; i++) {
-                    const time = i / PEAK_RATE;
-                    const x = (time - start) / span * width;
-                    const half = Math.max(dpr, peaks[i] / 255 * reach);
-                    const inside = this.inRegion(time);
-
-                    if (inside && this.cutAt(time)) {
-                        context.fillStyle = 'rgba(239,68,68,.5)';
-                    } else if (word && time >= word.start && time < word.end) {
-                        context.fillStyle = '#e9c46a';
-                    } else {
-                        context.fillStyle = inside ? 'rgba(255,255,255,.34)' : 'rgba(255,255,255,.14)';
-                    }
-
-                    context.fillRect(Math.round(x - bar / 2), middle - half, bar, half * 2);
-                }
-            }
-
-            const every = span <= 8 ? 1 : (span <= 20 ? 5 : 10);
-            const major = every === 1 ? 5 : every * 2;
-            const tickTop = height - ruler;
-            let offset = 0;
-
-            context.font = `${10 * dpr}px system-ui, sans-serif`;
-            context.textBaseline = 'middle';
-            context.lineWidth = 1;
-
-            for (const [from, to] of this.segments()) {
-                const a = Math.max(from, start);
-                const b = Math.min(to, end);
-
-                if (b > a) {
-                    const last = (offset + b - from) * 10;
-
-                    for (let n = Math.ceil((offset + a - from) * 10 / every) * every; n <= last; n += every) {
-                        const x = Math.round((from + n / 10 - offset - start) / span * width) + 0.5;
-                        const big = n % major === 0;
-
-                        context.strokeStyle = big ? 'rgba(255,255,255,.35)' : 'rgba(255,255,255,.14)';
-                        context.beginPath();
-                        context.moveTo(x, tickTop);
-                        context.lineTo(x, tickTop + (big ? 6 : 3) * dpr);
-                        context.stroke();
-
-                        if (big) {
-                            context.fillStyle = 'rgba(255,255,255,.5)';
-                            context.fillText(this.clock(n / 10, 1), x + 3 * dpr, tickTop + ruler * 0.62);
-                        }
-                    }
-                }
-
-                offset += to - from;
-            }
-        },
-
-        wordAtPlayhead(which) {
-            this.editWord(which, this.playhead);
-        },
-
-        hearWord(id = null) {
-            if (id !== null) {
-                this.pickedWord = id;
-            }
-
-            if (! this.ensurePicked()) {
-                return;
-            }
-
-            const word = this.picked();
-
-            this.ensureVisible(word.start);
-            this.startSource(Math.max(0, word.start - 0.25), Math.min(config.tilawa.duration, word.end + 0.15));
-        },
-
-        toggleBreak() {
-            if (! this.ensurePicked()) {
-                return this.toast(i18n.pickFirst, 'error');
-            }
-
-            const word = this.picked();
-
             this.snapshot();
             word.br = ! word.br;
             this.wordsChanged();
-            this.toast(word.br ? i18n.lineBreakOn : i18n.lineBreakOff);
         },
 
         setRate(speed) {
@@ -2500,13 +2121,10 @@ function shortEditor(config, i18n) {
                 }
 
                 this.snapshot();
+                sequence = null;
                 this.words = result.words.map((word) => ({ ...word }));
-
-                if (this.pickedWord !== null && ! this.words[this.pickedWord]) {
-                    this.pickedWord = null;
-                }
-
                 this.wordsChanged();
+                this.aimNearest();
                 this.toast(i18n.fitted.replace(':count', result.moved));
             } catch (error) {
                 this.toast(i18n.fitFailed, 'error');
@@ -2515,93 +2133,215 @@ function shortEditor(config, i18n) {
             }
         },
 
-        // ── Tap timing ──────────────────────────────────────────────
-
-        tapOrder() {
-            return this.captionLines().flatMap((line) => line.words.map((word) => word.id));
-        },
-
-        startTap() {
-            const order = this.tapOrder();
-
-            if (! order.length) {
-                return;
-            }
-
-            const fromLine = this.currentLine !== null ? this.captionLines()[this.currentLine]?.words[0].id : null;
-            const from = this.pickedWord !== null && order.includes(this.pickedWord) ? this.pickedWord : fromLine;
-
-            this.snapshot();
-            this.tap = { on: true, index: from ?? order[0] };
-            this.pickedWord = this.tap.index;
-            this.startSource(Math.max(this.edit.in, this.words[this.tap.index].start - 1.2), this.edit.out);
-        },
-
-        tapNow() {
-            const order = this.tapOrder();
-            const id = this.tap.index;
-            const word = this.words[id];
-
-            if (! word) {
-                return this.stopTap();
-            }
-
-            const time = round3(this.playhead);
-            const previous = this.words[id - 1];
-
-            word.start = time;
-
-            if (previous && previous.end > time - 0.6) {
-                previous.end = time;
-            }
-
-            if (word.end < time + 0.1) {
-                word.end = time + 0.3;
-            }
-
-            this.touchWords(false);
-
-            const next = order[order.indexOf(id) + 1];
-
-            if (next === undefined) {
-                this.stopTap();
-                this.toast(i18n.tapDone);
-
-                return;
-            }
-
-            this.tap.index = next;
-            this.pickedWord = next;
-        },
-
-        stopTap() {
-            this.tap = { on: false, index: 0 };
-            this.pause();
-
-            for (let i = 1; i < this.words.length; i++) {
-                if (this.words[i].start < this.words[i - 1].start + 0.05) {
-                    this.words[i].start = round3(this.words[i - 1].start + 0.05);
-                }
-            }
-
-            this.words.forEach((word) => {
-                word.end = Math.max(word.end, word.start + 0.05);
-            });
-
-            this.touchWords();
-            this.updateStage(true);
-        },
-
-        tapWord() {
-            return this.shown(this.words[this.tap.index]?.text ?? '');
-        },
-
         /**
          * A word as the render draws it: an ayah closes with its number in
          * ornate brackets.
          */
         shown(text) {
             return String(text ?? '').trim().replace(/۝\s*([٠-٩]+)/g, '﴿$1﴾');
+        },
+
+        // ── Tape: the short runs under a line that stands still ─────
+
+        tapeWords() {
+            return this.captionLines().flatMap((line) => line.words);
+        },
+
+        tapeStyle(word) {
+            return `left:${word.start * TAPE_SCALE}px;width:${Math.max(2, (word.end - word.start) * TAPE_SCALE)}px`;
+        },
+
+        /**
+         * Bring the tape to the playhead: at once while it plays or is held,
+         * in a short glide after a jump.
+         */
+        moveTape() {
+            const target = this.outputNow() ?? 0;
+            const id = ++tapeId;
+
+            if (this.playing || tapeHeld || Math.abs(target - tapeAt) > 8 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                tapeAt = target;
+
+                return this.paintTape();
+            }
+
+            const glide = () => {
+                if (id !== tapeId) {
+                    return;
+                }
+
+                const left = target - tapeAt;
+
+                tapeAt = Math.abs(left) < 0.003 ? target : tapeAt + left * 0.3;
+                this.paintTape();
+
+                if (tapeAt !== target) {
+                    requestAnimationFrame(glide);
+                }
+            };
+
+            glide();
+        },
+
+        paintTape() {
+            const canvas = this.$refs.tapeCanvas;
+
+            if (! canvas || this.tab !== 'timing' || canvas.width < 2) {
+                return;
+            }
+
+            const context = canvas.getContext('2d');
+            const dpr = window.devicePixelRatio || 1;
+            const width = canvas.width;
+            const height = canvas.height;
+            const scale = TAPE_SCALE * dpr;
+            const centre = width / 2;
+            const at = (time) => centre + (time - tapeAt) * scale;
+            const top = TAPE_LANE * dpr;
+            const bottom = height - TAPE_RULER * dpr;
+            const middle = (top + bottom) / 2;
+            const reach = (bottom - top) / 2 - 5 * dpr;
+            const length = this.shortLength();
+            const from = Math.max(0, tapeAt - centre / scale);
+            const to = Math.min(length, tapeAt + centre / scale);
+
+            this.$refs.tapeLane.style.transform = `translateX(${centre / dpr - tapeAt * TAPE_SCALE}px)`;
+            this.$refs.tapeTime.textContent = this.clock(tapeAt, 2);
+
+            context.clearRect(0, 0, width, height);
+            context.fillStyle = 'rgba(255,255,255,.035)';
+            context.fillRect(at(from), 0, at(to) - at(from), height);
+
+            if (shortPeaks) {
+                const samples = Math.round(TAPE_BAR * PEAK_RATE);
+                const bar = Math.max(1, TAPE_BAR * scale * 0.62);
+
+                for (let n = Math.floor(from / TAPE_BAR); n * TAPE_BAR < to; n++) {
+                    let level = 0;
+
+                    for (let i = n * samples; i < (n + 1) * samples; i++) {
+                        level = Math.max(level, shortPeaks[i] ?? 0);
+                    }
+
+                    const half = Math.max(dpr, level * reach);
+
+                    context.fillStyle = n * TAPE_BAR < tapeAt ? '#e9c46a' : 'rgba(255,255,255,.34)';
+                    context.fillRect(at(n * TAPE_BAR), middle - half, bar, half * 2);
+                }
+            }
+
+            context.font = `${10 * dpr}px system-ui, sans-serif`;
+            context.textBaseline = 'middle';
+
+            for (let half = Math.ceil(from * 2); half <= to * 2; half++) {
+                const x = Math.round(at(half / 2));
+                const whole = half % 2 === 0;
+
+                context.fillStyle = 'rgba(255,255,255,.22)';
+                context.fillRect(x, bottom, dpr, (whole ? 6 : 3) * dpr);
+
+                if (whole) {
+                    context.fillStyle = 'rgba(255,255,255,.45)';
+                    context.fillText(this.clock(half / 2, 0), x + 4 * dpr, bottom + TAPE_RULER * dpr * 0.58);
+                }
+            }
+        },
+
+        /**
+         * Press on the tape: it stops when playing; when stopped, a click
+         * brings that point under the line and a drag rolls the tape.
+         */
+        tapeDown(event) {
+            if (event.button !== 0) {
+                return;
+            }
+
+            event.preventDefault();
+
+            const wasPlaying = this.playing;
+            let startX = event.clientX;
+            let from = null;
+
+            this.follow((moveEvent) => {
+                if (from === null) {
+                    if (Math.abs(moveEvent.clientX - startX) < 4) {
+                        return;
+                    }
+
+                    this.pause();
+                    tapeHeld = true;
+                    startX = moveEvent.clientX;
+                    from = this.outputNow() ?? 0;
+                }
+
+                this.seekOutput(from - (moveEvent.clientX - startX) / TAPE_SCALE, true);
+            }, (upEvent) => {
+                tapeHeld = false;
+
+                if (from !== null) {
+                    if (Math.abs((this.outputNow() ?? 0) - from) > 1) {
+                        sequence = null;
+                        this.aimNearest();
+                    }
+
+                    return;
+                }
+
+                if (wasPlaying) {
+                    return this.pause();
+                }
+
+                const box = this.$refs.tape.getBoundingClientRect();
+
+                this.seekOutput(tapeAt + (upEvent.clientX - box.left - box.width / 2) / TAPE_SCALE, true);
+            });
+        },
+
+        /**
+         * Take the start of a word and put it somewhere else on the tape. A
+         * running tape is only stopped: the flag came by under the pointer.
+         */
+        flagDown(event, id) {
+            if (this.playing) {
+                return this.tapeDown(event);
+            }
+
+            if (event.button !== 0) {
+                return;
+            }
+
+            event.preventDefault();
+
+            const before = JSON.stringify(this.words);
+            const from = this.wordOutput(id);
+            const startX = event.clientX;
+            let moved = false;
+
+            this.follow((moveEvent) => {
+                const shift = moveEvent.clientX - startX;
+
+                if (! moved) {
+                    if (Math.abs(shift) < 3) {
+                        return;
+                    }
+
+                    moved = true;
+                    sequence = null;
+                    this.snapshot();
+                }
+
+                this.words = JSON.parse(before);
+                this.placeStart(id, this.toSource(clamp(from + shift / TAPE_SCALE, 0, Math.max(0, this.shortLength() - 0.1))));
+                this.words[id].ok = true;
+                this.touchWords(false);
+                this.updateStage(true);
+            }, () => {
+                if (moved) {
+                    this.wordsChanged();
+                }
+
+                this.pickWord(id);
+            });
         },
 
         // ── Backgrounds ─────────────────────────────────────────────
@@ -2641,6 +2381,16 @@ function shortEditor(config, i18n) {
 
         // ── Keyboard ────────────────────────────────────────────────
 
+        /**
+         * A button clicked with the mouse lets go of the keyboard, so Space
+         * and Enter keep playing and timing instead of pressing it again.
+         */
+        releaseFocus(event) {
+            if (event.detail > 0) {
+                event.target.closest?.('button')?.blur();
+            }
+        },
+
         onKey(event) {
             const target = event.target;
             const typing = target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) && target.type !== 'checkbox' && target.type !== 'range';
@@ -2673,16 +2423,64 @@ function shortEditor(config, i18n) {
                 case 'Space':
                     handled();
 
-                    return this.togglePlay();
+                    return event.repeat ? null : this.togglePlay();
                 case 'Enter':
                 case 'NumpadEnter':
-                    if (target && target.tagName === 'BUTTON') {
+                    if (target && ['BUTTON', 'A'].includes(target.tagName)) {
                         return;
                     }
 
                     handled();
 
-                    return this.playShort();
+                    if (event.repeat) {
+                        return;
+                    }
+
+                    return this.tab === 'timing' && this.words.length ? this.markStart() : this.playShort();
+                case 'ArrowLeft':
+                case 'ArrowRight': {
+                    handled();
+                    const step = (event.shiftKey ? 1 : (event.altKey ? 1 / 30 : 0.1)) * (code === 'ArrowRight' ? 1 : -1);
+
+                    if (this.tab === 'audio') {
+                        return this.seek(this.playhead + step);
+                    }
+
+                    return event.shiftKey ? this.seekOutput((this.outputNow() ?? 0) + step) : this.nudge(step);
+                }
+                case 'Home':
+                    handled();
+
+                    return this.seek(this.edit.in);
+                case 'End':
+                    handled();
+
+                    return this.seek(this.edit.out);
+                case 'Slash':
+                    if (event.shiftKey) {
+                        handled();
+                        this.shortcutsOpen = true;
+                    }
+
+                    return;
+            }
+
+            if (this.tab === 'timing' && this.words.length && ['Comma', 'Period'].includes(code)) {
+                handled();
+
+                return this.aimStep(code === 'Period' ? 1 : -1);
+            }
+
+            if (this.tab === 'audio') {
+                this.onCutKey(event, handled);
+            }
+        },
+
+        /**
+         * Keys that change the cut work only where the cut is seen.
+         */
+        onCutKey(event, handled) {
+            switch (event.code) {
                 case 'KeyI':
                     handled();
 
@@ -2703,54 +2501,6 @@ function shortEditor(config, i18n) {
                     handled();
 
                     return this.selection ? this.playSelection() : this.togglePlay();
-                case 'KeyT':
-                    handled();
-
-                    if (this.tap.on) {
-                        return this.tapNow();
-                    }
-
-                    this.tab = 'timing';
-
-                    return this.startTap();
-                case 'Comma':
-                case 'Period':
-                    if (! this.words.length) {
-                        return;
-                    }
-
-                    handled();
-                    this.tab = 'timing';
-
-                    return this.pickStep(code === 'Period' ? 1 : -1);
-                case 'BracketLeft':
-                case 'BracketRight':
-                    if (! this.words.length) {
-                        return;
-                    }
-
-                    handled();
-                    this.tab = 'timing';
-
-                    return this.wordAtPlayhead(code === 'BracketLeft' ? 'start' : 'end');
-                case 'KeyW':
-                    if (! this.words.length) {
-                        return;
-                    }
-
-                    handled();
-                    this.tab = 'timing';
-
-                    return this.hearWord();
-                case 'KeyB':
-                    if (! this.words.length) {
-                        return;
-                    }
-
-                    handled();
-                    this.tab = 'timing';
-
-                    return this.toggleBreak();
                 case 'KeyF':
                     handled();
 
@@ -2765,47 +2515,18 @@ function shortEditor(config, i18n) {
                     handled();
 
                     return this.zoomBy(1.6);
-                case 'ArrowLeft':
-                case 'ArrowRight': {
-                    handled();
-                    const step = event.shiftKey ? 1 : (event.altKey ? 1 / 30 : 0.1);
-
-                    return this.seek(this.playhead + (code === 'ArrowRight' ? step : -step));
-                }
-                case 'Home':
-                    handled();
-
-                    return this.seek(this.edit.in);
-                case 'End':
-                    handled();
-
-                    return this.seek(this.edit.out);
                 case 'Delete':
                 case 'Backspace':
                     if (this.selectedCut !== null) {
                         handled();
-
-                        return this.removeCut(this.selectedCut);
+                        this.removeCut(this.selectedCut);
                     }
 
                     return;
                 case 'Escape':
-                    if (this.tap.on) {
-                        return this.stopTap();
-                    }
-
                     this.selection = null;
                     this.cutMark = null;
                     this.selectedCut = null;
-
-                    return;
-                case 'Slash':
-                    if (event.shiftKey) {
-                        handled();
-                        this.shortcutsOpen = true;
-                    }
-
-                    return;
             }
         },
 
