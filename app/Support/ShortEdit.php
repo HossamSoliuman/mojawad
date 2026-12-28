@@ -196,6 +196,10 @@ final class ShortEdit
      * An ffmpeg filter graph that plays the kept stretches back to back from
      * an input already seeked to `in`, each join softened by a tiny fade,
      * then fades the whole short in and out. The result is labelled [$label].
+     *
+     * loudnorm after concat stamps its first three seconds wrongly, which
+     * leaves a hole in the sound once a platform re-encodes the file, so the
+     * samples are timed again by counting them.
      */
     public function audioGraph(string $input = '0:a', string $label = 'aud', float $fadeIn = 0.3, float $fadeOut = 1.5, bool $loudnorm = true): string
     {
@@ -233,6 +237,7 @@ final class ShortEdit
         if ($loudnorm) {
             $tail[] = 'loudnorm';
             $tail[] = 'aresample=44100';
+            $tail[] = 'asetpts=N/SR/TB';
         }
 
         if ($fadeIn > 0) {
