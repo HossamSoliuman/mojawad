@@ -5209,6 +5209,60 @@ textarea:focus-visible,
 .xs-option.is-selected .xs-check { opacity: 1; transform: none; }
 .xs-none { padding: .9rem .65rem; color: var(--text3); text-align: center; font-size: .8rem; }
 
+/* ── Date and time picker (<x-date-time>) ─────────────────────────── */
+.dt { position: relative; display: flex; width: 100%; min-width: 0; }
+.dt-native {
+  position: absolute; inset-inline-start: 0; bottom: 0;
+  width: 100%; height: 1px; opacity: 0; pointer-events: none;
+  border: 0; padding: 0; margin: 0;
+}
+.dt-trigger {
+  display: flex; align-items: center; gap: .6rem;
+  width: 100%; min-width: 0; min-height: 38px; padding: .5rem .75rem;
+  background: var(--surface); border: 1px solid var(--border2); border-radius: 9px;
+  color: var(--text); font: inherit; font-size: .85rem; line-height: 1.35; text-align: start; cursor: pointer;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.dt-trigger > i { flex: none; color: var(--text3); }
+.dt-trigger > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dt-trigger.is-empty > span { color: var(--text3); }
+.dt-trigger.is-invalid { border-color: #dc2626; }
+.dt-trigger:focus-visible, .dt-trigger.is-open { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold-faint); }
+
+.dt-panel { gap: .5rem; padding: .7rem; }
+.dt-head { display: flex; align-items: center; justify-content: space-between; }
+.dt-head strong { font-size: .88rem; }
+.dt-nav { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--text2); cursor: pointer; }
+.dt-nav:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.dt-nav:disabled { opacity: .3; cursor: default; }
+[dir="rtl"] .dt-nav > i { transform: scaleX(-1); }
+.dt-week, .dt-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.dt-week span { padding: .2rem 0; text-align: center; font-size: .7rem; color: var(--text3); }
+.dt-day {
+  height: 34px; padding: 0; border: 1px solid transparent; border-radius: 8px; background: none;
+  color: var(--text); font: inherit; font-size: .82rem; font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.dt-day:hover:not(:disabled) { background: var(--hover); }
+.dt-day.is-outside { color: var(--text3); }
+.dt-day:disabled { opacity: .35; cursor: default; }
+.dt-day.is-today { border-color: var(--border2); font-weight: 700; }
+.dt-day.is-selected { background: var(--gold); border-color: var(--gold); color: #fff; font-weight: 700; }
+.dt-time { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding-top: .6rem; border-top: 1px solid var(--border); }
+.dt-clock { display: flex; align-items: center; gap: .3rem; }
+.dt-colon { font-weight: 700; }
+.dt-step { display: flex; flex-direction: column; align-items: center; }
+.dt-step button { width: 40px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--text3); font-size: .6rem; cursor: pointer; }
+.dt-step button:hover { background: var(--hover); color: var(--text); }
+.dt-step input {
+  width: 40px; height: 32px; padding: 0; text-align: center;
+  border: 1px solid var(--border2); border-radius: 8px; background: var(--surface); color: var(--text);
+  font: inherit; font-size: .95rem; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.dt-half { display: flex; padding: 2px; border-radius: 9px; background: var(--surface2, var(--bg)); border: 1px solid var(--border); }
+.dt-half button { min-width: 34px; height: 28px; border: 0; border-radius: 7px; background: none; color: var(--text2); font: inherit; font-size: .8rem; cursor: pointer; }
+.dt-half button.is-on { background: var(--surface); color: var(--gold-dark, var(--gold)); font-weight: 700; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.dt-panel :is(button, input):focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+
 /* ── Touch screens: every public control gets a ~44px hit area ───── */
 @media (pointer: coarse) {
   body:not(.adm) :is(.ni-link, .ni-brand, .ni-icon-btn, .ni-avatar-btn) {
