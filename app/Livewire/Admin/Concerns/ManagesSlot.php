@@ -2,17 +2,19 @@
 
 namespace App\Livewire\Admin\Concerns;
 
+use App\Models\Channel;
 use App\Models\ContentItem;
 use App\Models\Delivery;
+use App\Models\FacebookPost;
 use App\Services\ContentActions;
-use App\Services\FacebookPublisher;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 
 /**
  * What the boards share about an approved piece's slot: choosing its time by
- * hand, going back to the automatic slot, and posting it on Facebook at once.
+ * hand, going back to the automatic slot, and posting it on a channel at once.
  */
 trait ManagesSlot
 {
@@ -20,6 +22,8 @@ trait ManagesSlot
     public ?string $slotDraft = null;
 
     public ?int $confirmingPostNowId = null;
+
+    public ?string $confirmingPostNowChannel = null;
 
     abstract protected function slotTimezone(): string;
 
@@ -74,14 +78,16 @@ trait ManagesSlot
         $this->applySlot(null, $actions, __('Back in the automatic plan.'));
     }
 
-    public function confirmPostNow(int $itemId): void
+    public function confirmPostNow(int $itemId, string $channel): void
     {
         $this->confirmingPostNowId = $itemId;
+        $this->confirmingPostNowChannel = $channel;
     }
 
     public function cancelPostNow(): void
     {
         $this->confirmingPostNowId = null;
+        $this->confirmingPostNowChannel = null;
     }
 
     public function postNow(ContentActions $actions): void
@@ -91,17 +97,18 @@ trait ManagesSlot
         }
 
         $item = $this->item($this->confirmingPostNowId);
-        $this->confirmingPostNowId = null;
+        $channel = $this->channels->firstWhere('key', $this->confirmingPostNowChannel);
+        $this->cancelPostNow();
 
-        if (! FacebookPublisher::enabled()) {
-            $this->toast(__('Add the Facebook page id and access token before publishing.'), 'error');
+        if ($channel === null || ! $channel->isConnected()) {
+            $this->toast(__('Connect the channel on the Channels page first.'), 'error');
 
             return;
         }
 
-        $done = $actions->postNow($item, Auth::id());
+        $done = $actions->postNow($item, $channel->key, Auth::id());
 
-        $this->toast($done ? __('On its way to Facebook. It is live in a few minutes.') : __('That is not possible at this stage.'), $done ? 'success' : 'error');
+        $this->toast($done ? __('On its way to :channel. It is live in a few minutes.', ['channel' => $channel->label()]) : __('That is not possible at this stage.'), $done ? 'success' : 'error');
 
         if ($done) {
             $this->open($item->id);
@@ -109,28 +116,35 @@ trait ManagesSlot
     }
 
     /**
-     * Whether the piece can still be posted on the Facebook page from here.
-     * Uses the loaded deliveries.
+     * Whether the piece can still be posted on the channel from here. Text
+     * posts only go to Facebook. Uses the loaded deliveries.
      */
-    public function canPostNow(ContentItem $item): bool
+    public function canPostNow(ContentItem $item, Channel $channel): bool
     {
-        $delivery = $item->deliveryTo('facebook');
+        $delivery = $item->deliveryTo($channel->key);
 
-        return FacebookPublisher::enabled()
-            && $item->approved_at !== null
-            && $this->channels->contains('key', 'facebook')
+        return $item->approved_at !== null
+            && ($channel->key === 'facebook' || ! $item->subject instanceof FacebookPost)
+            && $channel->isConnected()
             && ($delivery === null || $delivery->isStopped());
     }
 
     /**
-     * Whether something is on its way to Facebook, so the page keeps itself
+     * @return Collection<int, Channel>
+     */
+    public function postNowChannels(ContentItem $item): Collection
+    {
+        return $this->channels->filter(fn (Channel $channel) => $this->canPostNow($item, $channel))->values();
+    }
+
+    /**
+     * Whether something is on its way to a channel, so the page keeps itself
      * up to date.
      */
     #[Computed]
     public function isSending(): bool
     {
         return Delivery::query()
-            ->where('channel', 'facebook')
             ->whereIn('status', ['pending', 'processing'])
             ->whereRelation('contentItem', 'type', $this->slotContentType())
             ->get()

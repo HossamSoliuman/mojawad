@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
  */
 class ContentActions
 {
-    public function __construct(private ContentSpine $spine, private FacebookPostPublisher $facebook) {}
+    public function __construct(private ContentSpine $spine, private FacebookPostPublisher $facebook, private YoutubePublisher $youtube) {}
 
     /**
      * Start a long video for a recitation: it joins production at the card step.
@@ -156,17 +156,17 @@ class ContentActions
     }
 
     /**
-     * Ask for a short or a long video to be uploaded to the Facebook page and
-     * go live at once. The auto poster picks the request up within a minute,
-     * also while auto posting is off.
+     * Ask for a short or a long video to be uploaded to a channel and go live
+     * at once. The auto poster picks the request up within a minute, also
+     * while auto posting is off.
      */
-    public function postNow(ContentItem $item, ?int $userId): bool
+    public function postNow(ContentItem $item, string $channel, ?int $userId): bool
     {
-        if ($item->subject instanceof FacebookPost || ! $this->canRecordPost($item, 'facebook')) {
+        if ($item->subject instanceof FacebookPost || ! $this->canRecordPost($item, $channel)) {
             return false;
         }
 
-        $delivery = Delivery::firstOrNew(['content_item_id' => $item->id, 'channel' => 'facebook']);
+        $delivery = Delivery::firstOrNew(['content_item_id' => $item->id, 'channel' => $channel]);
 
         if ($delivery->exists && ! $delivery->isStopped()) {
             return false;
@@ -309,19 +309,22 @@ class ContentActions
     }
 
     /**
-     * Take a piece the app posted off the Facebook page. It waits in review
+     * Take a piece the app posted off a channel. It waits in review
      * again, so auto posting does not send it back. One that is also out on
      * another channel keeps its stage, and a removed delivery holds it back.
      */
-    public function deleteFromFacebook(ContentItem $item): bool
+    public function deleteFromChannel(ContentItem $item, string $channel): bool
     {
-        $delivery = $item->deliveries()->where('channel', 'facebook')->first();
+        $delivery = $item->deliveries()->where('channel', $channel)->first();
 
         if ($delivery === null || ! $delivery->isDeletable()) {
             return false;
         }
 
-        $this->facebook->deletePost($delivery->external_id);
+        match ($channel) {
+            'facebook' => $this->facebook->deletePost($delivery->external_id),
+            'youtube' => $this->youtube->delete($delivery->external_id),
+        };
 
         DB::transaction(function () use ($item, $delivery): void {
             $subject = $item->subject;
@@ -372,14 +375,19 @@ class ContentActions
     }
 
     /**
-     * Clear a failed upload, so the piece is planned into a slot again.
+     * Clear a failed upload, so the piece is planned into a slot again. One
+     * that has been out elsewhere for too long to be followed goes out at once.
      */
-    public function retryDelivery(ContentItem $item, string $channel): bool
+    public function retryDelivery(ContentItem $item, string $channel, ?int $userId): bool
     {
         $failed = $item->deliveries()->where('channel', $channel)->where('status', 'failed')->first();
 
         if ($failed === null) {
             return false;
+        }
+
+        if ($item->deliveries()->posted()->where('published_at', '<', now()->subHours(AutoPoster::FOLLOW_HOURS))->exists()) {
+            return $this->postNow($item, $channel, $userId);
         }
 
         $this->dropPassedSlot($item);

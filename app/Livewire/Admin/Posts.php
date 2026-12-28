@@ -3,7 +3,7 @@
 namespace App\Livewire\Admin;
 
 use App\Jobs\PublishFacebookPost;
-use App\Livewire\Admin\Concerns\DeletesFromFacebook;
+use App\Livewire\Admin\Concerns\DeletesFromChannel;
 use App\Livewire\Admin\Concerns\ManagesSlot;
 use App\Models\Channel;
 use App\Models\ContentItem;
@@ -40,7 +40,7 @@ use Throwable;
  */
 class Posts extends Component
 {
-    use DeletesFromFacebook;
+    use DeletesFromChannel;
     use ManagesSlot;
     use WithFileUploads;
 
@@ -922,6 +922,15 @@ class Posts extends Component
     public function confirmPublish(int $itemId): void
     {
         $this->confirmingPublishId = $itemId;
+    }
+
+    /**
+     * The slot box offers to post at once: a post goes out inside the request,
+     * so it has its own confirmation.
+     */
+    public function confirmPostNow(int $itemId, string $channel): void
+    {
+        $this->confirmPublish($itemId);
     }
 
     public function cancelPublish(): void

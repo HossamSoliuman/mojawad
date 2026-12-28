@@ -2,7 +2,7 @@
 
 namespace App\Livewire\Admin;
 
-use App\Livewire\Admin\Concerns\DeletesFromFacebook;
+use App\Livewire\Admin\Concerns\DeletesFromChannel;
 use App\Livewire\Admin\Concerns\ManagesSlot;
 use App\Models\Channel;
 use App\Models\ContentItem;
@@ -35,7 +35,7 @@ use Livewire\Component;
  */
 class Shorts extends Component
 {
-    use DeletesFromFacebook;
+    use DeletesFromChannel;
     use ManagesSlot;
 
     public const STAGES = ['pick', 'make', 'review', 'ready', 'scheduled', 'live'];
@@ -941,9 +941,13 @@ class Shorts extends Component
     public function retryDelivery(string $channel, ContentActions $actions): void
     {
         $item = $this->item((int) $this->openId);
-        $done = $actions->retryDelivery($item, $channel);
+        $done = $actions->retryDelivery($item, $channel, Auth::id());
 
-        $this->toast($done ? __('It goes out at its next slot.') : __('That is not possible at this stage.'), $done ? 'success' : 'error');
+        $this->toast(match (true) {
+            ! $done => __('That is not possible at this stage.'),
+            $item->deliveries()->posted()->exists() => __('It goes out in a few minutes.'),
+            default => __('It goes out at its next slot.'),
+        }, $done ? 'success' : 'error');
 
         if ($done) {
             $this->open($item->id, keepStage: true);

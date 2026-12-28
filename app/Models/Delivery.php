@@ -26,6 +26,9 @@ class Delivery extends Model
     /** Statuses that keep a piece from going out by itself until someone decides. */
     public const STOPPED = ['failed', 'removed'];
 
+    /** Channels the app can delete its own uploads from. */
+    private const DELETABLE_FROM = ['facebook', 'youtube'];
+
     protected $fillable = [
         'content_item_id',
         'channel',
@@ -96,12 +99,12 @@ class Delivery extends Model
     }
 
     /**
-     * Posted on the page by the app, now or held there for later, so the app
-     * can delete it there too.
+     * Posted on the channel by the app, now or held there for later, so the
+     * app can delete it there too.
      */
     public function isDeletable(): bool
     {
-        return $this->channel === 'facebook' && $this->isPosted() && filled($this->external_id);
+        return in_array($this->channel, self::DELETABLE_FROM, true) && $this->isPosted() && filled($this->external_id);
     }
 
     /**

@@ -214,8 +214,8 @@
                                 @if($facebook?->external_url)
                                     <a href="{{ $facebook->external_url }}" target="_blank" rel="noopener" class="btn-icon" title="{{ __('Open the post') }}" aria-label="{{ __('Open the post') }}"><i class="fas fa-arrow-up-right-from-square"></i></a>
                                 @endif
-                                @if($this->canDeleteFromFacebook($item))
-                                    <button type="button" class="btn-icon cb-danger" wire:click="confirmFacebookDelete({{ $item->id }})" title="{{ __('Delete from Facebook') }}" aria-label="{{ __('Delete from Facebook') }}"><i class="fas fa-trash-can"></i></button>
+                                @if($this->deletableChannels($item)->isNotEmpty())
+                                    <button type="button" class="btn-icon cb-danger" wire:click="confirmChannelDelete({{ $item->id }})" title="{{ __('Delete from the channel') }}" aria-label="{{ __('Delete from the channel') }}"><i class="fas fa-trash-can"></i></button>
                                 @endif
                         @endswitch
                         @if($post->tilawa_id)
@@ -499,9 +499,9 @@
                     @endif
 
                     @php($slot = $this->plannedSlots->get($item->id))
-                    @php($slotShown = $slot && $item->stage === 'ready' && ! $item->deliveryTo('facebook')?->isBeingSent())
+                    @php($slotShown = $slot && $item->stage === 'ready' && ! $item->isBeingSent())
                     @if($slotShown)
-                        @include('livewire.admin.partials.slot-box', ['postNow' => 'confirmPublish'])
+                        @include('livewire.admin.partials.slot-box')
                     @endif
 
                     @php($filePath = $desk->imagePath($post))
@@ -570,9 +570,9 @@
                                             <input type="url" wire:model="links.{{ $channel->key }}" placeholder="{{ __('Paste the link') }}" class="cb-input" aria-label="{{ __('Link') }}">
                                             <button type="button" class="btn btn-ghost btn-sm" wire:click="saveLink('{{ $channel->key }}')">{{ __('Save') }}</button>
                                         @endif
-                                        @if($channel->key === 'facebook' && $this->canDeleteFromFacebook($item))
-                                            <button type="button" class="btn btn-ghost btn-sm cb-danger" wire:click="confirmFacebookDelete({{ $item->id }})">
-                                                <i class="fas fa-trash-can"></i> {{ __('Delete from Facebook') }}
+                                        @if($delivery->isDeletable())
+                                            <button type="button" class="btn btn-ghost btn-sm cb-danger" wire:click="confirmChannelDelete({{ $item->id }}, '{{ $channel->key }}')">
+                                                <i class="fas fa-trash-can"></i> {{ __('Delete from :channel', ['channel' => $channel->label()]) }}
                                             </button>
                                         @endif
                                         @if(! ($channel->key === 'facebook' && $post->isLive()))
@@ -847,7 +847,7 @@
         </div>
     @endif
 
-    @include('livewire.admin.partials.facebook-delete-dialog')
+    @include('livewire.admin.partials.channel-delete-dialog')
 
     {{-- Delete confirmation — an in-page modal, never the browser's confirm() --}}
     @if($confirmingDiscardId !== null)
