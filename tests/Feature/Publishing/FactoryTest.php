@@ -107,7 +107,7 @@ it('cleans a source and creates a draft recitation with the surah-only title', f
     $tilawa = Tilawa::find($source->tilawa_id);
     expect($tilawa->status)->toBe('inactive')
         ->and($tilawa->surah_number)->toBe(27)
-        ->and($tilawa->title_ar)->toBe('ما تيسر من سوره النمل')
+        ->and($tilawa->title_ar)->toBe('ما تيسر من سورة النمل')
         ->and($tilawa->ayah_from)->toBeNull();
 
     // ASR is not configured in the test env → no detection is dispatched.
@@ -300,7 +300,7 @@ it('locks in an edited ayah range when approving', function () {
     expect($tilawa->status)->toBe('active')
         ->and($tilawa->ayah_from)->toBe(3)
         ->and($tilawa->ayah_to)->toBe(20)
-        ->and($tilawa->title_ar)->toBe('ما تيسر من سوره البقرة من الايه 3 الي الايه 20');
+        ->and($tilawa->title_ar)->toBe('ما تيسر من سورة البقرة من الآية 3 إلى الآية 20');
 });
 
 it('hides the listen player while a source is still being cleaned', function () {
@@ -556,5 +556,5 @@ it('lets an editor confirm the ayah range and finalize the title', function () {
     expect($tilawa->ayah_from)->toBe(3)
         ->and($tilawa->ayah_to)->toBe(20)
         ->and($tilawa->ayah_confidence)->toBe('manual')
-        ->and($tilawa->title_ar)->toBe('ما تيسر من سوره البقرة من الايه 3 الي الايه 20');
+        ->and($tilawa->title_ar)->toBe('ما تيسر من سورة البقرة من الآية 3 إلى الآية 20');
 });

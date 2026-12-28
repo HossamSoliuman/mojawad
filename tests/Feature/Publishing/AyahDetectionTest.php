@@ -82,7 +82,7 @@ it('writes the range, confidence and full title from the detector', function () 
     expect($tilawa->ayah_from)->toBe(3)
         ->and($tilawa->ayah_to)->toBe(10)
         ->and($tilawa->ayah_confidence)->toBe('high')
-        ->and($tilawa->title_ar)->toBe('ما تيسر من سوره البقرة من الايه 3 الي الايه 10');
+        ->and($tilawa->title_ar)->toBe('ما تيسر من سورة البقرة من الآية 3 إلى الآية 10');
 });
 
 it('flags a low-confidence detection for human review', function () {

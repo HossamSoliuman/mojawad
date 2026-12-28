@@ -73,14 +73,14 @@ it('parses surahs joined by a spaced or attached waw', function () {
 });
 
 it('builds Arabic titles for one, two, and several surahs', function () {
-    expect(TilawaTitle::forSurahs([27]))->toBe('ما تيسر من سوره النمل')
+    expect(TilawaTitle::forSurahs([27]))->toBe('ما تيسر من سورة النمل')
         ->and(TilawaTitle::forSurahs([9, 10]))->toBe('ما تيسر من سورتي التوبة ويونس')
         ->and(TilawaTitle::forSurahs([9, 10, 4]))->toBe('ما تيسر من سور التوبة ويونس والنساء');
 });
 
 it('tags a single-surah title with its part number', function () {
-    expect(TilawaTitle::forSurahs([2], 1))->toBe('ما تيسر من سوره البقرة (الجزء الأول)')
-        ->and(TilawaTitle::forSurahs([2], 2))->toBe('ما تيسر من سوره البقرة (الجزء الثاني)');
+    expect(TilawaTitle::forSurahs([2], 1))->toBe('ما تيسر من سورة البقرة (الجزء الأول)')
+        ->and(TilawaTitle::forSurahs([2], 2))->toBe('ما تيسر من سورة البقرة (الجزء الثاني)');
 });
 
 it('imports multi-surah and multi-part library files with structured surah data', function () {
@@ -164,7 +164,7 @@ it('ingests a multi-part file with its part number in the title', function () {
     (new IngestSourceAudio($source->id))->handle(new SourceCleanService);
 
     $tilawa = Tilawa::find($source->fresh()->tilawa_id);
-    expect($tilawa->title_ar)->toBe('ما تيسر من سوره البقرة (الجزء الأول)')
+    expect($tilawa->title_ar)->toBe('ما تيسر من سورة البقرة (الجزء الأول)')
         ->and($tilawa->surahs)->toBeNull()
         ->and($tilawa->isMultiSurah())->toBeFalse();
 });

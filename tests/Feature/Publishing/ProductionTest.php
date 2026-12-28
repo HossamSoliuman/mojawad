@@ -739,7 +739,7 @@ it('serves completed podcast items in the RSS feed', function () {
     $qari = Qari::factory()->create(['name_ar' => 'الشيخ محمود']);
     $tilawa = Tilawa::factory()->create([
         'qari_id' => $qari->id,
-        'title_ar' => 'ما تيسر من سوره البقرة',
+        'title_ar' => 'ما تيسر من سورة البقرة',
         'master_audio_path' => 'published/audio/master.mp3',
         'brand_cover_path' => 'published/covers/cover.png',
         'duration' => 600,
@@ -755,7 +755,7 @@ it('serves completed podcast items in the RSS feed', function () {
 
     $response->assertOk();
     expect($response->headers->get('Content-Type'))->toContain('application/rss+xml');
-    $response->assertSee('ما تيسر من سوره البقرة', false);
+    $response->assertSee('ما تيسر من سورة البقرة', false);
     $response->assertSee('published/audio/master.mp3', false);
     $response->assertDontSee('سورة يس', false);
 });

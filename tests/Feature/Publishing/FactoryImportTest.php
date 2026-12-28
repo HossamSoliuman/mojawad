@@ -182,7 +182,7 @@ it('ingests a library source by reading straight from the recitations disk', fun
 
     $tilawa = Tilawa::find($source->tilawa_id);
     expect($tilawa->surah_number)->toBe(95)
-        ->and($tilawa->title_ar)->toBe('ما تيسر من سوره التين');
+        ->and($tilawa->title_ar)->toBe('ما تيسر من سورة التين');
 
     // The original library file is read in place, never deleted.
     Storage::disk('recitations')->assertExists('البنا/سورة التين.mp3');
