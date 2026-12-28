@@ -55,6 +55,7 @@ return [
     'ayah_match_min_score' => 0.7,        // below → flag ayah_confidence = 'low'
     'title_pattern' => 'ما تيسر من سورة :surah من الآية :from إلى الآية :to',
     'title_pattern_surah_only' => 'ما تيسر من سورة :surah',
+    'title_pattern_full' => 'سورة :surah كاملة',                 // the whole surah, first ayah to last
     'title_pattern_surahs_dual' => 'ما تيسر من سورتي :surahs',   // exactly two surahs
     'title_pattern_surahs' => 'ما تيسر من سور :surahs',          // three or more
     'title_part_suffix' => ' (الجزء :part)',                     // one file of a multi-part surah

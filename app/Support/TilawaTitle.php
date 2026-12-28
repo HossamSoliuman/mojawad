@@ -13,8 +13,38 @@ class TilawaTitle
         );
     }
 
+    /**
+     * Title for a recitation of a whole surah, from its first ayah to its last.
+     */
+    public static function full(int $surahNumber): string
+    {
+        return str_replace(
+            ':surah',
+            self::surahName($surahNumber),
+            (string) config('publishing.title_pattern_full')
+        );
+    }
+
+    /**
+     * Whether a title names nothing but whole surahs.
+     */
+    public static function isFull(string $title): bool
+    {
+        return preg_match('/^(سورة|سورتا|سور)\s.+\sكامل(ة|تان)$/u', $title) === 1;
+    }
+
+    /**
+     * Title for an ayah range; a range that covers the whole surah gets the
+     * full surah title instead.
+     */
     public static function withRange(?int $surahNumber, int $from, int $to): string
     {
+        $ayahCount = $surahNumber ? count(QuranCorpus::ayat($surahNumber)) : 0;
+
+        if ($ayahCount > 0 && $from === 1 && $to >= $ayahCount) {
+            return self::full($surahNumber);
+        }
+
         return str_replace(
             [':surah', ':from', ':to'],
             [self::surahName($surahNumber), (string) $from, (string) $to],
