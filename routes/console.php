@@ -25,10 +25,10 @@ Schedule::command(MakeDailyContent::class)
 
 /*
  * Runs in its own process, not on the queue, so a long render never makes a
- * post miss its slot. Does nothing until auto posting is switched on for
- * Facebook on the Channels page.
+ * post miss its slot. Until auto posting is switched on for Facebook on the
+ * Channels page it only sends what was asked to be posted at once.
  */
 Schedule::command(AutoPostToFacebook::class)
-    ->everyFiveMinutes()
+    ->everyMinute()
     ->withoutOverlapping(60)
     ->runInBackground();

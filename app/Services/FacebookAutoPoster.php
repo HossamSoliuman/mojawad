@@ -8,6 +8,7 @@ use App\Models\Channel;
 use App\Models\ContentItem;
 use App\Models\Delivery;
 use App\Models\FacebookPost;
+use App\Support\FacebookSchedule;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Client\ConnectionException;
@@ -17,8 +18,9 @@ use Throwable;
 
 /**
  * Sends approved content to the Facebook page by itself. A piece is uploaded
- * shortly before its planned slot and held by Facebook until then, so it goes
- * live on the minute. Each piece is tried once: a failed upload may still have
+ * shortly before its slot and held by Facebook until then, so it goes live on
+ * the minute. Pieces asked to be posted at once go first, also while auto
+ * posting is off. Each piece is tried once: a failed upload may still have
  * reached the page, so it waits for a person to try it again.
  */
 class FacebookAutoPoster
@@ -77,41 +79,69 @@ class FacebookAutoPoster
     {
         $this->failCutOffUploads();
 
+        $requests = $this->postNowRequests();
         $due = $this->due();
         $report = ['sent' => 0, 'failed' => 0, 'problem' => null];
 
-        if ($due->isEmpty()) {
+        if ($requests->isEmpty() && $due->isEmpty()) {
             return $report;
         }
 
         $report['problem'] = $this->checkConnection();
 
         if ($report['problem'] !== null) {
+            $requests->each(fn (Delivery $request) => $request->update(['status' => 'failed', 'error' => $report['problem'], 'scheduled_at' => null]));
+
             return $report;
+        }
+
+        foreach ($requests as $request) {
+            $report[$this->send(new PublishToFacebook($request->id)) ? 'sent' : 'failed']++;
         }
 
         foreach ($due as ['item' => $item, 'at' => $at]) {
             $job = $this->claim($item, $at);
 
-            if ($job === null) {
-                continue;
-            }
-
-            try {
-                dispatch_sync($job);
-                $report['sent']++;
-            } catch (Throwable $exception) {
-                report($exception);
-                $report['failed']++;
+            if ($job !== null) {
+                $report[$this->send($job) ? 'sent' : 'failed']++;
             }
         }
 
         return $report;
     }
 
+    private function send(PublishFacebookPost|PublishToFacebook $job): bool
+    {
+        try {
+            dispatch_sync($job);
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * @return Collection<int, Delivery>
+     */
+    private function postNowRequests(): Collection
+    {
+        return Delivery::query()
+            ->where('channel', 'facebook')
+            ->where('status', 'pending')
+            ->orderBy('id')
+            ->get()
+            ->filter(fn (Delivery $delivery) => $delivery->isPostNowRequest())
+            ->values()
+            ->toBase();
+    }
+
     /**
      * The approved pieces to send now, with when each goes live: the ones
-     * whose slot is near, and the ones already out on another channel.
+     * whose slot is near, and the ones already out on another channel. A time
+     * chosen by hand wins over both.
      *
      * @return Collection<int, array{item: ContentItem, at: CarbonImmutable}>
      */
@@ -129,7 +159,12 @@ class FacebookAutoPoster
 
         $planned = $this->plannedSlots($types)
             ->filter(fn (CarbonImmutable $at) => $at->betweenIncluded($earliest->startOfMinute(), $latest));
-        $times = $this->outElsewhere($types, $earliest, $latest)->union($planned);
+        $chosen = $this->chosenSlots($types);
+
+        $times = $this->outElsewhere($types, $earliest, $latest)
+            ->union($planned)
+            ->diffKeys($chosen)
+            ->union($chosen->filter(fn (CarbonImmutable $at) => $at->isPast() || (FacebookSchedule::canHold($at) && $at->lte($latest))));
 
         return ContentItem::query()
             ->whereIn('id', $times->keys())
@@ -141,6 +176,24 @@ class FacebookAutoPoster
             ->map(fn (ContentItem $item) => ['item' => $item, 'at' => $times[$item->id]])
             ->sortBy(fn (array $entry) => $entry['at']->getTimestamp())
             ->values()
+            ->toBase();
+    }
+
+    /**
+     * The times chosen by hand, keyed by content item id. One too close for
+     * Facebook to hold is sent when its minute comes.
+     *
+     * @param  list<string>  $types
+     * @return Collection<int, CarbonImmutable>
+     */
+    private function chosenSlots(array $types): Collection
+    {
+        return ContentItem::query()
+            ->whereIn('type', $types)
+            ->whereNotNull('approved_at')
+            ->withChosenSlot()
+            ->get(['id', 'slot_at'])
+            ->mapWithKeys(fn (ContentItem $item) => [$item->id => $item->chosenSlot()])
             ->toBase();
     }
 

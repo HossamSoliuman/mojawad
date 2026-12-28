@@ -89,7 +89,20 @@ class Delivery extends Model
      */
     public function isSentByApp(): bool
     {
-        return $this->status === 'processing' || filled($this->external_id);
+        return $this->isBeingSent() || filled($this->external_id);
+    }
+
+    /**
+     * Uploading, or asked to be posted at once and about to.
+     */
+    public function isBeingSent(): bool
+    {
+        return $this->status === 'processing' || $this->isPostNowRequest();
+    }
+
+    public function isPostNowRequest(): bool
+    {
+        return $this->status === 'pending' && ($this->meta['post_now'] ?? false) === true;
     }
 
     /**

@@ -75,7 +75,7 @@ class ContentActions
     public function canSendBack(ContentItem $item): bool
     {
         $subject = $item->subject;
-        $posted = $item->deliveries()->whereIn('status', ['completed', 'processing'])->exists();
+        $posted = $item->deliveries()->get()->contains(fn (Delivery $delivery) => $delivery->isPosted() || $delivery->isBeingSent());
 
         return match (true) {
             $subject instanceof Tilawa => $subject->production_stage === 'publishing' && ! $posted,
@@ -100,6 +100,7 @@ class ContentActions
         $subject->update(['production_stage' => 'preparing', 'brand_status' => 'ready', 'brand_error' => null]);
 
         $item->deliveries()->whereNot('status', 'completed')->get()->each->delete();
+        $item->update(['slot_at' => null]);
         $this->spine->refresh($item->refresh());
 
         return true;
@@ -134,9 +135,49 @@ class ContentActions
         };
 
         $item->deliveries()->whereNot('status', 'completed')->get()->each->delete();
+        $item->update(['slot_at' => null]);
         $this->spine->refresh($item->refresh());
 
         return true;
+    }
+
+    /**
+     * Give an approved piece a time of its own, or null to plan it again. The
+     * others are planned around it.
+     */
+    public function chooseSlot(ContentItem $item, ?CarbonInterface $at): bool
+    {
+        if ($item->stage !== 'ready' || $item->deliveries()->get()->contains(fn (Delivery $delivery) => $delivery->isBeingSent())) {
+            return false;
+        }
+
+        return $item->update(['slot_at' => $at?->copy()->utc()]);
+    }
+
+    /**
+     * Ask for a short or a long video to be uploaded to the Facebook page and
+     * go live at once. The auto poster picks the request up within a minute,
+     * also while auto posting is off.
+     */
+    public function postNow(ContentItem $item, ?int $userId): bool
+    {
+        if ($item->subject instanceof FacebookPost || ! $this->canRecordPost($item, 'facebook')) {
+            return false;
+        }
+
+        $delivery = Delivery::firstOrNew(['content_item_id' => $item->id, 'channel' => 'facebook']);
+
+        if ($delivery->exists && $delivery->status !== 'failed') {
+            return false;
+        }
+
+        return $delivery->fill([
+            'status' => 'pending',
+            'scheduled_at' => now(),
+            'error' => null,
+            'meta' => ['post_now' => true] + ($delivery->meta ?? []),
+            'created_by' => $userId,
+        ])->save();
     }
 
     /**
@@ -255,6 +296,7 @@ class ContentActions
         }
 
         $delivery->delete();
+        $this->dropPassedSlot($item);
 
         $subject = $item->subject;
 
@@ -272,7 +314,24 @@ class ContentActions
     {
         $failed = $item->deliveries()->where('channel', $channel)->where('status', 'failed')->first();
 
-        return $failed !== null && (bool) $failed->delete();
+        if ($failed === null) {
+            return false;
+        }
+
+        $this->dropPassedSlot($item);
+
+        return (bool) $failed->delete();
+    }
+
+    /**
+     * A chosen time that has passed would send the piece at once, so it goes
+     * back to the plan instead.
+     */
+    private function dropPassedSlot(ContentItem $item): void
+    {
+        if ($item->slot_at?->isPast()) {
+            $item->update(['slot_at' => null]);
+        }
     }
 
     /**
