@@ -276,6 +276,11 @@
 .se-cut-len { color: #fca5a5; font-size: .76rem; margin-inline-start: auto; font-variant-numeric: tabular-nums; }
 
 /* Backgrounds */
+.se-themes { display: flex; flex-wrap: wrap; gap: .4rem; }
+.se-theme { display: inline-flex; align-items: center; gap: .4rem; padding: .45rem .75rem; border-radius: 99px; border: 1px solid var(--se-line2); background: var(--se-panel); color: var(--se-muted); font: 600 .76rem/1.2 var(--adm-font); cursor: pointer; }
+.se-theme:hover { color: var(--se-text); }
+.se-theme.is-on { border-color: rgba(var(--se-gold-rgb), .6); background: var(--se-panel3); color: var(--se-text); }
+.se-theme .fa-circle-check { color: var(--se-gold); }
 .se-bgs { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: .55rem; }
 .se-bg { position: relative; aspect-ratio: 9 / 16; border-radius: 10px; overflow: hidden; background: var(--se-panel); box-shadow: 0 0 0 1px var(--se-line); }
 .se-bg.is-on { box-shadow: 0 0 0 2px var(--se-gold); }

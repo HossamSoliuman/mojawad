@@ -11,6 +11,7 @@ use App\Services\ShortDrafts;
 use App\Services\ShortSubtitles;
 use App\Support\ShortEdit;
 use App\Support\ShortLook;
+use App\Support\ShortTheme;
 use Illuminate\Contracts\View\View;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
@@ -135,9 +136,10 @@ class ShortEditor extends Component
     }
 
     /**
-     * Where the timing of the words stands, with the words once ready.
+     * Where the timing of the words stands, with the words once ready, their
+     * theme and the background chosen for it.
      *
-     * @return array{state: string, error: ?string, words: list<array<string, mixed>>|null, covered: array<int, float>|null}
+     * @return array{state: string, error: ?string, words: list<array<string, mixed>>|null, covered: array<int, float>|null, theme: ?string, background: ?string}
      */
     #[Renderless]
     public function subtitleState(): array
@@ -149,6 +151,8 @@ class ShortEditor extends Component
             'error' => $subtitles['error'] ?? null,
             'words' => $subtitles['words'] ?? null,
             'covered' => $subtitles['covered'] ?? null,
+            'theme' => $subtitles['theme'] ?? null,
+            'background' => $subtitles['background'] ?? null,
         ];
     }
 
@@ -226,7 +230,8 @@ class ShortEditor extends Component
     }
 
     /**
-     * Keep an uploaded photo in the library and pick it for this short.
+     * Keep an uploaded photo in the library, under the theme of this short,
+     * and pick it.
      */
     public function updatedUpload(): void
     {
@@ -242,10 +247,11 @@ class ShortEditor extends Component
             return;
         }
 
-        $key = $backgrounds->store($this->upload);
+        $clip = $this->clip();
+        $key = $backgrounds->store($this->upload, ShortTheme::tryFrom((string) ($clip->subtitles['theme'] ?? '')) ?? ShortTheme::General);
         $this->upload = null;
 
-        $item = collect($backgrounds->all($this->clip()->tilawa))->firstWhere('key', $key);
+        $item = collect($backgrounds->all($clip->tilawa))->firstWhere('key', $key);
 
         $this->dispatch('short-background-added', item: $item);
         $this->skipRender();
@@ -293,6 +299,7 @@ class ShortEditor extends Component
                 'words' => $clip->subtitles['words'] ?? [],
                 'subtitles' => $this->subtitleState(),
                 'backgrounds' => $backgrounds->all($tilawa),
+                'themes' => ShortTheme::options(),
                 'qariPhoto' => $tilawa->qari?->image_url,
                 'minLength' => self::MIN_LENGTH,
                 'maxLength' => (int) config('clips.max_duration'),

@@ -99,8 +99,9 @@ function shortEditor(config, i18n) {
         look: JSON.parse(JSON.stringify(config.look)),
         words: (config.words || []).map((word) => ({ ...word })),
         wordsRev: 0,
-        subtitles: { state: config.subtitles.state, error: config.subtitles.error, covered: config.subtitles.covered },
+        subtitles: { state: config.subtitles.state, error: config.subtitles.error, covered: config.subtitles.covered, theme: config.subtitles.theme },
         backgrounds: config.backgrounds,
+        backgroundTheme: null,
         tab: (config.words || []).length ? 'timing' : 'audio',
         view: { start: 0, end: 60 },
         playhead: config.edit.in,
@@ -143,6 +144,7 @@ function shortEditor(config, i18n) {
             shortAudio = new Audio();
             shortAudio.preload = 'auto';
 
+            this.backgroundTheme = this.startingTheme();
             this.normalizeEdit();
             this.fitRegion(false);
             this.aimNearest();
@@ -1859,6 +1861,11 @@ function shortEditor(config, i18n) {
                 this.subtitles.state = state.state;
                 this.subtitles.error = state.error;
                 this.subtitles.covered = state.covered;
+                this.subtitles.theme = state.theme;
+
+                if (state.state === 'ready') {
+                    this.followTheme(state.background);
+                }
 
                 if (state.state === 'ready' && Array.isArray(state.words)) {
                     this.snapshot();
@@ -2348,6 +2355,43 @@ function shortEditor(config, i18n) {
 
         pickBackground(key) {
             this.look.background = key;
+            this.look.background_auto = false;
+        },
+
+        /**
+         * The themes that have photos, in their usual order.
+         */
+        backgroundThemes() {
+            return config.themes.filter((theme) => this.backgrounds.some((item) => item.theme === theme.value));
+        },
+
+        /**
+         * The photos of the open theme; the qari's portrait suits them all.
+         */
+        shownBackgrounds() {
+            return this.backgrounds.filter((item) => this.backgroundTheme === null || item.theme === null || item.theme === this.backgroundTheme);
+        },
+
+        /**
+         * Open on the theme of the ayat, or of the photo in use.
+         */
+        startingTheme() {
+            const themes = this.backgroundThemes().map((theme) => theme.value);
+            const own = this.backgrounds.find((item) => item.key === this.look.background)?.theme;
+
+            return [this.subtitles.theme, own].find((theme) => themes.includes(theme)) ?? null;
+        },
+
+        /**
+         * Take the photo chosen for the theme of the ayat, unless one was
+         * picked by hand.
+         */
+        followTheme(key) {
+            if (key && this.look.background_auto && this.backgrounds.some((item) => item.key === key)) {
+                this.look.background = key;
+            }
+
+            this.backgroundTheme = this.startingTheme();
         },
 
         addBackground(item) {
@@ -2358,7 +2402,8 @@ function shortEditor(config, i18n) {
             const libraryCount = this.backgrounds.filter((one) => one.kind === 'library').length;
 
             this.backgrounds.splice(libraryCount, 0, item);
-            this.look.background = item.key;
+            this.pickBackground(item.key);
+            this.backgroundTheme = item.theme;
         },
 
         askRemoveBackground(key) {

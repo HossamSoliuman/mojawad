@@ -202,6 +202,18 @@
 
                     {{-- Background --}}
                     <div x-show="tab === 'background'" x-cloak class="se-pane">
+                        <div class="se-themes" x-show="backgroundThemes().length > 1">
+                            <button type="button" class="se-theme" @click="backgroundTheme = null" :class="backgroundTheme === null && 'is-on'" :aria-pressed="backgroundTheme === null">{{ __('All') }}</button>
+                            <template x-for="theme in backgroundThemes()" :key="theme.value">
+                                <button type="button" class="se-theme" @click="backgroundTheme = theme.value" :class="backgroundTheme === theme.value && 'is-on'" :aria-pressed="backgroundTheme === theme.value"
+                                        :title="subtitles.theme === theme.value ? @js(__('Theme of these ayat')) : null">
+                                    <i :class="theme.icon"></i>
+                                    <span x-text="theme.label"></span>
+                                    <i class="fas fa-circle-check" x-show="subtitles.theme === theme.value"></i>
+                                </button>
+                            </template>
+                        </div>
+
                         <div class="se-bgs">
                             <label for="se-upload" class="se-bg se-bg-add" :class="uploading && 'is-busy'"
                                    x-on:livewire-upload-start.window="uploading = true"
@@ -210,7 +222,7 @@
                                 <i class="fas" :class="uploading ? 'fa-circle-notch fa-spin' : 'fa-plus'"></i>
                                 <span>{{ __('Upload') }}</span>
                             </label>
-                            <template x-for="item in backgrounds" :key="item.key">
+                            <template x-for="item in shownBackgrounds()" :key="item.key">
                                 <div class="se-bg" :class="look.background === item.key && 'is-on'">
                                     <button type="button" class="se-bg-pick" @click="pickBackground(item.key)" :aria-label="item.name" :aria-pressed="look.background === item.key">
                                         <img :src="item.url" alt="" loading="lazy">
