@@ -7,7 +7,9 @@ use App\Models\Tilawa;
 /**
  * How a short looks: its still background, how dark it is, the lines of text
  * on it and how the words of the recitation appear. Kept on the clip's edit
- * next to the audio cut, and shared by the editor preview and the render.
+ * next to the audio cut, and shared by the editor preview and the render. The
+ * background is "auto" until one is picked by hand: it then follows the theme
+ * of the recited ayat.
  */
 final class ShortLook
 {
@@ -33,7 +35,7 @@ final class ShortLook
     public const AYAH_SIZE = 210;
 
     /**
-     * @return array{background: ?string, focus: array{0: float, 1: float}, dim: float, texts: array{qari: string, surah: string, brand: string}, show: array{qari: bool, surah: bool, brand: bool}, subtitle: array{mode: string, size: int, y: float, color: string, per_line: int, lead: float}}
+     * @return array{background: ?string, background_auto: bool, focus: array{0: float, 1: float}, dim: float, texts: array{qari: string, surah: string, brand: string}, show: array{qari: bool, surah: bool, brand: bool}, subtitle: array{mode: string, size: int, y: float, color: string, per_line: int, lead: float}}
      */
     public static function defaults(?Tilawa $tilawa, ?string $background = null, ?int $surah = null): array
     {
@@ -41,6 +43,7 @@ final class ShortLook
 
         return [
             'background' => $background,
+            'background_auto' => true,
             'focus' => [0.5, 0.5],
             'dim' => 0.46,
             'texts' => [
@@ -65,13 +68,14 @@ final class ShortLook
      * within bounds.
      *
      * @param  array<string, mixed>  $edit
-     * @return array{background: ?string, focus: array{0: float, 1: float}, dim: float, texts: array{qari: string, surah: string, brand: string}, show: array{qari: bool, surah: bool, brand: bool}, subtitle: array{mode: string, size: int, y: float, color: string, per_line: int, lead: float}}
+     * @return array{background: ?string, background_auto: bool, focus: array{0: float, 1: float}, dim: float, texts: array{qari: string, surah: string, brand: string}, show: array{qari: bool, surah: bool, brand: bool}, subtitle: array{mode: string, size: int, y: float, color: string, per_line: int, lead: float}}
      */
     public static function from(array $edit, ?Tilawa $tilawa, ?int $surah = null): array
     {
         $look = self::defaults($tilawa, null, $surah);
 
         $look['background'] = isset($edit['background']) && is_string($edit['background']) ? $edit['background'] : null;
+        $look['background_auto'] = (bool) ($edit['background_auto'] ?? false);
 
         $focus = array_values((array) ($edit['focus'] ?? []));
         $look['focus'] = [self::clamp($focus[0] ?? 0.5, 0, 1), self::clamp($focus[1] ?? 0.5, 0, 1)];

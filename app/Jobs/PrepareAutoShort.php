@@ -6,6 +6,7 @@ use App\Models\Tilawa;
 use App\Models\VideoClip;
 use App\Services\AutoShortPlanner;
 use App\Services\ShortBackgrounds;
+use App\Services\ShortThemeReader;
 use App\Support\ShortLook;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -30,8 +31,9 @@ class PrepareAutoShort implements ShouldQueue
 
     /**
      * Find a clean passage in the recitation, store its start, length and
-     * subtitles on the clip, then render it straight away so shorts appear
-     * one by one rather than after every passage has been planned.
+     * subtitles on the clip with a background that suits its ayat, then render
+     * it straight away so shorts appear one by one rather than after every
+     * passage has been planned.
      */
     public function handle(AutoShortPlanner $planner): void
     {
@@ -66,16 +68,21 @@ class PrepareAutoShort implements ShouldQueue
         $surah = $plan['surah'] ?? $tilawa->surah_number;
         $end = round($plan['start'] + $plan['duration'], 3);
         $backgrounds = app(ShortBackgrounds::class);
+        $words = ($plan['words'] ?? []) === [] ? $plan['cues'] : $plan['words'];
+        $theme = app(ShortThemeReader::class)->read($surah, $words);
+        $background = ($theme === null ? null : $backgrounds->forTheme($theme, $clip->background_path, $clip->id))
+            ?? $backgrounds->resolveKey($clip->background_path, $tilawa, $clip->id);
 
         $clip->update([
             'clip_start' => $plan['start'],
             'clip_duration' => $plan['duration'],
-            'subtitles' => ['surah' => $surah, 'cues' => $plan['cues']] + (($plan['words'] ?? []) === [] ? [] : [
+            'background_path' => $background,
+            'subtitles' => ['surah' => $surah, 'cues' => $plan['cues'], 'theme' => $theme?->value] + (($plan['words'] ?? []) === [] ? [] : [
                 'words' => $plan['words'],
                 'covered' => [$plan['start'], $end],
                 'state' => 'ready',
             ]),
-            'edit' => array_merge(ShortLook::defaults($tilawa, $backgrounds->resolveKey($clip->background_path, $tilawa, $clip->id), $surah), [
+            'edit' => array_merge(ShortLook::defaults($tilawa, $background, $surah), [
                 'in' => $plan['start'],
                 'out' => $end,
                 'cuts' => [],
