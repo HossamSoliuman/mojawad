@@ -4483,16 +4483,11 @@ body.adm .sb-remove {
   color: #fff;
   font-size: .78rem;
   cursor: pointer;
-  transition: opacity .15s, background .15s;
+  transition: background .15s;
 }
 
-body.adm .sb-remove:hover { background: #b91c1c; }
-
-@media (hover: hover) {
-  body.adm .sb-remove { opacity: 0; }
-  body.adm .sb-photo:hover .sb-remove,
-  body.adm .sb-remove:focus-visible { opacity: 1; }
-}
+body.adm .sb-remove:hover,
+body.adm .sb-view-remove:hover { background: #b91c1c; }
 
 body.adm .sb-add {
   display: grid;

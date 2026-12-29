@@ -48,6 +48,7 @@
              if (files.length > 0) { event.preventDefault(); this.add(files) }
          },
          photos() { return [...this.$root.querySelectorAll('[data-photo]')].map(photo => photo.dataset.photo) },
+         askRemoveShown() { const key = this.$root.querySelectorAll('[data-photo]')[this.at].dataset.key; this.at = null; $wire.askRemove(key) },
          move(step) { const count = this.photos().length; this.at = (this.at + step + count) % count },
          key(event) {
              if (this.at === null) return;
@@ -104,11 +105,11 @@
                 @foreach($photos as $photo)
                     @php($used = $usage[$photo['key']]['total'] ?? 0)
                     <div class="sb-photo" wire:key="sb-{{ $photo['key'] }}">
-                        <button type="button" class="sb-open" data-photo="{{ $photo['url'] }}" @click="at = photos().indexOf($el.dataset.photo)" aria-label="{{ __('View photo') }}">
+                        <button type="button" class="sb-open" data-photo="{{ $photo['url'] }}" data-key="{{ $photo['key'] }}" @click="at = photos().indexOf($el.dataset.photo)" aria-label="{{ __('View photo') }}">
                             <img src="{{ $photo['url'] }}" alt="" loading="lazy">
                         </button>
                         <span class="sb-used">{{ trans_choice('{0} Not used yet|{1} In one short|[2,*] In :count shorts', $used) }}</span>
-                        @if($kind === 'upload')
+                        @if($removable)
                             <button type="button" class="sb-remove" wire:click="askRemove('{{ $photo['key'] }}')" title="{{ __('Remove photo') }}" aria-label="{{ __('Remove photo') }}"><i class="fas fa-trash-can"></i></button>
                         @endif
                     </div>
@@ -127,6 +128,9 @@
                     <button type="button" class="sh-player-close" @click="move(-1)" aria-label="{{ __('Previous') }}"><i class="fas fa-chevron-right sh-flip"></i></button>
                     <span class="sh-player-count" dir="ltr" x-text="(at + 1) + ' / ' + photos().length"></span>
                     <button type="button" class="sh-player-close" @click="move(1)" aria-label="{{ __('Next') }}"><i class="fas fa-chevron-left sh-flip"></i></button>
+                    @if($removable)
+                        <button type="button" class="sh-player-close sb-view-remove" @click="askRemoveShown()" title="{{ __('Remove photo') }}" aria-label="{{ __('Remove photo') }}"><i class="fas fa-trash-can"></i></button>
+                    @endif
                     <button type="button" class="sh-player-close" @click="at = null" aria-label="{{ __('Close') }}" x-init="$el.focus()"><i class="fas fa-xmark"></i></button>
                 </div>
             </div>
@@ -140,7 +144,7 @@
                 <p class="cb-modal-text">
                     {{ __('Shorts already made with it keep it. New shorts cannot pick it any more.') }}
                     @if($unmade > 0)
-                        {{ trans_choice('{1} One short that is not made yet uses it and gets a built-in photo instead.|[2,*] :count shorts that are not made yet use it and get a built-in photo instead.', $unmade) }}
+                        {{ trans_choice('{1} One short that is not made yet uses it and gets another photo instead.|[2,*] :count shorts that are not made yet use it and get another photo instead.', $unmade) }}
                     @endif
                 </p>
                 <div class="cb-modal-actions">
