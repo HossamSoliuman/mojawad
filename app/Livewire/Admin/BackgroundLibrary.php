@@ -2,8 +2,10 @@
 
 namespace App\Livewire\Admin;
 
+use App\Models\ShortPhoto;
 use App\Services\PinterestPhotos;
 use App\Services\ShortBackgrounds;
+use App\Support\PhotoFlaw;
 use App\Support\ShortTheme;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Validator;
@@ -16,7 +18,8 @@ use Livewire\WithFileUploads;
  * the built-in ones. Both can be removed. The short editor picks from the same
  * photos. The browser sends photos and Pinterest links one at a time and keeps
  * each on arrival, so a bad one never holds back the rest. Each photo is kept
- * under the theme whose tab was open when it was added.
+ * under the theme whose tab was open when it was added. The admin goes through
+ * the photos and accepts or refuses each one, saying what is wrong with it.
  */
 class BackgroundLibrary extends Component
 {
@@ -82,7 +85,7 @@ class BackgroundLibrary extends Component
             return self::problems()['link'];
         }
 
-        $backgrounds->storeContents($contents, ShortTheme::tryFrom($theme) ?? ShortTheme::General);
+        $backgrounds->storeContents($contents, ShortTheme::tryFrom($theme) ?? ShortTheme::General, $link);
 
         return null;
     }
@@ -98,6 +101,23 @@ class BackgroundLibrary extends Component
         }
 
         $this->dispatch('admin-toast', message: __('Moved to :theme.', ['theme' => $theme->label()]));
+    }
+
+    /**
+     * Keep what the admin thinks of a photo; no verdict puts it back to
+     * waiting.
+     *
+     * @param  list<string>  $flaws
+     */
+    public function judge(string $key, ?string $verdict, array $flaws, string $note, ShortBackgrounds $backgrounds): bool
+    {
+        $kept = $backgrounds->judge($key, $verdict, $flaws, $note);
+
+        if (! $kept) {
+            $this->dispatch('admin-toast', message: __('That is not possible at this stage.'), tone: 'error');
+        }
+
+        return $kept;
     }
 
     public function askRemove(string $key): void
@@ -140,7 +160,7 @@ class BackgroundLibrary extends Component
 
     public function render(ShortBackgrounds $backgrounds): View
     {
-        $photos = collect($backgrounds->all())->sortBy(fn (array $photo) => $photo['kind'] === 'upload' ? 0 : 1)->values();
+        $photos = collect($backgrounds->reviewed())->sortBy(fn (array $photo) => $photo['kind'] === 'upload' ? 0 : 1)->values();
         $usage = $backgrounds->usage();
 
         return view('livewire.admin.background-library', [
@@ -148,7 +168,9 @@ class BackgroundLibrary extends Component
             'themes' => ShortTheme::cases(),
             'counts' => $photos->countBy('theme'),
             'usage' => $usage,
-            'removable' => $photos->count() > 1,
+            'flaws' => PhotoFlaw::cases(),
+            'waiting' => $photos->filter(fn (array $photo) => $photo['photo']?->verdict === null)->count(),
+            'removable' => $photos->filter(fn (array $photo) => $photo['photo']?->verdict !== ShortPhoto::REFUSED)->count() > 1,
             'unmade' => $usage[$this->removing]['unmade'] ?? 0,
         ]);
     }

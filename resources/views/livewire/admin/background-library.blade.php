@@ -4,6 +4,7 @@
          limit: @js(\App\Livewire\Admin\BackgroundLibrary::MAX_MEGABYTES * 1024 * 1024),
          texts: @js(\App\Livewire\Admin\BackgroundLibrary::problems()),
          themes: @js(array_column($themes, 'value')),
+         names: @js(collect($themes)->mapWithKeys(fn ($option) => [$option->value => $option->label()])),
          theme: @js($themes[0]->value),
          moving: null,
          waiting: [],
@@ -14,6 +15,9 @@
          problems: [],
          over: false,
          at: null,
+         judged: {},
+         review: { verdict: null, flaws: [], note: '' },
+         refusing: false,
          init() {
              const asked = new URLSearchParams(location.search).get('theme');
              if (this.themes.includes(asked)) this.theme = asked;
@@ -71,6 +75,7 @@
              }
          },
          paste(event) {
+             if (event.target.closest?.('textarea')) return;
              const files = [...(event.clipboardData?.files || [])];
              if (files.length > 0) { event.preventDefault(); this.add(files); return }
              const text = (event.clipboardData?.getData('text') || '').trim();
@@ -78,17 +83,65 @@
              if (links) { event.preventDefault(); this.add(new Set(links)) }
              else if (/^https?:\/\//i.test(text)) { this.problems = [...(this.total > 0 ? this.problems : []), { name: text, problem: this.texts.site }] }
          },
-         shown() { return [...this.$root.querySelectorAll('[data-photo]')].filter(photo => photo.dataset.theme === this.theme) },
+         cards() { return [...this.$root.querySelectorAll('[data-photo]')] },
+         shown() { return this.cards().filter(photo => photo.dataset.theme === this.theme) },
          photos() { return this.shown().map(photo => photo.dataset.photo) },
          askRemoveShown() { const key = this.shown()[this.at].dataset.key; this.at = null; $wire.askRemove(key) },
-         move(step) { const count = this.photos().length; this.at = (this.at + step + count) % count },
+         move(step) { const count = this.photos().length; this.look((this.at + step + count) % count) },
+         reviewOf(card) { return this.judged[card.dataset.key] ?? JSON.parse(card.dataset.review) },
+         look(index) {
+             this.at = index;
+             this.review = JSON.parse(JSON.stringify(this.reviewOf(this.shown()[index])));
+             this.refusing = this.review.verdict === 'refused';
+             const next = this.nextWaiting();
+             if (next) new Image().src = next.dataset.photo;
+         },
+         nextWaiting() {
+             const first = this.themes.indexOf(this.theme);
+             const cards = [...this.themes.slice(first), ...this.themes.slice(0, first)].flatMap(theme => this.cards().filter(card => card.dataset.theme === theme));
+             const from = this.at === null ? 0 : this.at + 1;
+             return [...cards.slice(from), ...cards.slice(0, Math.max(0, from - 1))].find(card => this.reviewOf(card).verdict === null);
+         },
+         next() {
+             const card = this.nextWaiting();
+             if (! card) {
+                 this.at = null;
+                 this.$dispatch('admin-toast', { message: @js(__('All photos are reviewed.')) });
+                 return;
+             }
+             if (card.dataset.theme !== this.theme) this.open(card.dataset.theme);
+             this.look(this.shown().indexOf(card));
+         },
+         toggle(flaw) {
+             this.review.flaws = this.review.flaws.includes(flaw) ? this.review.flaws.filter(one => one !== flaw) : [...this.review.flaws, flaw];
+         },
+         explained() { return this.review.flaws.length > 0 || this.review.note.trim() !== '' },
+         accept() { this.judge(this.review.verdict === 'accepted' ? null : 'accepted') },
+         refuse() { if (this.explained()) this.judge('refused') },
+         async judge(verdict) {
+             const key = this.shown()[this.at].dataset.key;
+             const refused = verdict === 'refused';
+             const review = { verdict, flaws: refused ? [...this.review.flaws] : [], note: refused ? this.review.note.trim() : '' };
+             this.judged[key] = review;
+             verdict === null ? this.look(this.at) : this.next();
+             try {
+                 if (await $wire.judge(key, verdict, review.flaws, review.note)) return;
+             } catch (error) {
+                 this.$dispatch('admin-toast', { message: @js(__('Your feedback was not saved. Try again.')), tone: 'error' });
+             }
+             delete this.judged[key];
+         },
          key(event) {
-             if (this.at === null) return;
+             if (this.at === null || event.ctrlKey || event.metaKey || event.altKey) return;
+             if (event.target.closest?.('textarea') && event.code !== 'Escape') return;
              const rtl = document.documentElement.dir === 'rtl';
-             switch (event.key) {
+             switch (event.code) {
                  case 'Escape': this.at = null; break;
                  case 'ArrowLeft': this.move(rtl ? 1 : -1); break;
                  case 'ArrowRight': this.move(rtl ? -1 : 1); break;
+                 case 'KeyA': this.accept(); break;
+                 case 'KeyR': this.refusing = ! this.refusing; break;
+                 case 'KeyS': if (! this.refusing) return; this.refuse(); break;
                  default: return;
              }
              event.preventDefault();
@@ -110,6 +163,12 @@
             <button type="button" class="btn-icon" @click="problems = []" aria-label="{{ __('Close') }}"><i class="fas fa-xmark"></i></button>
         </div>
     </template>
+
+    @if($waiting > 0)
+        <button type="button" class="btn btn-primary sb-start" wire:key="sb-start" @click="next()">
+            <i class="fas fa-circle-check"></i> {{ __('Review the photos') }} <span class="sb-start-count">{{ $waiting }}</span>
+        </button>
+    @endif
 
     <nav class="cb-stages sb-themes" role="tablist" aria-label="{{ __('Themes') }}">
         @foreach($themes as $option)
@@ -140,14 +199,24 @@
 
         @foreach($photos as $photo)
             @php($used = $usage[$photo['key']]['total'] ?? 0)
-            <div class="sb-photo" wire:key="sb-{{ $photo['theme'] }}-{{ $photo['key'] }}" x-show="theme === '{{ $photo['theme'] }}'">
-                <button type="button" class="sb-open" data-photo="{{ $photo['url'] }}" data-key="{{ $photo['key'] }}" data-theme="{{ $photo['theme'] }}" @click="at = photos().indexOf($el.dataset.photo)" aria-label="{{ __('View photo') }}">
+            @php($verdict = $photo['photo']?->verdict)
+            <div class="sb-photo @if($verdict === 'refused') is-refused @endif" wire:key="sb-{{ $photo['theme'] }}-{{ $photo['key'] }}" x-show="theme === '{{ $photo['theme'] }}'">
+                <button type="button" class="sb-open" data-photo="{{ $photo['url'] }}" data-key="{{ $photo['key'] }}" data-theme="{{ $photo['theme'] }}" data-review="{{ json_encode(['verdict' => $verdict, 'flaws' => $photo['photo']?->flaws ?? [], 'note' => (string) $photo['photo']?->note]) }}" @click="look(shown().indexOf($el))" aria-label="{{ __('View photo') }}">
                     <img src="{{ $photo['url'] }}" alt="" loading="lazy">
                 </button>
-                <span class="sb-used">{{ trans_choice('{0} Not used yet|{1} In one short|[2,*] In :count shorts', $used) }}</span>
+                @if($verdict !== null)
+                    <span class="sb-verdict" role="img" aria-label="{{ $verdict === 'refused' ? __('Refused') : __('Accepted') }}" title="{{ $verdict === 'refused' ? __('Refused') : __('Accepted') }}"><i class="fas {{ $verdict === 'refused' ? 'fa-xmark' : 'fa-check' }}"></i></span>
+                @endif
+                <span class="sb-used">
+                    @if($verdict === 'refused')
+                        {{ implode('، ', $photo['photo']->flawLabels()) ?: $photo['photo']->note }}
+                    @else
+                        {{ trans_choice('{0} Not used yet|{1} In one short|[2,*] In :count shorts', $used) }}
+                    @endif
+                </span>
                 <div class="sb-tools">
                     <button type="button" class="sb-tool" @click="moving = { key: '{{ $photo['key'] }}', theme: '{{ $photo['theme'] }}' }" title="{{ __('Change theme') }}" aria-label="{{ __('Change theme') }}"><i class="fas fa-tag"></i></button>
-                    @if($removable)
+                    @if($removable || $verdict === 'refused')
                         <button type="button" class="sb-tool sb-remove" wire:click="askRemove('{{ $photo['key'] }}')" title="{{ __('Remove photo') }}" aria-label="{{ __('Remove photo') }}"><i class="fas fa-trash-can"></i></button>
                     @endif
                 </div>
@@ -171,20 +240,45 @@
         </div>
     </template>
 
-    {{-- The whole photo, uncropped --}}
+    {{-- The photo as a short frames it, and what the admin thinks of it --}}
     <template x-if="at !== null">
-        <div class="sh-player" role="dialog" aria-modal="true" aria-label="{{ __('View photo') }}">
+        <div class="sh-player" role="dialog" aria-modal="true" aria-label="{{ __('Review the photos') }}">
             <div class="sh-player-backdrop" @click="at = null"></div>
-            <div class="sb-view">
-                <img :src="photos()[at]" alt="">
-                <div class="sb-view-bar">
-                    <button type="button" class="sh-player-close" @click="move(-1)" aria-label="{{ __('Previous') }}"><i class="fas fa-chevron-right sh-flip"></i></button>
-                    <span class="sh-player-count" dir="ltr" x-text="(at + 1) + ' / ' + photos().length"></span>
-                    <button type="button" class="sh-player-close" @click="move(1)" aria-label="{{ __('Next') }}"><i class="fas fa-chevron-left sh-flip"></i></button>
-                    @if($removable)
-                        <button type="button" class="sh-player-close sb-view-remove" @click="askRemoveShown()" title="{{ __('Remove photo') }}" aria-label="{{ __('Remove photo') }}"><i class="fas fa-trash-can"></i></button>
-                    @endif
-                    <button type="button" class="sh-player-close" @click="at = null" aria-label="{{ __('Close') }}" x-init="$el.focus()"><i class="fas fa-xmark"></i></button>
+            <div class="sh-player-stage">
+                <div class="sh-player-video sb-frame"><img :src="photos()[at]" alt=""></div>
+                <div class="sh-player-side">
+                    <div class="sh-player-top">
+                        <span class="sh-player-count" dir="ltr" x-text="(at + 1) + ' / ' + photos().length"></span>
+                        <div class="sb-view-tools">
+                            <button type="button" class="sh-player-close sb-view-remove" @click="askRemoveShown()" title="{{ __('Remove photo') }}" aria-label="{{ __('Remove photo') }}"><i class="fas fa-trash-can"></i></button>
+                            <button type="button" class="sh-player-close" @click="at = null" aria-label="{{ __('Close') }}" x-init="$el.focus()"><i class="fas fa-xmark"></i></button>
+                        </div>
+                    </div>
+                    <h2 x-text="names[theme]"></h2>
+                    <div class="sh-player-moves sb-moves">
+                        <button type="button" class="btn btn-ghost sb-accept" @click="accept()" :class="{ 'is-on': review.verdict === 'accepted' }" :aria-pressed="review.verdict === 'accepted'">
+                            <i class="fas fa-check"></i> {{ __('Accept') }} <kbd>A</kbd>
+                        </button>
+                        <button type="button" class="btn btn-ghost sb-refuse" @click="refusing = ! refusing" :class="{ 'is-on': refusing }" :aria-expanded="refusing">
+                            <i class="fas fa-xmark"></i> {{ __('Refuse') }} <kbd>R</kbd>
+                        </button>
+                    </div>
+                    <div class="sb-why" x-show="refusing" x-transition.opacity>
+                        <div class="sb-flaws" role="group" aria-label="{{ __('What is wrong with it?') }}">
+                            @foreach($flaws as $flaw)
+                                <button type="button" class="sb-flaw" @click="toggle('{{ $flaw->value }}')"
+                                        :class="{ 'is-on': review.flaws.includes('{{ $flaw->value }}') }" :aria-pressed="review.flaws.includes('{{ $flaw->value }}')">{{ $flaw->label() }}</button>
+                            @endforeach
+                        </div>
+                        <textarea class="sb-note" rows="2" maxlength="500" x-model="review.note" placeholder="{{ __('Another note') }}" aria-label="{{ __('Another note') }}"></textarea>
+                        <button type="button" class="btn btn-danger sb-save" @click="refuse()" :disabled="! explained()">
+                            {{ __('Save and show the next') }} <kbd>S</kbd>
+                        </button>
+                    </div>
+                    <div class="sh-player-nav sb-nav">
+                        <button type="button" @click="move(-1)"><i class="fas fa-chevron-right sh-flip"></i> {{ __('Previous') }}</button>
+                        <button type="button" @click="move(1)">{{ __('Next') }} <i class="fas fa-chevron-left sh-flip"></i></button>
+                    </div>
                 </div>
             </div>
         </div>
