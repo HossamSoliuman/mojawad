@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Setting;
 use App\Models\Tilawa;
 use App\Models\VideoClip;
+use App\Support\ShortTheme;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
@@ -14,7 +15,8 @@ use Illuminate\Support\Str;
  * The still photos a short can stand on: the bundled mosque photos, photos
  * uploaded in the editor and the qari's own portrait. A background is stored
  * on the clip as a key: "library:<file>", "upload:<file>" or "qari". A bare
- * file name (older auto shorts) means a library photo.
+ * file name (older auto shorts) means a library photo. Every photo belongs to
+ * one theme, so a short can stand on one that suits its ayat.
  */
 class ShortBackgrounds
 {
@@ -28,29 +30,74 @@ class ShortBackgrounds
      */
     private const REMOVED_LIBRARY = 'shorts.removed_library_photos';
 
+    /** The setting that holds the theme of each photo, by its key. */
+    private const THEMES = 'shorts.photo_themes';
+
     /**
      * Every background on offer for a recitation, library first, then the
      * uploads (newest first) and the qari portrait.
      *
-     * @return list<array{key: string, url: string, kind: string, name: string}>
+     * @return list<array{key: string, url: string, kind: string, name: string, theme: ?string}>
      */
     public function all(?Tilawa $tilawa = null): array
     {
         $items = [];
+        $themes = $this->themes();
 
         foreach ($this->libraryNames() as $name) {
-            $items[] = ['key' => 'library:'.$name, 'url' => $this->libraryUrl($name), 'kind' => 'library', 'name' => $name];
+            $items[] = ['key' => 'library:'.$name, 'url' => $this->libraryUrl($name), 'kind' => 'library', 'name' => $name, 'theme' => $themes['library:'.$name] ?? ShortTheme::General->value];
         }
 
         foreach ($this->uploadNames() as $name) {
-            $items[] = ['key' => 'upload:'.$name, 'url' => Storage::disk(config('clips.disk'))->url(self::UPLOAD_DIR.'/'.$name), 'kind' => 'upload', 'name' => $name];
+            $items[] = ['key' => 'upload:'.$name, 'url' => Storage::disk(config('clips.disk'))->url(self::UPLOAD_DIR.'/'.$name), 'kind' => 'upload', 'name' => $name, 'theme' => $themes['upload:'.$name] ?? ShortTheme::General->value];
         }
 
         if ($tilawa?->qari?->image && is_file($this->qariPath($tilawa))) {
-            $items[] = ['key' => self::QARI, 'url' => $tilawa->qari->image_url, 'kind' => 'qari', 'name' => (string) $tilawa->qari->name];
+            $items[] = ['key' => self::QARI, 'url' => $tilawa->qari->image_url, 'kind' => 'qari', 'name' => (string) $tilawa->qari->name, 'theme' => null];
         }
 
         return $items;
+    }
+
+    /**
+     * The photo a short of this theme stands on. The one it has already stays
+     * when it belongs to the theme; otherwise it is the one the fewest shorts
+     * use. A theme without photos falls back to the general ones.
+     */
+    public function forTheme(ShortTheme $theme, ?string $current, int $seed = 0): ?string
+    {
+        $photos = collect($this->all());
+        $pool = $photos->where('theme', $theme->value);
+        $pool = $pool->isEmpty() ? $photos->where('theme', ShortTheme::General->value) : $pool;
+        $keys = ($pool->isEmpty() ? $photos : $pool)->pluck('key');
+
+        if ($current !== null && $keys->contains($this->fullKey($current))) {
+            return $this->fullKey($current);
+        }
+
+        if ($keys->isEmpty()) {
+            return null;
+        }
+
+        $usage = $this->usage();
+        $uses = $keys->mapWithKeys(fn (string $key) => [$key => $usage[$key]['total'] ?? 0]);
+        $fresh = $uses->filter(fn (int $count) => $count === $uses->min())->keys();
+
+        return $fresh[$seed % $fresh->count()];
+    }
+
+    /**
+     * Put a photo under a theme.
+     */
+    public function setTheme(string $key, ShortTheme $theme): bool
+    {
+        if (! in_array($key, array_column($this->all(), 'key'), true)) {
+            return false;
+        }
+
+        Setting::set(self::THEMES, [...$this->themes(), $key => $theme->value]);
+
+        return true;
     }
 
     /**
@@ -131,8 +178,8 @@ class ShortBackgrounds
 
     /**
      * Turn whatever a clip holds into a key that resolves, falling back to
-     * the library photo picked by the seed, or an uploaded one when the
-     * library is empty.
+     * the general library photo picked by the seed, or an uploaded one when
+     * the library is empty.
      */
     public function resolveKey(?string $key, ?Tilawa $tilawa, int $seed = 0): ?string
     {
@@ -140,7 +187,9 @@ class ShortBackgrounds
             return $this->fullKey((string) $key);
         }
 
-        $names = $this->libraryNames();
+        $themes = $this->themes();
+        $library = $this->libraryNames();
+        $names = array_values(array_filter($library, fn (string $name) => ($themes['library:'.$name] ?? ShortTheme::General->value) === ShortTheme::General->value)) ?: $library;
         $kind = 'library';
 
         if ($names === []) {
@@ -154,11 +203,12 @@ class ShortBackgrounds
     /**
      * Keep an uploaded photo for every short to use.
      */
-    public function store(UploadedFile $file): string
+    public function store(UploadedFile $file, ShortTheme $theme = ShortTheme::General): string
     {
         $name = Str::uuid()->toString().'.'.strtolower($file->extension() ?: 'jpg');
 
         Storage::disk(config('clips.disk'))->putFileAs(self::UPLOAD_DIR, $file, $name);
+        $this->setTheme('upload:'.$name, $theme);
 
         return 'upload:'.$name;
     }
@@ -166,12 +216,13 @@ class ShortBackgrounds
     /**
      * Keep a photo fetched from elsewhere, given by its contents.
      */
-    public function storeContents(string $contents): string
+    public function storeContents(string $contents, ShortTheme $theme = ShortTheme::General): string
     {
         $type = getimagesizefromstring($contents)[2] ?? IMAGETYPE_JPEG;
         $name = Str::uuid()->toString().image_type_to_extension($type);
 
         Storage::disk(config('clips.disk'))->put(self::UPLOAD_DIR.'/'.$name, $contents);
+        $this->setTheme('upload:'.$name, $theme);
 
         return 'upload:'.$name;
     }
@@ -189,6 +240,8 @@ class ShortBackgrounds
         }
 
         [$kind, $name] = explode(':', $key, 2);
+
+        Setting::set(self::THEMES, array_diff_key($this->themes(), [$key => true]));
 
         if ($kind === 'library') {
             Setting::set(self::REMOVED_LIBRARY, [...$this->removedLibraryNames(), $name]);
@@ -234,6 +287,16 @@ class ShortBackgrounds
     private function fullKey(string $key): string
     {
         return str_contains($key, ':') || $key === self::QARI ? $key : 'library:'.basename($key);
+    }
+
+    /**
+     * The theme of each photo that was put under one, by its key.
+     *
+     * @return array<string, string>
+     */
+    private function themes(): array
+    {
+        return (array) Setting::get(self::THEMES, []);
     }
 
     /**
