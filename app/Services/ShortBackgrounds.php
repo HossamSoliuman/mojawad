@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Tilawa;
+use App\Models\VideoClip;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
@@ -43,6 +44,38 @@ class ShortBackgrounds
         }
 
         return $items;
+    }
+
+    /**
+     * How many shorts stand on each background, by key: all of them, and
+     * those whose video is not made yet.
+     *
+     * @return array<string, array{total: int, unmade: int}>
+     */
+    public function usage(): array
+    {
+        $usage = [];
+
+        $clips = VideoClip::query()
+            ->whereIn('template', ['mosque', 'still'])
+            ->select(['status', 'background_path', 'edit->background as edit_background'])
+            ->toBase()
+            ->get();
+
+        foreach ($clips as $clip) {
+            $key = $clip->edit_background ?? $clip->background_path;
+
+            if ($key === null || $key === '') {
+                continue;
+            }
+
+            $key = $this->fullKey($key);
+            $usage[$key] ??= ['total' => 0, 'unmade' => 0];
+            $usage[$key]['total']++;
+            $usage[$key]['unmade'] += $clip->status === 'completed' ? 0 : 1;
+        }
+
+        return $usage;
     }
 
     /**
@@ -96,7 +129,7 @@ class ShortBackgrounds
     public function resolveKey(?string $key, ?Tilawa $tilawa, int $seed = 0): ?string
     {
         if ($this->path($key, $tilawa) !== null) {
-            return str_contains((string) $key, ':') || $key === self::QARI ? $key : 'library:'.basename((string) $key);
+            return $this->fullKey((string) $key);
         }
 
         $library = $this->libraryNames();
@@ -154,6 +187,14 @@ class ShortBackgrounds
         $path = $this->libraryDir().'/'.basename($name);
 
         return is_file($path) ? $path : null;
+    }
+
+    /**
+     * Older auto shorts hold a bare file name, which means a library photo.
+     */
+    private function fullKey(string $key): string
+    {
+        return str_contains($key, ':') || $key === self::QARI ? $key : 'library:'.basename($key);
     }
 
     private function libraryUrl(string $name): string
