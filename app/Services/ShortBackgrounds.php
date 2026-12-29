@@ -164,6 +164,19 @@ class ShortBackgrounds
     }
 
     /**
+     * Keep a photo fetched from elsewhere, given by its contents.
+     */
+    public function storeContents(string $contents): string
+    {
+        $type = getimagesizefromstring($contents)[2] ?? IMAGETYPE_JPEG;
+        $name = Str::uuid()->toString().image_type_to_extension($type);
+
+        Storage::disk(config('clips.disk'))->put(self::UPLOAD_DIR.'/'.$name, $contents);
+
+        return 'upload:'.$name;
+    }
+
+    /**
      * Remove an uploaded or a library photo. Portraits stay, and so does the
      * last photo, since every short needs one to stand on.
      */
