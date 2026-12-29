@@ -2,11 +2,13 @@
 
 namespace App\Services;
 
-use App\Models\Setting;
+use App\Models\ShortPhoto;
 use App\Models\Tilawa;
 use App\Models\VideoClip;
+use App\Support\PhotoFlaw;
 use App\Support\ShortTheme;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -16,22 +18,14 @@ use Illuminate\Support\Str;
  * uploaded in the editor and the qari's own portrait. A background is stored
  * on the clip as a key: "library:<file>", "upload:<file>" or "qari". A bare
  * file name (older auto shorts) means a library photo. Every photo belongs to
- * one theme, so a short can stand on one that suits its ayat.
+ * one theme, so a short can stand on one that suits its ayat. The admin accepts
+ * or refuses each photo; a refused one is kept but no short stands on it.
  */
 class ShortBackgrounds
 {
     public const UPLOAD_DIR = 'clips/backgrounds';
 
     public const QARI = 'qari';
-
-    /**
-     * The setting that lists the bundled photos the admin removed. Their files
-     * belong to the code, so they stay on disk and are only left out.
-     */
-    private const REMOVED_LIBRARY = 'shorts.removed_library_photos';
-
-    /** The setting that holds the theme of each photo, by its key. */
-    private const THEMES = 'shorts.photo_themes';
 
     /**
      * Every background on offer for a recitation, library first, then the
@@ -41,22 +35,55 @@ class ShortBackgrounds
      */
     public function all(?Tilawa $tilawa = null): array
     {
-        $items = [];
-        $themes = $this->themes();
-
-        foreach ($this->libraryNames() as $name) {
-            $items[] = ['key' => 'library:'.$name, 'url' => $this->libraryUrl($name), 'kind' => 'library', 'name' => $name, 'theme' => $themes['library:'.$name] ?? ShortTheme::General->value];
-        }
-
-        foreach ($this->uploadNames() as $name) {
-            $items[] = ['key' => 'upload:'.$name, 'url' => Storage::disk(config('clips.disk'))->url(self::UPLOAD_DIR.'/'.$name), 'kind' => 'upload', 'name' => $name, 'theme' => $themes['upload:'.$name] ?? ShortTheme::General->value];
-        }
+        $records = $this->records();
+        $items = array_values(array_filter(
+            $this->stored($records),
+            fn (array $item) => $records->get($item['key'])?->verdict !== ShortPhoto::REFUSED,
+        ));
 
         if ($tilawa?->qari?->image && is_file($this->qariPath($tilawa))) {
             $items[] = ['key' => self::QARI, 'url' => $tilawa->qari->image_url, 'kind' => 'qari', 'name' => (string) $tilawa->qari->name, 'theme' => null];
         }
 
         return $items;
+    }
+
+    /**
+     * Every photo in the library with what the admin thinks of it, the
+     * refused ones included.
+     *
+     * @return list<array{key: string, url: string, kind: string, name: string, theme: string, photo: ?ShortPhoto}>
+     */
+    public function reviewed(): array
+    {
+        $records = $this->records();
+
+        return array_map(fn (array $item) => [...$item, 'photo' => $records->get($item['key'])], $this->stored($records));
+    }
+
+    /**
+     * Keep what the admin thinks of a photo, or put it back to waiting when
+     * the verdict is null. The last photo on offer cannot be refused, since
+     * every short needs one to stand on.
+     *
+     * @param  list<string>  $flaws
+     */
+    public function judge(string $key, ?string $verdict, array $flaws = [], ?string $note = null): bool
+    {
+        if (! $this->holds($key) || ($verdict === ShortPhoto::REFUSED && $this->isLast($key))) {
+            return false;
+        }
+
+        $refused = $verdict === ShortPhoto::REFUSED;
+        $known = array_column(PhotoFlaw::cases(), 'value');
+
+        ShortPhoto::query()->updateOrCreate(['key' => $key], [
+            'verdict' => in_array($verdict, [ShortPhoto::ACCEPTED, ShortPhoto::REFUSED], true) ? $verdict : null,
+            'flaws' => $refused ? array_values(array_intersect($known, $flaws)) : null,
+            'note' => $refused ? (Str::limit(trim((string) $note), 500, '') ?: null) : null,
+        ]);
+
+        return true;
     }
 
     /**
@@ -91,11 +118,11 @@ class ShortBackgrounds
      */
     public function setTheme(string $key, ShortTheme $theme): bool
     {
-        if (! in_array($key, array_column($this->all(), 'key'), true)) {
+        if (! $this->holds($key)) {
             return false;
         }
 
-        Setting::set(self::THEMES, [...$this->themes(), $key => $theme->value]);
+        ShortPhoto::query()->updateOrCreate(['key' => $key], ['theme' => $theme]);
 
         return true;
     }
@@ -133,7 +160,7 @@ class ShortBackgrounds
     }
 
     /**
-     * The photo file behind a key, or null when it is gone.
+     * The photo file behind a key, or null when it is gone or was refused.
      */
     public function path(?string $key, ?Tilawa $tilawa = null): ?string
     {
@@ -149,9 +176,14 @@ class ShortBackgrounds
 
         [$kind, $name] = str_contains($key, ':') ? explode(':', $key, 2) : ['library', $key];
         $name = basename($name);
+        $record = ShortPhoto::query()->firstWhere('key', $kind.':'.$name);
+
+        if ($record?->removed_at !== null || $record?->verdict === ShortPhoto::REFUSED) {
+            return null;
+        }
 
         $path = match ($kind) {
-            'library' => in_array($name, $this->removedLibraryNames(), true) ? null : $this->libraryDir().'/'.$name,
+            'library' => $this->libraryDir().'/'.$name,
             'upload' => Storage::disk(config('clips.disk'))->path(self::UPLOAD_DIR.'/'.$name),
             default => null,
         };
@@ -178,8 +210,8 @@ class ShortBackgrounds
 
     /**
      * Turn whatever a clip holds into a key that resolves, falling back to
-     * the general library photo picked by the seed, or an uploaded one when
-     * the library is empty.
+     * the general photo picked by the seed, or any photo when no general one
+     * is left.
      */
     public function resolveKey(?string $key, ?Tilawa $tilawa, int $seed = 0): ?string
     {
@@ -187,17 +219,11 @@ class ShortBackgrounds
             return $this->fullKey((string) $key);
         }
 
-        $themes = $this->themes();
-        $library = $this->libraryNames();
-        $names = array_values(array_filter($library, fn (string $name) => ($themes['library:'.$name] ?? ShortTheme::General->value) === ShortTheme::General->value)) ?: $library;
-        $kind = 'library';
+        $photos = collect($this->all());
+        $general = $photos->where('theme', ShortTheme::General->value);
+        $keys = ($general->isEmpty() ? $photos : $general)->pluck('key');
 
-        if ($names === []) {
-            $names = $this->uploadNames();
-            $kind = 'upload';
-        }
-
-        return $names === [] ? null : $kind.':'.$names[$seed % count($names)];
+        return $keys->isEmpty() ? null : $keys[$seed % $keys->count()];
     }
 
     /**
@@ -214,42 +240,36 @@ class ShortBackgrounds
     }
 
     /**
-     * Keep a photo fetched from elsewhere, given by its contents.
+     * Keep a photo fetched from elsewhere, given by its contents and the link
+     * it came from.
      */
-    public function storeContents(string $contents, ShortTheme $theme = ShortTheme::General): string
+    public function storeContents(string $contents, ShortTheme $theme = ShortTheme::General, ?string $source = null): string
     {
         $type = getimagesizefromstring($contents)[2] ?? IMAGETYPE_JPEG;
         $name = Str::uuid()->toString().image_type_to_extension($type);
 
         Storage::disk(config('clips.disk'))->put(self::UPLOAD_DIR.'/'.$name, $contents);
-        $this->setTheme('upload:'.$name, $theme);
+        ShortPhoto::query()->create(['key' => 'upload:'.$name, 'theme' => $theme, 'source' => $source === null ? null : Str::limit($source, 500, '')]);
 
         return 'upload:'.$name;
     }
 
     /**
-     * Remove an uploaded or a library photo. Portraits stay, and so does the
-     * last photo, since every short needs one to stand on.
+     * Remove an uploaded or a library photo. The file of a library photo
+     * belongs to the code, so it stays on disk and is only left out. Portraits
+     * stay, and so does the last photo, since every short needs one to stand on.
      */
     public function remove(string $key): bool
     {
-        $keys = array_column($this->all(), 'key');
-
-        if (! in_array($key, $keys, true) || count($keys) === 1) {
+        if (! $this->holds($key) || $this->isLast($key)) {
             return false;
         }
 
+        ShortPhoto::query()->updateOrCreate(['key' => $key], ['removed_at' => now()]);
+
         [$kind, $name] = explode(':', $key, 2);
 
-        Setting::set(self::THEMES, array_diff_key($this->themes(), [$key => true]));
-
-        if ($kind === 'library') {
-            Setting::set(self::REMOVED_LIBRARY, [...$this->removedLibraryNames(), $name]);
-
-            return true;
-        }
-
-        return Storage::disk(config('clips.disk'))->delete(self::UPLOAD_DIR.'/'.$name);
+        return $kind === 'library' || Storage::disk(config('clips.disk'))->delete(self::UPLOAD_DIR.'/'.$name);
     }
 
     /**
@@ -258,6 +278,49 @@ class ShortBackgrounds
      * @return list<string>
      */
     public function libraryNames(): array
+    {
+        $records = $this->records();
+
+        return array_values(array_filter(
+            $this->libraryFiles($records),
+            fn (string $name) => $records->get('library:'.$name)?->verdict !== ShortPhoto::REFUSED,
+        ));
+    }
+
+    public function libraryPath(string $name): ?string
+    {
+        $path = $this->libraryDir().'/'.basename($name);
+
+        return is_file($path) ? $path : null;
+    }
+
+    /**
+     * The photos kept on disk, library first, then the uploads (newest first).
+     *
+     * @param  Collection<string, ShortPhoto>  $records
+     * @return list<array{key: string, url: string, kind: string, name: string, theme: string}>
+     */
+    private function stored(Collection $records): array
+    {
+        $item = fn (string $kind, string $name, string $url) => [
+            'key' => $kind.':'.$name,
+            'url' => $url,
+            'kind' => $kind,
+            'name' => $name,
+            'theme' => ($records->get($kind.':'.$name)?->theme ?? ShortTheme::General)->value,
+        ];
+
+        return [
+            ...array_map(fn (string $name) => $item('library', $name, $this->libraryUrl($name)), $this->libraryFiles($records)),
+            ...array_map(fn (string $name) => $item('upload', $name, Storage::disk(config('clips.disk'))->url(self::UPLOAD_DIR.'/'.$name)), $this->uploadNames()),
+        ];
+    }
+
+    /**
+     * @param  Collection<string, ShortPhoto>  $records
+     * @return list<string>
+     */
+    private function libraryFiles(Collection $records): array
     {
         $directory = $this->libraryDir();
 
@@ -268,17 +331,10 @@ class ShortBackgrounds
         return collect(File::files($directory))
             ->filter(fn ($file) => in_array(strtolower($file->getExtension()), ['jpg', 'jpeg', 'png', 'webp'], true))
             ->map(fn ($file) => $file->getFilename())
-            ->diff($this->removedLibraryNames())
+            ->reject(fn (string $name) => $records->get('library:'.$name)?->removed_at !== null)
             ->sort()
             ->values()
             ->all();
-    }
-
-    public function libraryPath(string $name): ?string
-    {
-        $path = $this->libraryDir().'/'.basename($name);
-
-        return is_file($path) ? $path : null;
     }
 
     /**
@@ -290,21 +346,26 @@ class ShortBackgrounds
     }
 
     /**
-     * The theme of each photo that was put under one, by its key.
+     * What is known about each photo, by its key.
      *
-     * @return array<string, string>
+     * @return Collection<string, ShortPhoto>
      */
-    private function themes(): array
+    private function records(): Collection
     {
-        return (array) Setting::get(self::THEMES, []);
+        return ShortPhoto::query()->get()->keyBy('key');
+    }
+
+    private function holds(string $key): bool
+    {
+        return in_array($key, array_column($this->stored($this->records()), 'key'), true);
     }
 
     /**
-     * @return list<string>
+     * Whether this is the only photo the shorts can still stand on.
      */
-    private function removedLibraryNames(): array
+    private function isLast(string $key): bool
     {
-        return array_values((array) Setting::get(self::REMOVED_LIBRARY, []));
+        return array_column($this->all(), 'key') === [$key];
     }
 
     private function libraryUrl(string $name): string
