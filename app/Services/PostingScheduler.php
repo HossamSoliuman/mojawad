@@ -31,14 +31,15 @@ class PostingScheduler
      * @param  Collection<int, Tilawa>  $waiting  not posted anywhere yet, longest waiting first
      * @param  Collection<int, array{tilawa: Tilawa, at: ?CarbonImmutable, posted: bool}>  $booked  posted or scheduled on some platforms and still queued, or on all of them (posted), with when they go live
      * @param  Collection<int, Tilawa>  $recentlyPosted  the latest posts that went live before today, oldest first
+     * @param  bool  $skipPassed  leave today's passed slots empty instead of offering them for posting late
      * @return Collection<int, array{tilawa: Tilawa, at: CarbonImmutable, kahf: bool, in_progress: bool, posted: bool}>
      */
-    public function plan(Collection $waiting, Collection $booked, Collection $recentlyPosted): Collection
+    public function plan(Collection $waiting, Collection $booked, Collection $recentlyPosted, bool $skipPassed = false): Collection
     {
         [$kahf, $regular] = $waiting->partition(fn (Tilawa $tilawa) => $this->isKahf($tilawa));
 
         $booked = $this->placeBooked($booked);
-        $slots = $this->bookSlots($kahf->count(), $regular->count(), $booked);
+        $slots = $this->bookSlots($kahf->count(), $regular->count(), $booked, $skipPassed);
         $kahfHistory = $recentlyPosted->concat($booked->pluck('tilawa'))->filter(fn (Tilawa $tilawa) => $this->isKahf($tilawa));
         $kahfOrder = $this->mixer->mix($kahf->values(), $kahfHistory->values());
 
@@ -149,7 +150,7 @@ class PostingScheduler
      * @param  Collection<int, array{tilawa: Tilawa, at: CarbonImmutable, posted: bool}>  $booked  soonest first
      * @return list<array{at: CarbonImmutable, kahf: bool, booked: ?array{tilawa: Tilawa, at: CarbonImmutable, posted: bool}}>
      */
-    private function bookSlots(int $kahfLeft, int $regularLeft, Collection $booked): array
+    private function bookSlots(int $kahfLeft, int $regularLeft, Collection $booked, bool $skipPassed): array
     {
         $slots = [];
         $day = $this->today();
@@ -168,6 +169,10 @@ class PostingScheduler
                 if ($free !== []) {
                     unset($free[$this->nearestSlot($free, $entry['at'])]);
                 }
+            }
+
+            if ($skipPassed) {
+                $free = array_filter($free, fn (CarbonImmutable $at) => $at->isFuture());
             }
 
             foreach ($free as $at) {

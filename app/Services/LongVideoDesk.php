@@ -73,7 +73,7 @@ class LongVideoDesk
             ->concat($this->postedFromToday()->map(fn (Tilawa $tilawa) => ['tilawa' => $tilawa, 'at' => $this->goesLiveAt($tilawa), 'posted' => true]))
             ->concat($chosen->map(fn (Tilawa $tilawa) => ['tilawa' => $tilawa, 'at' => $chosenSlots[$tilawa->id], 'posted' => false]));
 
-        return $this->scheduler->plan($waiting->values(), $booked->values(), $this->recentlyPosted());
+        return $this->scheduler->plan($waiting->values(), $booked->values(), $this->recentlyPosted(), skipPassed: $autoChannels !== []);
     }
 
     /**
