@@ -24,6 +24,11 @@ class ContentController extends Controller
         return $this->board('short', __('Shorts'));
     }
 
+    public function shortBackgrounds(): View
+    {
+        return view('admin.make.short-backgrounds');
+    }
+
     public function shortEditor(VideoClip $clip): View|RedirectResponse
     {
         if (! $clip->usesStillLook() || $clip->tilawa === null) {

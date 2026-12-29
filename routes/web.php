@@ -106,6 +106,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth'])->whereNumber(['tila
 
         Route::get('/make/long-videos', [ContentController::class, 'longVideos'])->name('make.long-videos');
         Route::get('/make/shorts', [ContentController::class, 'shorts'])->name('make.shorts');
+        Route::get('/make/shorts/backgrounds', [ContentController::class, 'shortBackgrounds'])->name('make.shorts.backgrounds');
         Route::get('/make/shorts/backgrounds/{name}', [ShortAssetController::class, 'background'])->name('make.shorts.background')->where('name', '[A-Za-z0-9._-]+');
         Route::get('/make/shorts/peaks/{tilawa}', [ShortAssetController::class, 'peaks'])->name('make.shorts.peaks');
         Route::get('/make/shorts/edit/{clip}', [ContentController::class, 'shortEditor'])->name('make.shorts.edit')->middleware('can:update,clip');

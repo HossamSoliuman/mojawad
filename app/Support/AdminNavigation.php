@@ -74,7 +74,8 @@ class AdminNavigation
                     self::tab(__('Board'), 'admin.make.long-videos'),
                 ], badge: (int) ($inReview['long_video'] ?? 0)),
                 self::item(__('Shorts'), ContentItem::TYPE_ICONS['short'], [
-                    self::tab(__('Board'), 'admin.make.shorts', 'admin.make.shorts|admin.make.shorts.*'),
+                    self::tab(__('Board'), 'admin.make.shorts', 'admin.make.shorts|admin.make.shorts.edit'),
+                    self::tab(__('Backgrounds'), 'admin.make.shorts.backgrounds'),
                     self::tab(__('Site shorts'), 'admin.shorts.index', 'admin.shorts.*'),
                 ], badge: (int) ($inReview['short'] ?? 0)),
                 self::item(__('Posts'), ContentItem::TYPE_ICONS['post'], [
