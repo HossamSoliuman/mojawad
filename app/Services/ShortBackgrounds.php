@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Setting;
 use App\Models\Tilawa;
 use App\Models\VideoClip;
 use Illuminate\Http\UploadedFile;
@@ -20,6 +21,12 @@ class ShortBackgrounds
     public const UPLOAD_DIR = 'clips/backgrounds';
 
     public const QARI = 'qari';
+
+    /**
+     * The setting that lists the bundled photos the admin removed. Their files
+     * belong to the code, so they stay on disk and are only left out.
+     */
+    private const REMOVED_LIBRARY = 'shorts.removed_library_photos';
 
     /**
      * Every background on offer for a recitation, library first, then the
@@ -97,7 +104,7 @@ class ShortBackgrounds
         $name = basename($name);
 
         $path = match ($kind) {
-            'library' => $this->libraryDir().'/'.$name,
+            'library' => in_array($name, $this->removedLibraryNames(), true) ? null : $this->libraryDir().'/'.$name,
             'upload' => Storage::disk(config('clips.disk'))->path(self::UPLOAD_DIR.'/'.$name),
             default => null,
         };
@@ -124,7 +131,8 @@ class ShortBackgrounds
 
     /**
      * Turn whatever a clip holds into a key that resolves, falling back to
-     * the library photo picked by the seed.
+     * the library photo picked by the seed, or an uploaded one when the
+     * library is empty.
      */
     public function resolveKey(?string $key, ?Tilawa $tilawa, int $seed = 0): ?string
     {
@@ -132,9 +140,15 @@ class ShortBackgrounds
             return $this->fullKey((string) $key);
         }
 
-        $library = $this->libraryNames();
+        $names = $this->libraryNames();
+        $kind = 'library';
 
-        return $library === [] ? null : 'library:'.$library[$seed % count($library)];
+        if ($names === []) {
+            $names = $this->uploadNames();
+            $kind = 'upload';
+        }
+
+        return $names === [] ? null : $kind.':'.$names[$seed % count($names)];
     }
 
     /**
@@ -150,19 +164,30 @@ class ShortBackgrounds
     }
 
     /**
-     * Remove an uploaded photo. Library photos and portraits stay.
+     * Remove an uploaded or a library photo. Portraits stay, and so does the
+     * last photo, since every short needs one to stand on.
      */
     public function remove(string $key): bool
     {
-        if (! str_starts_with($key, 'upload:')) {
+        $keys = array_column($this->all(), 'key');
+
+        if (! in_array($key, $keys, true) || count($keys) === 1) {
             return false;
         }
 
-        return Storage::disk(config('clips.disk'))->delete(self::UPLOAD_DIR.'/'.basename(substr($key, 7)));
+        [$kind, $name] = explode(':', $key, 2);
+
+        if ($kind === 'library') {
+            Setting::set(self::REMOVED_LIBRARY, [...$this->removedLibraryNames(), $name]);
+
+            return true;
+        }
+
+        return Storage::disk(config('clips.disk'))->delete(self::UPLOAD_DIR.'/'.$name);
     }
 
     /**
-     * The bundled photos, in a stable order.
+     * The bundled photos still on offer, in a stable order.
      *
      * @return list<string>
      */
@@ -177,6 +202,7 @@ class ShortBackgrounds
         return collect(File::files($directory))
             ->filter(fn ($file) => in_array(strtolower($file->getExtension()), ['jpg', 'jpeg', 'png', 'webp'], true))
             ->map(fn ($file) => $file->getFilename())
+            ->diff($this->removedLibraryNames())
             ->sort()
             ->values()
             ->all();
@@ -195,6 +221,14 @@ class ShortBackgrounds
     private function fullKey(string $key): string
     {
         return str_contains($key, ':') || $key === self::QARI ? $key : 'library:'.basename($key);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function removedLibraryNames(): array
+    {
+        return array_values((array) Setting::get(self::REMOVED_LIBRARY, []));
     }
 
     private function libraryUrl(string $name): string

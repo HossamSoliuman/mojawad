@@ -10,8 +10,8 @@ use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\WithFileUploads;
 
 /**
- * The photos shorts stand on: the uploaded ones, which can be added and
- * removed here, and the built-in ones. The short editor picks from the same
+ * The photos shorts stand on: the uploaded ones, which are added here, and
+ * the built-in ones. Both can be removed. The short editor picks from the same
  * photos. The browser sends photos one at a time and keeps each on arrival,
  * so one bad file never holds back the rest.
  */
@@ -109,6 +109,7 @@ class BackgroundLibrary extends Component
             'uploads' => $photos->where('kind', 'upload')->values(),
             'library' => $photos->where('kind', 'library')->values(),
             'usage' => $usage,
+            'removable' => $photos->count() > 1,
             'unmade' => $usage[$this->removing]['unmade'] ?? 0,
         ]);
     }

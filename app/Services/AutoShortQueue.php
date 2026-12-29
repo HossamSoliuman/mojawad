@@ -8,7 +8,6 @@ use App\Models\Tilawa;
 use App\Models\User;
 use App\Models\VideoClip;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\File;
 
 class AutoShortQueue
 {
@@ -17,6 +16,8 @@ class AutoShortQueue
      * start and end.
      */
     public const MIN_TILAWA_SECONDS = 90;
+
+    public function __construct(private ShortBackgrounds $backgrounds) {}
 
     /**
      * Queue mosque shorts for a qari, one per recitation, preferring
@@ -27,7 +28,7 @@ class AutoShortQueue
      */
     public function queueForQari(Qari $qari, int $count, User $owner): Collection
     {
-        $backgrounds = $this->backgrounds();
+        $backgrounds = $this->backgrounds->libraryNames();
         $offset = (int) VideoClip::where('template', 'mosque')->count();
 
         return $this->pickTilawat($qari, $count)->values()->map(
@@ -41,7 +42,7 @@ class AutoShortQueue
      */
     public function queueForTilawa(Tilawa $tilawa, User $owner): VideoClip
     {
-        $backgrounds = $this->backgrounds();
+        $backgrounds = $this->backgrounds->libraryNames();
         $offset = (int) VideoClip::where('template', 'mosque')->count();
 
         return $this->queueClip($tilawa, $owner, $backgrounds === [] ? null : $backgrounds[$offset % count($backgrounds)]);
@@ -87,25 +88,5 @@ class AutoShortQueue
         return $firstPerSurah
             ->concat($candidates->diff($firstPerSurah))
             ->take($count);
-    }
-
-    /**
-     * File names of the mosque backgrounds, in a stable order.
-     *
-     * @return list<string>
-     */
-    private function backgrounds(): array
-    {
-        $directory = config('clips.backgrounds.mosque');
-
-        if (! is_string($directory) || ! is_dir($directory)) {
-            return [];
-        }
-
-        return collect(File::files($directory))
-            ->map(fn ($file) => $file->getFilename())
-            ->sort()
-            ->values()
-            ->all();
     }
 }
