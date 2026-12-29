@@ -106,6 +106,23 @@ return [
         'pause_drop' => 10,
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Themes
+    |--------------------------------------------------------------------------
+    |
+    | Once the words of a short are known, Gemini reads which theme its ayat
+    | belong to (App\Support\ShortTheme) and the background is taken from the
+    | photos of that theme. Models are tried in turn; the light ones come
+    | first to leave the daily quota of the others to the transcription.
+    |
+    */
+
+    'themes' => [
+        'models' => explode(',', (string) env('CLIP_THEME_MODELS', 'gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3-flash-preview,gemini-3.5-flash,gemini-flash-latest')),
+        'timeout' => (int) env('CLIP_THEME_TIMEOUT', 40),
+    ],
+
     'auto' => [
         'per_qari' => 10,
         'scan_window' => 150,

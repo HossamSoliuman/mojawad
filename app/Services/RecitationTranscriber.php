@@ -22,7 +22,7 @@ class RecitationTranscriber
     /**
      * Cache key prefix marking a model whose daily quota is used up.
      */
-    private const EXHAUSTED_KEY = 'clips:asr-exhausted:';
+    public const EXHAUSTED_KEY = 'clips:asr-exhausted:';
 
     /**
      * How far (seconds) a phrase edge may move to land on a detected pause.
