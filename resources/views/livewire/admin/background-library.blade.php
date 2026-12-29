@@ -7,12 +7,13 @@
          total: 0,
          done: 0,
          progress: 0,
+         fetching: false,
          problems: [],
          over: false,
          at: null,
          carriesFiles(event) { return [...(event.dataTransfer?.types || [])].includes('Files') },
-         add(files) {
-             const list = [...(files || [])];
+         add(items) {
+             const list = [...(items || [])];
              if (list.length === 0) return;
              const idle = this.total === 0;
              if (idle) this.problems = [];
@@ -23,10 +24,11 @@
          async run() {
              let kept = 0;
              while (this.waiting.length > 0) {
-                 const file = this.waiting.shift();
+                 const item = this.waiting.shift();
                  this.progress = 0;
-                 const problem = await this.send(file);
-                 problem ? this.problems.push({ name: file.name, problem }) : kept++;
+                 this.fetching = typeof item === 'string';
+                 const problem = this.fetching ? await this.fetchLink(item) : await this.send(item);
+                 problem ? this.problems.push({ name: this.fetching ? item : item.name, problem }) : kept++;
                  this.done++;
              }
              this.total = 0;
@@ -43,9 +45,20 @@
                  return this.texts.failed;
              }
          },
+         async fetchLink(link) {
+             try {
+                 return await $wire.keepLink(link);
+             } catch (error) {
+                 return this.texts.failed;
+             }
+         },
          paste(event) {
              const files = [...(event.clipboardData?.files || [])];
-             if (files.length > 0) { event.preventDefault(); this.add(files) }
+             if (files.length > 0) { event.preventDefault(); this.add(files); return }
+             const text = (event.clipboardData?.getData('text') || '').trim();
+             const links = text.match(/(?:https?:\/\/)?(?:[\w-]+\.)*(?:pinterest\.[a-z.]{2,6}|pin\.it|pinimg\.com)\/\S+/gi);
+             if (links) { event.preventDefault(); this.add(new Set(links)) }
+             else if (/^https?:\/\//i.test(text)) { this.problems = [...(this.total > 0 ? this.problems : []), { name: text, problem: this.texts.site }] }
          },
          photos() { return [...this.$root.querySelectorAll('[data-photo]')].map(photo => photo.dataset.photo) },
          askRemoveShown() { const key = this.$root.querySelectorAll('[data-photo]')[this.at].dataset.key; this.at = null; $wire.askRemove(key) },
@@ -92,12 +105,12 @@
                         <input type="file" class="ps-file" accept="{{ implode(',', \App\Livewire\Admin\BackgroundLibrary::TYPES) }}" multiple @change="add($event.target.files); $event.target.value = ''">
                         <span class="sb-add-idle" x-show="total === 0">
                             <i class="fas fa-plus"></i>
-                            <strong>{{ __('Drop, paste or choose photos') }}</strong>
+                            <strong>{{ __('Drop or choose photos, or paste a Pinterest link') }}</strong>
                         </span>
                         <span class="sb-add-busy" x-show="total > 0" x-cloak role="status">
                             <i class="fas fa-circle-notch fa-spin"></i>
                             <strong dir="ltr" x-text="Math.min(done + 1, total) + ' / ' + total"></strong>
-                            <span class="ps-uploading-bar"><span :style="'width:' + progress + '%'"></span></span>
+                            <span class="ps-uploading-bar" x-show="! fetching"><span :style="'width:' + progress + '%'"></span></span>
                         </span>
                     </label>
                 @endif

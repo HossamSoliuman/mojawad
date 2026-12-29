@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin;
 
+use App\Services\PinterestPhotos;
 use App\Services\ShortBackgrounds;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Validator;
@@ -12,8 +13,8 @@ use Livewire\WithFileUploads;
 /**
  * The photos shorts stand on: the uploaded ones, which are added here, and
  * the built-in ones. Both can be removed. The short editor picks from the same
- * photos. The browser sends photos one at a time and keeps each on arrival,
- * so one bad file never holds back the rest.
+ * photos. The browser sends photos and Pinterest links one at a time and keeps
+ * each on arrival, so a bad one never holds back the rest.
  */
 class BackgroundLibrary extends Component
 {
@@ -64,6 +65,26 @@ class BackgroundLibrary extends Component
         return null;
     }
 
+    /**
+     * Fetch the photo behind a pasted Pinterest link and keep it.
+     *
+     * @return string|null what is wrong with it, or null once it is kept
+     */
+    public function keepLink(string $link, PinterestPhotos $pinterest, ShortBackgrounds $backgrounds): ?string
+    {
+        $contents = $pinterest->download($link, self::MAX_MEGABYTES * 1024 * 1024);
+
+        if ($contents === null) {
+            $this->skipRender();
+
+            return self::problems()['link'];
+        }
+
+        $backgrounds->storeContents($contents);
+
+        return null;
+    }
+
     public function askRemove(string $key): void
     {
         $this->removing = $key;
@@ -89,7 +110,7 @@ class BackgroundLibrary extends Component
      * What can be wrong with a photo, worded once for the browser's own check
      * and the one here.
      *
-     * @return array{type: string, size: string, failed: string}
+     * @return array{type: string, size: string, failed: string, link: string, site: string}
      */
     public static function problems(): array
     {
@@ -97,6 +118,8 @@ class BackgroundLibrary extends Component
             'type' => __('Use a JPG, PNG or WebP photo.'),
             'size' => __('Use a photo of :max MB or less.', ['max' => self::MAX_MEGABYTES]),
             'failed' => __('The photo did not upload. Try again.'),
+            'link' => __('No photo was found at this link. Copy the link of a public pin.'),
+            'site' => __('Paste a link from Pinterest.'),
         ];
     }
 
