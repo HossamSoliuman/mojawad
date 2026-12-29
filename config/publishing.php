@@ -112,8 +112,8 @@ return [
     // slot is kept for an Al-Kahf recitation whenever one is waiting.
     'schedule' => [
         'timezone' => env('PUBLISHING_SCHEDULE_TIMEZONE', 'Africa/Cairo'),
-        'daily' => ['20:00'],
-        'friday' => ['08:00'],
+        'daily' => ['16:00', '20:00'],
+        'friday' => ['08:00', '16:00'],
     ],
 
     // ── Daily making ───────────────────────────────────────────────────
@@ -125,9 +125,9 @@ return [
         'enabled' => (bool) env('DAILY_CONTENT_ENABLED', false),
         'time' => env('DAILY_CONTENT_TIME', '02:00'),
         'timezone' => env('DAILY_CONTENT_TIMEZONE', 'Africa/Cairo'),
-        'long_videos' => (int) env('DAILY_LONG_VIDEOS', 1),
+        'long_videos' => (int) env('DAILY_LONG_VIDEOS', 2),
         'shorts' => (int) env('DAILY_SHORTS', 0),
-        'max_in_review' => ['long_video' => 7, 'short' => 14],
+        'max_in_review' => ['long_video' => 14, 'short' => 14],
         'min_free_gb' => 5,
     ],
 

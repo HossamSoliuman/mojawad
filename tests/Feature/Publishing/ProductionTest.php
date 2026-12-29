@@ -27,6 +27,7 @@ beforeEach(function () {
         Role::firstOrCreate(['name' => $role, 'guard_name' => 'web']);
     }
     Storage::fake('public');
+    config(['publishing.schedule.daily' => ['20:00'], 'publishing.schedule.friday' => ['08:00']]);
 });
 
 /**

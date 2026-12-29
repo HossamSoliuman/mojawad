@@ -52,8 +52,8 @@ class LongVideos extends Component
     /** @var list<string> */
     public const SORTS = ['newest', 'oldest', 'longest', 'shortest', 'played', 'mushaf'];
 
-    /** How many recitations a suggestion picks: a week of daily posts. */
-    public const SUGGEST = 7;
+    /** How many recitations a suggestion picks: a week of posts, two a day. */
+    public const SUGGEST = 14;
 
     private const PAGE = 24;
 
