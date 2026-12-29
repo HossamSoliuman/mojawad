@@ -1555,8 +1555,6 @@
     ", ": "، ",
     " and ": " و",
     "Backgrounds": "الخلفيات",
-    "Your photos": "صورك",
-    "Built-in photos": "الصور المدمجة",
     "Drop or choose photos, or paste a Pinterest link": "أفلت الصور أو اخترها، أو الصق رابطاً من Pinterest",
     "View photo": "عرض الصورة",
     "Photo added.": "أُضيفت الصورة.",
@@ -1568,5 +1566,17 @@
     "No photo was found at this link. Copy the link of a public pin.": "لا توجد صورة في هذا الرابط. انسخ رابط صورة عامة.",
     "Paste a link from Pinterest.": "الصق رابطاً من Pinterest.",
     "{0} Not used yet|{1} In one short|[2,*] In :count shorts": "{0} لم تُستخدم بعد|{1} في مقطع واحد|{2} في مقطعين|[3,10] في :count مقاطع|[11,*] في :count مقطعاً",
-    "{1} One short that is not made yet uses it and gets another photo instead.|[2,*] :count shorts that are not made yet use it and get another photo instead.": "{1} يستخدمها مقطع واحد لم يُصنع بعد، وسيأخذ صورة أخرى بدلاً منها.|{2} يستخدمها مقطعان لم يُصنعا بعد، وسيأخذان صورة أخرى بدلاً منها.|[3,10] تستخدمها :count مقاطع لم تُصنع بعد، وستأخذ صورة أخرى بدلاً منها.|[11,*] يستخدمها :count مقطعاً لم يُصنع بعد، وستأخذ صورة أخرى بدلاً منها."
+    "{1} One short that is not made yet uses it and gets another photo instead.|[2,*] :count shorts that are not made yet use it and get another photo instead.": "{1} يستخدمها مقطع واحد لم يُصنع بعد، وسيأخذ صورة أخرى بدلاً منها.|{2} يستخدمها مقطعان لم يُصنعا بعد، وسيأخذان صورة أخرى بدلاً منها.|[3,10] تستخدمها :count مقاطع لم تُصنع بعد، وستأخذ صورة أخرى بدلاً منها.|[11,*] يستخدمها :count مقطعاً لم يُصنع بعد، وستأخذ صورة أخرى بدلاً منها.",
+    "General theme": "عام",
+    "Paradise and promise": "الجنة والترغيب",
+    "Warning and threat": "الترهيب والوعيد",
+    "Day of Judgement": "يوم القيامة",
+    "Mercy and comfort": "الرحمة والسكينة",
+    "Prayer and worship": "الدعاء والعبادة",
+    "Signs of creation": "عظمة الخالق وآياته",
+    "Stories of the prophets": "قصص الأنبياء والأمم",
+    "Themes": "المعاني",
+    "Change theme": "تغيير المعنى",
+    "Moved to :theme.": "نُقلت إلى «:theme».",
+    "Theme of these ayat": "معنى هذه الآيات"
 }

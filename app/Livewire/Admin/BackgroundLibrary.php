@@ -4,6 +4,7 @@ namespace App\Livewire\Admin;
 
 use App\Services\PinterestPhotos;
 use App\Services\ShortBackgrounds;
+use App\Support\ShortTheme;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Validator;
 use Livewire\Component;
@@ -14,7 +15,8 @@ use Livewire\WithFileUploads;
  * The photos shorts stand on: the uploaded ones, which are added here, and
  * the built-in ones. Both can be removed. The short editor picks from the same
  * photos. The browser sends photos and Pinterest links one at a time and keeps
- * each on arrival, so a bad one never holds back the rest.
+ * each on arrival, so a bad one never holds back the rest. Each photo is kept
+ * under the theme whose tab was open when it was added.
  */
 class BackgroundLibrary extends Component
 {
@@ -36,7 +38,7 @@ class BackgroundLibrary extends Component
      *
      * @return string|null what is wrong with it, or null once it is kept
      */
-    public function keep(ShortBackgrounds $backgrounds): ?string
+    public function keep(string $theme, ShortBackgrounds $backgrounds): ?string
     {
         $problems = self::problems();
 
@@ -59,7 +61,7 @@ class BackgroundLibrary extends Component
             return $validator->errors()->first('upload');
         }
 
-        $backgrounds->store($this->upload);
+        $backgrounds->store($this->upload, ShortTheme::tryFrom($theme) ?? ShortTheme::General);
         $this->upload = null;
 
         return null;
@@ -70,7 +72,7 @@ class BackgroundLibrary extends Component
      *
      * @return string|null what is wrong with it, or null once it is kept
      */
-    public function keepLink(string $link, PinterestPhotos $pinterest, ShortBackgrounds $backgrounds): ?string
+    public function keepLink(string $link, string $theme, PinterestPhotos $pinterest, ShortBackgrounds $backgrounds): ?string
     {
         $contents = $pinterest->download($link, self::MAX_MEGABYTES * 1024 * 1024);
 
@@ -80,9 +82,22 @@ class BackgroundLibrary extends Component
             return self::problems()['link'];
         }
 
-        $backgrounds->storeContents($contents);
+        $backgrounds->storeContents($contents, ShortTheme::tryFrom($theme) ?? ShortTheme::General);
 
         return null;
+    }
+
+    public function move(string $key, string $theme, ShortBackgrounds $backgrounds): void
+    {
+        $theme = ShortTheme::tryFrom($theme);
+
+        if ($theme === null || ! $backgrounds->setTheme($key, $theme)) {
+            $this->dispatch('admin-toast', message: __('That is not possible at this stage.'), tone: 'error');
+
+            return;
+        }
+
+        $this->dispatch('admin-toast', message: __('Moved to :theme.', ['theme' => $theme->label()]));
     }
 
     public function askRemove(string $key): void
@@ -125,12 +140,13 @@ class BackgroundLibrary extends Component
 
     public function render(ShortBackgrounds $backgrounds): View
     {
-        $photos = collect($backgrounds->all());
+        $photos = collect($backgrounds->all())->sortBy(fn (array $photo) => $photo['kind'] === 'upload' ? 0 : 1)->values();
         $usage = $backgrounds->usage();
 
         return view('livewire.admin.background-library', [
-            'uploads' => $photos->where('kind', 'upload')->values(),
-            'library' => $photos->where('kind', 'library')->values(),
+            'photos' => $photos,
+            'themes' => ShortTheme::cases(),
+            'counts' => $photos->countBy('theme'),
             'usage' => $usage,
             'removable' => $photos->count() > 1,
             'unmade' => $usage[$this->removing]['unmade'] ?? 0,

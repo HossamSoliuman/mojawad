@@ -3,6 +3,9 @@
          types: @js(\App\Livewire\Admin\BackgroundLibrary::TYPES),
          limit: @js(\App\Livewire\Admin\BackgroundLibrary::MAX_MEGABYTES * 1024 * 1024),
          texts: @js(\App\Livewire\Admin\BackgroundLibrary::problems()),
+         themes: @js(array_column($themes, 'value')),
+         theme: @js($themes[0]->value),
+         moving: null,
          waiting: [],
          total: 0,
          done: 0,
@@ -11,9 +14,24 @@
          problems: [],
          over: false,
          at: null,
+         init() {
+             const asked = new URLSearchParams(location.search).get('theme');
+             if (this.themes.includes(asked)) this.theme = asked;
+         },
+         open(theme) {
+             this.theme = theme;
+             const url = new URL(location.href);
+             url.searchParams.set('theme', theme);
+             history.replaceState(history.state, '', url);
+         },
+         moveTo(theme) {
+             const { key, theme: from } = this.moving;
+             this.moving = null;
+             if (theme !== from) $wire.move(key, theme);
+         },
          carriesFiles(event) { return [...(event.dataTransfer?.types || [])].includes('Files') },
          add(items) {
-             const list = [...(items || [])];
+             const list = [...(items || [])].map(item => ({ item, theme: this.theme }));
              if (list.length === 0) return;
              const idle = this.total === 0;
              if (idle) this.problems = [];
@@ -24,10 +42,10 @@
          async run() {
              let kept = 0;
              while (this.waiting.length > 0) {
-                 const item = this.waiting.shift();
+                 const { item, theme } = this.waiting.shift();
                  this.progress = 0;
                  this.fetching = typeof item === 'string';
-                 const problem = this.fetching ? await this.fetchLink(item) : await this.send(item);
+                 const problem = this.fetching ? await this.fetchLink(item, theme) : await this.send(item, theme);
                  problem ? this.problems.push({ name: this.fetching ? item : item.name, problem }) : kept++;
                  this.done++;
              }
@@ -35,19 +53,19 @@
              this.done = 0;
              if (kept > 0) this.$dispatch('admin-toast', { message: kept === 1 ? @js(__('Photo added.')) : @js(__('Photos added.')) });
          },
-         async send(file) {
+         async send(file, theme) {
              if (! this.types.includes(file.type)) return this.texts.type;
              if (file.size > this.limit) return this.texts.size;
              try {
                  await new Promise((resolve, reject) => $wire.upload('upload', file, resolve, reject, (event) => { this.progress = event.detail.progress }));
-                 return await $wire.keep();
+                 return await $wire.keep(theme);
              } catch (error) {
                  return this.texts.failed;
              }
          },
-         async fetchLink(link) {
+         async fetchLink(link, theme) {
              try {
-                 return await $wire.keepLink(link);
+                 return await $wire.keepLink(link, theme);
              } catch (error) {
                  return this.texts.failed;
              }
@@ -60,8 +78,9 @@
              if (links) { event.preventDefault(); this.add(new Set(links)) }
              else if (/^https?:\/\//i.test(text)) { this.problems = [...(this.total > 0 ? this.problems : []), { name: text, problem: this.texts.site }] }
          },
-         photos() { return [...this.$root.querySelectorAll('[data-photo]')].map(photo => photo.dataset.photo) },
-         askRemoveShown() { const key = this.$root.querySelectorAll('[data-photo]')[this.at].dataset.key; this.at = null; $wire.askRemove(key) },
+         shown() { return [...this.$root.querySelectorAll('[data-photo]')].filter(photo => photo.dataset.theme === this.theme) },
+         photos() { return this.shown().map(photo => photo.dataset.photo) },
+         askRemoveShown() { const key = this.shown()[this.at].dataset.key; this.at = null; $wire.askRemove(key) },
          move(step) { const count = this.photos().length; this.at = (this.at + step + count) % count },
          key(event) {
              if (this.at === null) return;
@@ -92,44 +111,65 @@
         </div>
     </template>
 
-    @foreach(['upload' => $uploads, 'library' => $library] as $kind => $photos)
-        <section class="sb-section" wire:key="sb-{{ $kind }}" aria-labelledby="sb-title-{{ $kind }}">
-            <h2 class="sb-title" id="sb-title-{{ $kind }}">
-                {{ $kind === 'upload' ? __('Your photos') : __('Built-in photos') }}
-                <span class="cb-count">{{ $photos->count() }}</span>
-            </h2>
+    <nav class="cb-stages sb-themes" role="tablist" aria-label="{{ __('Themes') }}">
+        @foreach($themes as $option)
+            <button type="button" role="tab" class="cb-stage" wire:key="sb-theme-{{ $option->value }}"
+                    @click="open('{{ $option->value }}')"
+                    :aria-selected="theme === '{{ $option->value }}'"
+                    :class="{ 'is-active': theme === '{{ $option->value }}' }">
+                <i class="{{ $option->icon() }}"></i>
+                <span>{{ $option->label() }}</span>
+                <span class="cb-count">{{ $counts[$option->value] ?? 0 }}</span>
+            </button>
+        @endforeach
+    </nav>
 
-            <div class="sb-grid">
-                @if($kind === 'upload')
-                    <label class="sb-add" wire:key="sb-add" :class="{ 'is-over': over, 'is-busy': total > 0 }">
-                        <input type="file" class="ps-file" accept="{{ implode(',', \App\Livewire\Admin\BackgroundLibrary::TYPES) }}" multiple @change="add($event.target.files); $event.target.value = ''">
-                        <span class="sb-add-idle" x-show="total === 0">
-                            <i class="fas fa-plus"></i>
-                            <strong>{{ __('Drop or choose photos, or paste a Pinterest link') }}</strong>
-                        </span>
-                        <span class="sb-add-busy" x-show="total > 0" x-cloak role="status">
-                            <i class="fas fa-circle-notch fa-spin"></i>
-                            <strong dir="ltr" x-text="Math.min(done + 1, total) + ' / ' + total"></strong>
-                            <span class="ps-uploading-bar" x-show="! fetching"><span :style="'width:' + progress + '%'"></span></span>
-                        </span>
-                    </label>
-                @endif
+    <div class="sb-grid" x-cloak>
+        <label class="sb-add" wire:key="sb-add" :class="{ 'is-over': over, 'is-busy': total > 0 }">
+            <input type="file" class="ps-file" accept="{{ implode(',', \App\Livewire\Admin\BackgroundLibrary::TYPES) }}" multiple @change="add($event.target.files); $event.target.value = ''">
+            <span class="sb-add-idle" x-show="total === 0">
+                <i class="fas fa-plus"></i>
+                <strong>{{ __('Drop or choose photos, or paste a Pinterest link') }}</strong>
+            </span>
+            <span class="sb-add-busy" x-show="total > 0" x-cloak role="status">
+                <i class="fas fa-circle-notch fa-spin"></i>
+                <strong dir="ltr" x-text="Math.min(done + 1, total) + ' / ' + total"></strong>
+                <span class="ps-uploading-bar" x-show="! fetching"><span :style="'width:' + progress + '%'"></span></span>
+            </span>
+        </label>
 
-                @foreach($photos as $photo)
-                    @php($used = $usage[$photo['key']]['total'] ?? 0)
-                    <div class="sb-photo" wire:key="sb-{{ $photo['key'] }}">
-                        <button type="button" class="sb-open" data-photo="{{ $photo['url'] }}" data-key="{{ $photo['key'] }}" @click="at = photos().indexOf($el.dataset.photo)" aria-label="{{ __('View photo') }}">
-                            <img src="{{ $photo['url'] }}" alt="" loading="lazy">
-                        </button>
-                        <span class="sb-used">{{ trans_choice('{0} Not used yet|{1} In one short|[2,*] In :count shorts', $used) }}</span>
-                        @if($removable)
-                            <button type="button" class="sb-remove" wire:click="askRemove('{{ $photo['key'] }}')" title="{{ __('Remove photo') }}" aria-label="{{ __('Remove photo') }}"><i class="fas fa-trash-can"></i></button>
-                        @endif
-                    </div>
-                @endforeach
+        @foreach($photos as $photo)
+            @php($used = $usage[$photo['key']]['total'] ?? 0)
+            <div class="sb-photo" wire:key="sb-{{ $photo['theme'] }}-{{ $photo['key'] }}" x-show="theme === '{{ $photo['theme'] }}'">
+                <button type="button" class="sb-open" data-photo="{{ $photo['url'] }}" data-key="{{ $photo['key'] }}" data-theme="{{ $photo['theme'] }}" @click="at = photos().indexOf($el.dataset.photo)" aria-label="{{ __('View photo') }}">
+                    <img src="{{ $photo['url'] }}" alt="" loading="lazy">
+                </button>
+                <span class="sb-used">{{ trans_choice('{0} Not used yet|{1} In one short|[2,*] In :count shorts', $used) }}</span>
+                <div class="sb-tools">
+                    <button type="button" class="sb-tool" @click="moving = { key: '{{ $photo['key'] }}', theme: '{{ $photo['theme'] }}' }" title="{{ __('Change theme') }}" aria-label="{{ __('Change theme') }}"><i class="fas fa-tag"></i></button>
+                    @if($removable)
+                        <button type="button" class="sb-tool sb-remove" wire:click="askRemove('{{ $photo['key'] }}')" title="{{ __('Remove photo') }}" aria-label="{{ __('Remove photo') }}"><i class="fas fa-trash-can"></i></button>
+                    @endif
+                </div>
             </div>
-        </section>
-    @endforeach
+        @endforeach
+    </div>
+
+    <template x-if="moving !== null">
+        <div class="modal-backdrop" @click.self="moving = null" @keydown.escape.window="moving = null">
+            <div class="modal" role="dialog" aria-modal="true" aria-labelledby="sb-move-title" style="max-width:480px">
+                <div class="modal-title" id="sb-move-title">{{ __('Change theme') }}</div>
+                <div class="sb-choices">
+                    @foreach($themes as $option)
+                        <button type="button" class="sb-choice" @click="moveTo('{{ $option->value }}')"
+                                :class="{ 'is-on': moving?.theme === '{{ $option->value }}' }" :aria-pressed="moving?.theme === '{{ $option->value }}'">
+                            <i class="{{ $option->icon() }}"></i> {{ $option->label() }}
+                        </button>
+                    @endforeach
+                </div>
+            </div>
+        </div>
+    </template>
 
     {{-- The whole photo, uncropped --}}
     <template x-if="at !== null">

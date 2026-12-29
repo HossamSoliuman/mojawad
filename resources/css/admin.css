@@ -4434,17 +4434,9 @@ body.adm .ps-ai-start { align-self: flex-start; border-style: dashed; border-col
 /* ============================================================
    SHORT BACKGROUNDS
    ============================================================ */
-body.adm .sb { display: grid; gap: 2rem; }
-
-body.adm .sb-title {
-  display: flex;
-  align-items: center;
-  gap: .5rem;
-  margin: 0 0 .85rem;
-  font-size: 1rem;
-  font-weight: 700;
-  color: var(--text);
-}
+body.adm .sb { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.4rem; }
+body.adm .sb-themes { justify-self: start; }
+@media (min-width: 861px) { body.adm .sb-themes { flex-wrap: wrap; } }
 
 body.adm .sb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .9rem; }
 
@@ -4469,10 +4461,9 @@ body.adm .sb-used {
   pointer-events: none;
 }
 
-body.adm .sb-remove {
-  position: absolute;
-  top: .5rem;
-  inset-inline-end: .5rem;
+body.adm .sb-tools { position: absolute; top: .5rem; inset-inline-end: .5rem; display: flex; gap: .35rem; }
+
+body.adm .sb-tool {
   display: grid;
   place-items: center;
   width: 32px;
@@ -4486,8 +4477,32 @@ body.adm .sb-remove {
   transition: background .15s;
 }
 
+body.adm .sb-tool:hover { background: rgba(8,10,9,.88); }
 body.adm .sb-remove:hover,
 body.adm .sb-view-remove:hover { background: #b91c1c; }
+
+body.adm .sb-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }
+
+body.adm .sb-choice {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  padding: .75rem .9rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: .86rem;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color .15s, background .15s;
+}
+
+body.adm .sb-choice i { width: 1.1rem; color: var(--gold); text-align: center; }
+body.adm .sb-choice:hover,
+body.adm .sb-choice.is-on { border-color: var(--gold); background: var(--gold-faint); }
 
 body.adm .sb-add {
   display: grid;
