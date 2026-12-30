@@ -3,6 +3,7 @@
 use App\Console\Commands\AutoPostContent;
 use App\Console\Commands\CleanTmpUploads;
 use App\Console\Commands\MakeDailyContent;
+use App\Models\Visit;
 use App\Services\ContentSpine;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -13,6 +14,8 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command(CleanTmpUploads::class)->hourly();
+
+Schedule::command('model:prune', ['--model' => [Visit::class]])->dailyAt('03:30');
 
 Schedule::call(fn () => app(ContentSpine::class)->settleDue())
     ->name('content:settle-due')
