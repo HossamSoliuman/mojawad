@@ -32,7 +32,7 @@ class PrayerLocator
     public function resolve(?string $location): array
     {
         [$timezone, $coordinates] = $this->parse((string) $location);
-        $zone = $timezone ? $this->zoneLocation($timezone) : null;
+        $zone = $timezone ? self::zoneLocation($timezone) : null;
 
         if (! $zone) {
             return $this->cairo();
@@ -108,7 +108,7 @@ class PrayerLocator
      *
      * @return array{country_code: string, latitude: float, longitude: float}|null
      */
-    private function zoneLocation(string $timezone): ?array
+    public static function zoneLocation(string $timezone): ?array
     {
         $candidates = [$timezone];
 
