@@ -9,11 +9,14 @@ use App\Support\TilawaTitle;
 
 /**
  * What a recitation says about itself on YouTube, worded the way people search
- * there: the surah, the reciter by full and short name, and "mujawwad". The
- * English version is shown to viewers whose YouTube is not in Arabic.
+ * there: the surah, the reciter by full and short name, and "mujawwad". Always
+ * in Arabic, whatever the language of the viewer or the site. Only the tags
+ * carry the English spellings too.
  */
 class YoutubeTexts
 {
+    private const LOCALE = 'ar';
+
     private const TITLE_LIMIT = 100;
 
     /** YouTube counts all tags together, with the commas and quotes around them. */
@@ -25,13 +28,12 @@ class YoutubeTexts
     /** Longest opening verse quoted. A longer one is left out, never cut. */
     private const OPENING_LIMIT = 300;
 
-    public function title(Tilawa $tilawa, string $locale = 'ar'): string
+    public function title(Tilawa $tilawa): string
     {
         $parts = array_values(array_filter([
-            $this->name($tilawa, $locale),
-            $this->sheikh($tilawa->qari, $locale),
-            __('Mujawwad Quran', [], $locale),
-            $locale === 'ar' ? $this->latinSurahs($tilawa) : null,
+            trim((string) $tilawa->title_ar),
+            $this->sheikh($tilawa->qari),
+            __('Mujawwad Quran', [], self::LOCALE),
         ]));
 
         while (count($parts) > 1 && mb_strlen(implode(' | ', $parts)) > self::TITLE_LIMIT) {
@@ -41,27 +43,27 @@ class YoutubeTexts
         return implode(' | ', $parts);
     }
 
-    public function description(Tilawa $tilawa, string $locale = 'ar'): string
+    public function description(Tilawa $tilawa): string
     {
         $qari = $tilawa->qari;
-        $sheikh = $this->sheikh($qari, $locale);
-        $name = $this->name($tilawa, $locale);
+        $sheikh = $this->sheikh($qari);
+        $name = trim((string) $tilawa->title_ar);
 
         return implode("\n\n", array_filter([
             $sheikh === null
-                ? __(':title, Mujawwad Quran recitation.', ['title' => $name], $locale)
-                : __(':title in the voice of :sheikh, Mujawwad Quran recitation.', ['title' => $name, 'sheikh' => $sheikh], $locale),
+                ? __(':title, Mujawwad Quran recitation.', ['title' => $name], self::LOCALE)
+                : __(':title in the voice of :sheikh, Mujawwad Quran recitation.', ['title' => $name, 'sheikh' => $sheikh], self::LOCALE),
             $tilawa->status === 'active'
-                ? __('Listen to the recitation on Mojawad:', [], $locale)."\n".$this->link(route('tilawa.show', $tilawa))
+                ? __('Listen to the recitation on Mojawad:', [], self::LOCALE)."\n".$this->link(route('tilawa.show', $tilawa))
                 : null,
-            $this->facts($tilawa, $locale),
-            $this->opening($tilawa, $locale),
-            trim((string) ($locale === 'en' ? $qari?->biography_en : $qari?->biography_ar)),
+            $this->facts($tilawa),
+            $this->opening($tilawa),
+            trim((string) $qari?->biography_ar),
             $sheikh !== null && $qari->isActive()
-                ? __('More recitations by :sheikh:', ['sheikh' => $sheikh], $locale)."\n".$this->link(route('qaris.show', $qari))
+                ? __('More recitations by :sheikh:', ['sheikh' => $sheikh], self::LOCALE)."\n".$this->link(route('qaris.show', $qari))
                 : null,
-            __('Subscribe to Mojawad for new recitations by the great reciters.', [], $locale),
-            $this->hashtags($tilawa, $locale),
+            __('Subscribe to Mojawad for new recitations by the great reciters.', [], self::LOCALE),
+            $this->hashtags($tilawa),
         ]));
     }
 
@@ -102,52 +104,6 @@ class YoutubeTexts
     }
 
     /**
-     * @return array<string, array{title: string, description: string}>
-     */
-    public function localizations(Tilawa $tilawa): array
-    {
-        return ['en' => ['title' => $this->title($tilawa, 'en'), 'description' => $this->description($tilawa, 'en')]];
-    }
-
-    /**
-     * The recitation's own title, or the same in English.
-     */
-    private function name(Tilawa $tilawa, string $locale): string
-    {
-        $arabic = trim((string) $tilawa->title_ar);
-
-        if ($locale === 'ar') {
-            return $arabic;
-        }
-
-        $surahs = $this->latinSurahs($tilawa);
-
-        if ($surahs === null) {
-            return trim((string) $tilawa->title_en) ?: $arabic;
-        }
-
-        if (TilawaTitle::isFull($arabic)) {
-            return "{$surahs} (Full)";
-        }
-
-        $range = $this->range($tilawa);
-        $part = TilawaTitle::partNumber($arabic);
-
-        return match (true) {
-            $range !== null => "{$surahs}, Verses {$range[0]}-{$range[1]}",
-            $part !== null => "{$surahs} (Part {$part})",
-            default => "From {$surahs}",
-        };
-    }
-
-    private function latinSurahs(Tilawa $tilawa): ?string
-    {
-        $names = array_map(fn (int $surah): string => (string) config('surahs_en.'.$surah), $this->surahs($tilawa));
-
-        return $names === [] ? null : 'Surah '.implode(' & ', $names);
-    }
-
-    /**
      * @return list<int>
      */
     private function surahs(Tilawa $tilawa): array
@@ -157,11 +113,9 @@ class YoutubeTexts
         return array_slice(array_values(array_unique($numbers)), 0, self::MAX_SURAHS);
     }
 
-    private function sheikh(?Qari $qari, string $locale): ?string
+    private function sheikh(?Qari $qari): ?string
     {
-        $name = $locale === 'en' ? ($qari?->name_en ?: $qari?->name_ar) : $qari?->name_ar;
-
-        return blank($name) ? null : __('Sheikh :name', ['name' => $name], $locale);
+        return blank($qari?->name_ar) ? null : __('Sheikh :name', ['name' => $qari->name_ar], self::LOCALE);
     }
 
     /**
@@ -197,24 +151,24 @@ class YoutubeTexts
             : null;
     }
 
-    private function facts(Tilawa $tilawa, string $locale): string
+    private function facts(Tilawa $tilawa): string
     {
         $lines = array_map(fn (int $surah): string => __('Surah :surah is number :number in the Quran. Number of its verses: :count.', [
-            'surah' => config(($locale === 'en' ? 'surahs_en.' : 'surahs.').$surah),
+            'surah' => config('surahs.'.$surah),
             'number' => $surah,
             'count' => count(QuranCorpus::ayat($surah)),
-        ], $locale), $this->surahs($tilawa));
+        ], self::LOCALE), $this->surahs($tilawa));
 
         $range = $this->range($tilawa);
 
         if ($range !== null && ! TilawaTitle::isFull((string) $tilawa->title_ar)) {
-            $lines[] = __('This recitation runs from verse :from to verse :to.', ['from' => $range[0], 'to' => $range[1]], $locale);
+            $lines[] = __('This recitation runs from verse :from to verse :to.', ['from' => $range[0], 'to' => $range[1]], self::LOCALE);
         }
 
         return implode("\n", $lines);
     }
 
-    private function opening(Tilawa $tilawa, string $locale): ?string
+    private function opening(Tilawa $tilawa): ?string
     {
         $range = $this->range($tilawa);
 
@@ -226,20 +180,21 @@ class YoutubeTexts
 
         return $verse === '' || mb_strlen($verse) > self::OPENING_LIMIT
             ? null
-            : __('The recitation opens with:', [], $locale)."\n﴿{$verse}﴾";
+            : __('The recitation opens with:', [], self::LOCALE)."\n﴿{$verse}﴾";
     }
 
-    private function hashtags(Tilawa $tilawa, string $locale): string
+    private function hashtags(Tilawa $tilawa): string
     {
         $surah = $this->surahs($tilawa)[0] ?? null;
-        $short = $this->shortName($tilawa->qari, $locale);
-
-        $words = $locale === 'en'
-            ? [$surah === null ? null : 'Surah '.config('surahs_en.'.$surah), $short, 'Quran', 'Mujawwad']
-            : [$surah === null ? null : 'سورة '.config('surahs.'.$surah), $short, 'قرآن كريم', 'تلاوة مجودة'];
+        $words = [
+            $surah === null ? null : 'سورة '.config('surahs.'.$surah),
+            $this->shortName($tilawa->qari, 'ar'),
+            'قرآن كريم',
+            'تلاوة مجودة',
+        ];
 
         return implode(' ', array_map(
-            fn (string $words): string => '#'.preg_replace('/[^\pL\pM\pN]+/u', $locale === 'en' ? '' : '_', $words),
+            fn (string $words): string => '#'.preg_replace('/[^\pL\pM\pN]+/u', '_', $words),
             array_filter($words),
         ));
     }

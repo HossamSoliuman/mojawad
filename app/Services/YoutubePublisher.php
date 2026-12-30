@@ -132,7 +132,8 @@ class YoutubePublisher
 
     /**
      * Write the texts of a long video that is already on YouTube again. When it
-     * goes live and everything else about it stays as it is. Returns the title.
+     * goes live and everything else about it stays as it is. Translations are
+     * removed, so every viewer sees the Arabic. Returns the title.
      */
     public function refreshTexts(Delivery $publication): string
     {
@@ -144,8 +145,8 @@ class YoutubePublisher
 
         $texts = $this->details($this->longVideoTexts($tilawa, $publication->meta ?? []));
         $response = $this->connection->request()->put(
-            self::API.'/videos?'.http_build_query(['part' => implode(',', array_keys($texts))]),
-            ['id' => $publication->external_id] + $texts,
+            self::API.'/videos?'.http_build_query(['part' => 'snippet,localizations']),
+            ['id' => $publication->external_id, 'localizations' => (object) []] + $texts,
         );
 
         if ($response->failed()) {
@@ -157,7 +158,7 @@ class YoutubePublisher
 
     /**
      * @param  array{title?: string, description?: string}  $meta
-     * @return array{title: string, description: string, tags: list<string>, localizations: array<string, array{title: string, description: string}>}
+     * @return array{title: string, description: string, tags: list<string>}
      */
     private function longVideoTexts(Tilawa $tilawa, array $meta): array
     {
@@ -167,36 +168,31 @@ class YoutubePublisher
             'title' => filled($meta['title'] ?? null) ? $meta['title'] : $copy['youtube_title'],
             'description' => filled($meta['description'] ?? null) ? $meta['description'] : $copy['youtube_description'],
             'tags' => $this->texts->tags($tilawa),
-            'localizations' => $this->texts->localizations($tilawa),
         ];
     }
 
     /**
      * The texts the way YouTube takes them.
      *
-     * @param  array{title: string, description: string, tags?: list<string>, localizations?: array<string, array{title: string, description: string}>}  $texts
-     * @return array{snippet: array<string, mixed>, localizations?: array<string, array{title: string, description: string}>}
+     * @param  array{title: string, description: string, tags?: list<string>}  $texts
+     * @return array{snippet: array<string, mixed>}
      */
     private function details(array $texts): array
     {
-        $within = fn (array $texts): array => [
-            'title' => rtrim(Str::substr($this->plain($texts['title']), 0, self::TITLE_LIMIT)),
-            'description' => mb_strcut($this->plain($texts['description']), 0, self::DESCRIPTION_BYTES),
-        ];
-
-        return array_filter([
-            'snippet' => $within($texts) + [
+        return [
+            'snippet' => [
+                'title' => rtrim(Str::substr($this->plain($texts['title']), 0, self::TITLE_LIMIT)),
+                'description' => mb_strcut($this->plain($texts['description']), 0, self::DESCRIPTION_BYTES),
                 'tags' => $texts['tags'] ?? [],
                 'categoryId' => (string) config('publishing.youtube.category_id'),
                 'defaultLanguage' => 'ar',
                 'defaultAudioLanguage' => 'ar',
             ],
-            'localizations' => array_map($within, $texts['localizations'] ?? []),
-        ]);
+        ];
     }
 
     /**
-     * @param  array{title: string, description: string, tags?: list<string>, localizations?: array<string, array{title: string, description: string}>}  $texts
+     * @param  array{title: string, description: string, tags?: list<string>}  $texts
      * @return array{id: string, goes_live_at: ?CarbonInterface}
      */
     private function upload(string $path, array $texts, ?CarbonInterface $goesLiveAt): array
