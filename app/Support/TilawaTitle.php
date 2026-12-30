@@ -4,6 +4,11 @@ namespace App\Support;
 
 class TilawaTitle
 {
+    private const ORDINALS = [
+        1 => 'الأول', 2 => 'الثاني', 3 => 'الثالث', 4 => 'الرابع', 5 => 'الخامس',
+        6 => 'السادس', 7 => 'السابع', 8 => 'الثامن', 9 => 'التاسع', 10 => 'العاشر',
+    ];
+
     public static function surahOnly(?int $surahNumber): string
     {
         return str_replace(
@@ -31,6 +36,18 @@ class TilawaTitle
     public static function isFull(string $title): bool
     {
         return preg_match('/^(سورة|سورتا|سور)\s.+\sكامل(ة|تان)$/u', $title) === 1;
+    }
+
+    /**
+     * Which part of a surah split over several files a title names, if any.
+     */
+    public static function partNumber(string $title): ?int
+    {
+        if (preg_match('/\(الجزء (?:رقم )?([^)]+)\)/u', $title, $matches) !== 1) {
+            return null;
+        }
+
+        return array_search($matches[1], self::ORDINALS, true) ?: ((int) $matches[1] ?: null);
     }
 
     /**
@@ -121,12 +138,7 @@ class TilawaTitle
             return '';
         }
 
-        $ordinals = [
-            1 => 'الأول', 2 => 'الثاني', 3 => 'الثالث', 4 => 'الرابع', 5 => 'الخامس',
-            6 => 'السادس', 7 => 'السابع', 8 => 'الثامن', 9 => 'التاسع', 10 => 'العاشر',
-        ];
-
-        $label = $ordinals[$part] ?? 'رقم '.$part;
+        $label = self::ORDINALS[$part] ?? 'رقم '.$part;
 
         return str_replace(':part', $label, (string) config('publishing.title_part_suffix'));
     }
