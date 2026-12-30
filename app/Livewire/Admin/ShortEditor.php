@@ -13,9 +13,10 @@ use App\Support\ShortEdit;
 use App\Support\ShortLook;
 use App\Support\ShortTheme;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
-use Livewire\Attributes\Locked;
 use Livewire\Attributes\Async;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Renderless;
 use Livewire\Attributes\Validate;
 use Livewire\Component;
@@ -39,6 +40,9 @@ class ShortEditor extends Component
     /** The most words a short can carry. */
     private const MAX_WORDS = 600;
 
+    /** The most shorts picked from a recitation in one go. */
+    private const MAX_PICKS = 30;
+
     #[Locked]
     public int $clipId;
 
@@ -55,7 +59,8 @@ class ShortEditor extends Component
 
     /**
      * Keep the draft: the cut, the look and (unless they are being timed
-     * right now) the words.
+     * right now) the words. A page left open on the picking step cannot
+     * change a draft that has moved on to editing.
      *
      * @param  array<string, mixed>  $state
      * @return array{saved: bool, length: float}
@@ -64,7 +69,10 @@ class ShortEditor extends Component
     public function save(array $state): array
     {
         $clip = $this->clip();
-        $this->store($clip, $state);
+
+        if (empty($state['picks']) || $this->canPickMore($clip)) {
+            $this->store($clip, $state);
+        }
 
         return ['saved' => true, 'length' => ShortEdit::forClip($clip)->length()];
     }
@@ -75,6 +83,7 @@ class ShortEditor extends Component
      *
      * @param  array<string, mixed>  $cut
      */
+    #[Async]
     #[Renderless]
     public function previewAudio(array $cut, ShortAudio $audio): ?string
     {
@@ -83,7 +92,6 @@ class ShortEditor extends Component
 
         if ($edit->length() <= 0) {
             return null;
-    #[Async]
         }
 
         return $audio->preview($clip->tilawa, $edit);
@@ -160,6 +168,38 @@ class ShortEditor extends Component
     }
 
     /**
+     * Go on from picking to editing: this draft takes the first short picked
+     * from the recitation and every other one gets a draft of its own.
+     *
+     * @param  array<string, mixed>  $state
+     */
+    #[Renderless]
+    public function editPicks(array $state, ShortDrafts $drafts): bool
+    {
+        $clip = $this->clip();
+        $picks = $this->picksFrom($clip, $state);
+
+        if (! $this->canPickMore($clip) || $picks === []) {
+            $this->toast(__('That is not possible at this stage.'), 'error');
+
+            return false;
+        }
+
+        $first = array_shift($picks);
+
+        $this->store($clip, array_merge($state, ['edit' => $first->toArray(), 'picks' => []]));
+        $clip->update(['edit' => array_merge($clip->edit, ['picked' => true])]);
+
+        foreach ($picks as $pick) {
+            $drafts->start($clip->tilawa, Auth::user(), $pick);
+        }
+
+        $this->redirectRoute('admin.make.shorts.edit', ['clip' => $clip->id]);
+
+        return true;
+    }
+
+    /**
      * Save and send the short to be made. Words are timed first when they
      * do not cover the cut. Then the next draft opens, or the Make tab.
      *
@@ -201,7 +241,7 @@ class ShortEditor extends Component
         $clip->update(['template' => 'still']);
         $clip->requeue();
 
-        $next = $drafts->after($clip->id);
+        $next = $drafts->after($clip);
 
         session()->flash('success', __('Short sent to be made. It appears in Review when it is ready.'));
 
@@ -225,7 +265,7 @@ class ShortEditor extends Component
         $clip->deleteFiles();
         $clip->delete();
 
-        $next = $drafts->after($clip->id);
+        $next = $drafts->after($clip);
 
         session()->flash('success', __('Draft deleted.'));
 
@@ -282,6 +322,7 @@ class ShortEditor extends Component
         $look['background'] = $backgrounds->resolveKey($look['background'] ?? $clip->background_path, $tilawa, $clip->id);
         $draftIds = $drafts->ids();
         $position = $draftIds->search($clip->id);
+        $multi = $this->canPickMore($clip);
 
         return view('livewire.admin.short-editor', [
             'clip' => $clip,
@@ -298,6 +339,11 @@ class ShortEditor extends Component
                     'peaks' => route('admin.make.shorts.peaks', $tilawa),
                 ],
                 'edit' => $edit->toArray(),
+                'multi' => $multi,
+                'picks' => $multi ? array_values((array) ($clip->edit['picks'] ?? [])) : [],
+                'pickAt' => $multi ? ($clip->edit['pick_at'] ?? null) : null,
+                'maxPicks' => self::MAX_PICKS,
+                'tab' => $this->openingTab($clip),
                 'look' => $look,
                 'words' => $clip->subtitles['words'] ?? [],
                 'subtitles' => $this->subtitleState(),
@@ -335,7 +381,7 @@ class ShortEditor extends Component
         }
 
         $attributes = [
-            'edit' => array_merge($look, $edit->toArray()),
+            'edit' => array_merge($look, $edit->toArray(), $this->pickingState($clip, $state)),
             'background_path' => $look['background'],
         ];
 
@@ -351,6 +397,69 @@ class ShortEditor extends Component
         }
 
         $clip->update($attributes);
+    }
+
+    /**
+     * Several shorts are picked at once only on a draft whose own stretch is
+     * still being chosen.
+     */
+    private function canPickMore(VideoClip $clip): bool
+    {
+        return $clip->isDraft() && ! ($clip->edit['picked'] ?? false);
+    }
+
+    /**
+     * What the edit keeps about picking: the shorts picked so far and which
+     * of them is open, or that picking is done.
+     *
+     * @param  array<string, mixed>  $state
+     * @return array{picked?: true, picks?: list<array{in: float, out: float, cuts: list<array{0: float, 1: float}>}>, pick_at?: ?int}
+     */
+    private function pickingState(VideoClip $clip, array $state): array
+    {
+        if (! $this->canPickMore($clip)) {
+            return ($clip->edit['picked'] ?? false) ? ['picked' => true] : [];
+        }
+
+        $picks = $this->picksFrom($clip, $state);
+
+        if ($picks === []) {
+            return [];
+        }
+
+        $at = $state['pickAt'] ?? null;
+
+        return [
+            'picks' => array_map(fn (ShortEdit $pick) => $pick->toArray(), $picks),
+            'pick_at' => is_int($at) && isset($picks[$at]) ? $at : null,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $state
+     * @return list<ShortEdit>
+     */
+    private function picksFrom(VideoClip $clip, array $state): array
+    {
+        $picks = array_filter(array_slice((array) ($state['picks'] ?? []), 0, self::MAX_PICKS), is_array(...));
+
+        return array_values(array_filter(
+            array_map(fn (array $pick) => $this->editFrom($clip, $pick), $picks),
+            fn (ShortEdit $pick) => $pick->length() > 0,
+        ));
+    }
+
+    /**
+     * Where the editor opens: on the timing of the words once there are any,
+     * past the audio when the stretch was already picked, else on the audio.
+     */
+    private function openingTab(VideoClip $clip): string
+    {
+        if (! empty($clip->subtitles['words'])) {
+            return 'timing';
+        }
+
+        return ($clip->edit['picked'] ?? false) ? 'background' : 'audio';
     }
 
     /**

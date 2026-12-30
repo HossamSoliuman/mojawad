@@ -21,20 +21,12 @@ class ShortDrafts
     public function __construct(private ShortBackgrounds $backgrounds) {}
 
     /**
-     * Open a new draft on a recitation. Its first cut starts where the last
-     * short of the recitation ended, so shorts move through it, and it gets
-     * the next library photo in turn.
+     * Open a new draft on a recitation, over the stretch picked for it or a
+     * first cut to start from. It gets the next library photo in turn.
      */
-    public function start(Tilawa $tilawa, User $owner): VideoClip
+    public function start(Tilawa $tilawa, User $owner, ?ShortEdit $picked = null): VideoClip
     {
-        $duration = (float) $tilawa->duration;
-        $lastEnd = (float) $tilawa->clips()
-            ->get(['clip_start', 'clip_duration', 'edit'])
-            ->map(fn (VideoClip $clip) => ShortEdit::forClip($clip)->out)
-            ->max();
-
-        $in = $lastEnd > 0 && $lastEnd + 20 < $duration ? $lastEnd + 0.5 : 0.0;
-        $edit = ShortEdit::make($in, $in + self::FIRST_CUT, [], $duration);
+        $edit = $picked ?? $this->firstCut($tilawa);
         $seed = (int) VideoClip::query()->whereIn('template', ['mosque', 'still'])->count();
 
         return VideoClip::create([
@@ -44,27 +36,65 @@ class ShortDrafts
             'clip_start' => $edit->in,
             'clip_duration' => (int) round($edit->length()),
             'status' => 'draft',
-            'edit' => array_merge(ShortLook::defaults($tilawa, $this->backgrounds->resolveKey(null, $tilawa, $seed)), $edit->toArray()),
+            'edit' => array_merge(
+                ShortLook::defaults($tilawa, $this->backgrounds->resolveKey(null, $tilawa, $seed)),
+                $edit->toArray(),
+                $picked === null ? [] : ['picked' => true],
+            ),
         ]);
     }
 
     /**
-     * Every draft, oldest first.
+     * Every draft in the order they are worked through: the drafts of one
+     * recitation together, oldest first.
      *
      * @return Collection<int, int>
      */
     public function ids(): Collection
     {
-        return VideoClip::query()->where('status', 'draft')->orderBy('id')->pluck('id');
+        return VideoClip::query()
+            ->where('status', 'draft')
+            ->orderBy('id')
+            ->get(['id', 'tilawa_id'])
+            ->groupBy('tilawa_id')
+            ->flatten(1)
+            ->pluck('id');
     }
 
     /**
-     * The draft to open after this one: the next in line, else the first.
+     * The draft to open after this one: the next of the same recitation, else
+     * the next in line, else the first.
      */
-    public function after(int $clipId): ?int
+    public function after(VideoClip $clip): ?int
     {
-        $ids = $this->ids()->reject(fn (int $id) => $id === $clipId)->values();
+        $drafts = VideoClip::query()
+            ->where('status', 'draft')
+            ->whereKeyNot($clip->id)
+            ->orderBy('id')
+            ->get(['id', 'tilawa_id']);
+        $siblings = $drafts->where('tilawa_id', $clip->tilawa_id);
+        $next = $siblings->firstWhere('id', '>', $clip->id)
+            ?? $siblings->first()
+            ?? $drafts->firstWhere('id', '>', $clip->id)
+            ?? $drafts->first();
 
-        return $ids->first(fn (int $id) => $id > $clipId) ?? $ids->first();
+        return $next?->id;
+    }
+
+    /**
+     * Starts where the last short of the recitation ended, so shorts move
+     * through it.
+     */
+    private function firstCut(Tilawa $tilawa): ShortEdit
+    {
+        $duration = (float) $tilawa->duration;
+        $lastEnd = (float) $tilawa->clips()
+            ->get(['clip_start', 'clip_duration', 'edit'])
+            ->map(fn (VideoClip $clip) => ShortEdit::forClip($clip)->out)
+            ->max();
+
+        $in = $lastEnd > 0 && $lastEnd + 20 < $duration ? $lastEnd + 0.5 : 0.0;
+
+        return ShortEdit::make($in, $in + self::FIRST_CUT, [], $duration);
     }
 }
