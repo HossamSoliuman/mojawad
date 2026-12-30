@@ -303,6 +303,7 @@ class ShortEditor extends Component
                 'qariPhoto' => $tilawa->qari?->image_url,
                 'minLength' => self::MIN_LENGTH,
                 'maxLength' => (int) config('clips.max_duration'),
+                'firstCut' => ShortDrafts::FIRST_CUT,
                 'frame' => ['width' => (int) config('clips.width'), 'height' => (int) config('clips.height')],
                 'ayahSize' => ShortLook::AYAH_SIZE,
                 'emRatio' => ShortLook::EM_RATIO,

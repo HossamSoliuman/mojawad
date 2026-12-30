@@ -1291,9 +1291,19 @@ function shortEditor(config, i18n) {
             this.startSource(Math.max(this.edit.in, from - 2), Math.min(this.edit.out, to + 2));
         },
 
+        /**
+         * A start set past the end, or too close to it, takes the whole
+         * short along: it keeps its length and runs on from there.
+         */
         setBound(which, time) {
             this.change(() => {
                 if (which === 'in') {
+                    if (this.edit.out - time < config.minLength) {
+                        const length = this.shortLength();
+
+                        this.edit.out = Math.min(time + (length < config.minLength ? config.firstCut : length), config.tilawa.duration);
+                    }
+
                     this.edit.in = clamp(time, 0, this.edit.out - MIN_REGION);
                 } else {
                     this.edit.out = clamp(time, this.edit.in + MIN_REGION, config.tilawa.duration);

@@ -16,7 +16,7 @@ use Illuminate\Support\Collection;
 class ShortDrafts
 {
     /** How long a new draft's first cut runs, in seconds. */
-    private const FIRST_CUT = 40.0;
+    public const FIRST_CUT = 40.0;
 
     public function __construct(private ShortBackgrounds $backgrounds) {}
 
