@@ -35,7 +35,7 @@
     </div>
 
     {{-- Navigation --}}
-    <nav class="sidebar-nav" aria-label="{{ __('Admin') }}">
+    <nav class="sidebar-nav" aria-label="{{ __('Admin') }}" x-init="$el.querySelector('.s-link.active')?.scrollIntoView({ block: 'nearest' })">
       @foreach(\App\Support\AdminNavigation::sections() as $section)
         @if($section['label'])
           <div class="nav-sec-lbl">{{ $section['label'] }}</div>

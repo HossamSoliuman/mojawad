@@ -168,7 +168,12 @@ Route::prefix('admin')->name('admin.')->middleware(['auth'])->whereNumber(['tila
             Route::get('/channels/youtube/connect', [YoutubeController::class, 'connect'])->name('channels.youtube.connect');
             Route::get('/channels/youtube/callback', [YoutubeController::class, 'callback'])->name('channels.youtube.callback');
             Route::get('/collections', [App\Http\Controllers\Admin\CollectionController::class, 'index'])->name('collections.index');
-            Route::view('/visits', 'admin.visits.index')->name('visits');
+            Route::view('/visits', 'admin.visits.index', ['section' => 'overview'])->name('visits');
+            Route::view('/visits/now', 'admin.visits.now')->name('visits.now');
+            Route::view('/visits/countries', 'admin.visits.index', ['section' => 'countries'])->name('visits.countries');
+            Route::view('/visits/sources', 'admin.visits.index', ['section' => 'sources'])->name('visits.sources');
+            Route::view('/visits/listening', 'admin.visits.index', ['section' => 'habits'])->name('visits.listening');
+            Route::view('/visits/speed', 'admin.visits.index', ['section' => 'speed'])->name('visits.speed');
             Route::get('/reports', ReportController::class)->name('reports');
             Route::get('/users', [UserController::class, 'index'])->name('users.index');
             Route::get('/users/create', [UserController::class, 'create'])->name('users.create');

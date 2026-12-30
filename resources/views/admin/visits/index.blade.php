@@ -1,7 +1,7 @@
 @extends('layouts.admin')
-@section('title', __('Visits'))
-@section('page-title', __('Visits'))
+@section('title', \App\Support\VisitText::sectionName($section))
+@section('page-title', \App\Support\VisitText::sectionName($section))
 
 @section('content')
-  <livewire:admin.visits />
+  <livewire:admin.visits :section="$section" />
 @endsection

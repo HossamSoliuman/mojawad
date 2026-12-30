@@ -2,12 +2,16 @@
 
 namespace App\Livewire\Admin;
 
+use App\Livewire\Admin\Concerns\ScopesVisits;
+use App\Services\VisitInsights;
 use App\Services\VisitStats;
-use App\Support\Country;
 use App\Support\PageTitles;
+use App\Support\VisitSource;
+use App\Support\VisitText;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 
@@ -17,12 +21,9 @@ use Livewire\Component;
  */
 class Visits extends Component
 {
-    public const SECTIONS = [
-        'overview' => 'fas fa-arrows-left-right',
-        'countries' => 'fas fa-earth-africa',
-        'habits' => 'fas fa-headphones',
-        'speed' => 'fas fa-gauge-high',
-    ];
+    use ScopesVisits;
+
+    public const SECTIONS = ['overview', 'countries', 'sources', 'habits', 'speed'];
 
     public const PERIODS = [1, 7, 30, 90, 365];
 
@@ -31,60 +32,33 @@ class Visits extends Component
 
     public const SITE_COLOUR = '#12814a';
 
+    /** The sound's line beside the page's own, on the speed chart. */
+    public const SOUND_COLOUR = '#6d4fc2';
+
     /** A step where the site does its part less often than this is a weak point. */
     private const WEAK_BELOW = 80;
 
-    #[Url(as: 'tab', except: 'overview')]
+    #[Locked]
     public string $section = 'overview';
 
     #[Url(except: 30)]
     public int $days = 30;
 
-    #[Url(except: '')]
-    public string $country = '';
-
-    public function boot(): void
-    {
-        abort_unless((bool) auth()->user()?->hasRole('admin'), 403);
-    }
-
     public function mount(): void
     {
-        $this->section = array_key_exists($this->section, self::SECTIONS) ? $this->section : 'overview';
-        $this->updatedDays();
-        $this->updatedCountry();
-    }
+        abort_unless(in_array($this->section, self::SECTIONS, true), 404);
 
-    public function updatedDays(): void
-    {
-        $this->days = in_array($this->days, self::PERIODS, true) ? $this->days : 30;
-    }
+        if (! request()->query->has('days')) {
+            $this->days = (int) session('admin.visits.days', 30);
+        }
 
-    public function updatedCountry(): void
-    {
-        $this->country = preg_match('/^[A-Z][A-Z0-9]$/', $this->country) ? $this->country : '';
-    }
-
-    public function open(string $section): void
-    {
-        abort_unless(array_key_exists($section, self::SECTIONS), 404);
-
-        $this->section = $section;
+        $this->choosePeriod($this->days);
     }
 
     public function choosePeriod(int $days): void
     {
-        $this->days = $days;
-        $this->updatedDays();
-    }
-
-    /**
-     * Narrow the page to a country; the same one again opens it back up.
-     */
-    public function chooseCountry(string $code): void
-    {
-        $this->country = $code === $this->country ? '' : $code;
-        $this->updatedCountry();
+        $this->days = in_array($days, self::PERIODS, true) ? $days : 30;
+        session()->put('admin.visits.days', $this->days);
     }
 
     #[Computed]
@@ -111,16 +85,24 @@ class Visits extends Component
     public function headlines(): array
     {
         $now = $this->totals;
-        $before = $this->stats->previous()?->totals();
-        $perListener = fn (array $totals): int => $totals['listeners'] > 0 ? (int) round($totals['listen_seconds'] / $totals['listeners']) : 0;
-        $change = fn (int $new, ?int $old): ?int => $old ? (int) round(($new - $old) / $old * 100) : null;
+        $before = $this->stats->previous();
+        $old = $before?->totals();
 
         return [
-            ['icon' => 'fas fa-users', 'label' => __('Visitors'), 'value' => number_format($now['visitors']), 'change' => $change($now['visitors'], $before['visitors'] ?? null)],
-            ['icon' => 'fas fa-door-open', 'label' => __('Visits'), 'value' => number_format($now['visits']), 'change' => $change($now['visits'], $before['visits'] ?? null)],
-            ['icon' => 'fas fa-headphones', 'label' => __('Time listened'), 'value' => self::duration($now['listen_seconds']), 'change' => $change($now['listen_seconds'], $before['listen_seconds'] ?? null)],
-            ['icon' => 'fas fa-hourglass-half', 'label' => __('Listening per listener'), 'value' => self::duration($perListener($now)), 'change' => $change($perListener($now), $before ? $perListener($before) : null)],
+            ['icon' => 'fas fa-users', 'label' => __('Visitors'), 'value' => number_format($now['visitors']), 'change' => VisitStats::change($now['visitors'], $old['visitors'] ?? null)],
+            ['icon' => 'fas fa-door-open', 'label' => __('Visits'), 'value' => number_format($now['visits']), 'change' => VisitStats::change($now['visits'], $old['visits'] ?? null)],
+            ['icon' => 'fas fa-headphones', 'label' => __('Time listened'), 'value' => VisitText::duration($now['listen_seconds']), 'change' => VisitStats::change($now['listen_seconds'], $old['listen_seconds'] ?? null)],
+            ['icon' => 'fas fa-hourglass-half', 'label' => __('Listening per listener'), 'value' => VisitText::duration($this->stats->listeningPerListener()), 'change' => VisitStats::change($this->stats->listeningPerListener(), $before?->listeningPerListener())],
         ];
+    }
+
+    /**
+     * @return list<array{tone: string, icon: string, text: string, link: ?string}>
+     */
+    #[Computed]
+    public function insights(): array
+    {
+        return VisitInsights::of($this->stats);
     }
 
     /**
@@ -136,6 +118,27 @@ class Visits extends Component
             'series' => [
                 ['label' => __('Visits'), 'color' => self::VISITOR_COLOUR, 'values' => $trend->pluck('visits')->all()],
                 ['label' => __('Visits that listened'), 'color' => self::SITE_COLOUR, 'values' => $trend->pluck('listened')->all()],
+            ],
+        ];
+    }
+
+    /**
+     * The speed of each day, in seconds.
+     *
+     * @return array{labels: list<string>, unit: string, series: list<array{label: string, color: string, values: list<?float>}>}
+     */
+    #[Computed]
+    public function speedTrend(): array
+    {
+        $trend = collect($this->stats->speedTrend());
+        $seconds = fn (string $measure): array => $trend->pluck($measure)->map(fn (int|float|null $ms): ?float => $ms === null ? null : round($ms / 1000, 2))->all();
+
+        return [
+            'labels' => $trend->pluck('at')->all(),
+            'unit' => __(':s sec', ['s' => '#']),
+            'series' => [
+                ['label' => __('Page opens in'), 'color' => self::SITE_COLOUR, 'values' => $seconds('page')],
+                ['label' => __('Sound starts in'), 'color' => self::SOUND_COLOUR, 'values' => $seconds('sound')],
             ],
         ];
     }
@@ -183,19 +186,6 @@ class Visits extends Component
     }
 
     /**
-     * @return array<string, string> country names by code
-     */
-    #[Computed]
-    public function countryChoices(): array
-    {
-        return $this->countries->pluck('code')->filter()
-            ->when($this->country !== '', fn (Collection $codes) => $codes->push($this->country))
-            ->unique()
-            ->mapWithKeys(fn (string $code): array => [$code => Country::name($code)])
-            ->all();
-    }
-
-    /**
      * The chosen country beside the whole world.
      *
      * @return list<array{label: string, here: string, world: string}>
@@ -210,27 +200,29 @@ class Visits extends Component
         }
 
         $world = $this->stats->everywhere();
-        $totals = $world->totals();
         $steps = $world->mirror();
 
         return [
-            ['label' => __('Pressed play'), 'here' => self::percent($here['played']), 'world' => self::percent($steps['play']['visitors'])],
-            ['label' => __('Came back'), 'here' => self::percent($here['returning']), 'world' => self::percent($steps['return']['visitors'])],
-            ['label' => __('Listening per listener'), 'here' => self::duration($here['average_listen']), 'world' => self::duration($totals['listeners'] > 0 ? (int) round($totals['listen_seconds'] / $totals['listeners']) : 0)],
-            ['label' => __('Page opens in'), 'here' => self::seconds($here['page_ms']), 'world' => self::seconds($steps['arrive']['typical'])],
-            ['label' => __('Sound starts in'), 'here' => self::seconds($here['sound_ms']), 'world' => self::seconds($steps['play']['typical'])],
+            ['label' => __('Pressed play'), 'here' => VisitText::percent($here['played']), 'world' => VisitText::percent($steps['play']['visitors'])],
+            ['label' => __('Came back'), 'here' => VisitText::percent($here['returning']), 'world' => VisitText::percent($steps['return']['visitors'])],
+            ['label' => __('Listening per listener'), 'here' => VisitText::duration($here['average_listen']), 'world' => VisitText::duration($world->listeningPerListener())],
+            ['label' => __('Page opens in'), 'here' => VisitText::seconds($here['page_ms']), 'world' => VisitText::seconds($steps['arrive']['typical'])],
+            ['label' => __('Sound starts in'), 'here' => VisitText::seconds($here['sound_ms']), 'world' => VisitText::seconds($steps['play']['typical'])],
+            ['label' => __('Most heard reciter'), 'here' => $here['qari']?->name ?? '—', 'world' => $world->topQaris(1)->first()['qari']->name ?? '—'],
+            ['label' => __('Busiest hour, their time'), 'here' => $this->busiestHour($this->stats), 'world' => $this->busiestHour($world)],
+            ['label' => __('Mostly come from'), 'here' => VisitSource::label($this->stats->sources(1)->first()['source']), 'world' => VisitSource::label($world->sources(1)->first()['source'])],
+            ['label' => __('Mostly on'), 'here' => VisitText::deviceName((string) $this->stats->split('device')->keys()->first()), 'world' => VisitText::deviceName((string) $world->split('device')->keys()->first())],
         ];
     }
 
     /**
      * The hour of their own day most visits start in.
      */
-    #[Computed]
-    public function busiestHour(): ?string
+    private function busiestHour(VisitStats $stats): string
     {
-        $hours = $this->stats->hours();
+        $hours = $stats->hours();
 
-        return max($hours) > 0 ? sprintf('%02d:00', array_search(max($hours), $hours, true)) : null;
+        return max($hours) > 0 ? sprintf('%02d:00', array_search(max($hours), $hours, true)) : '—';
     }
 
     #[Computed]
@@ -246,120 +238,6 @@ class Visits extends Component
     public function titles(Collection $rows): array
     {
         return PageTitles::for($rows->pluck('path')->filter());
-    }
-
-    public static function sectionName(string $section): string
-    {
-        return match ($section) {
-            'countries' => __('Countries'),
-            'habits' => __('What they do'),
-            'speed' => __('Speed'),
-            default => __('Visitor and site'),
-        };
-    }
-
-    public static function periodName(int $days): string
-    {
-        return match ($days) {
-            1 => __('Today'),
-            7 => __('7 days'),
-            90 => __('90 days'),
-            365 => __('Year'),
-            default => __('30 days'),
-        };
-    }
-
-    public static function deviceName(string $device): string
-    {
-        return match ($device) {
-            'mobile' => __('Phone'),
-            'tablet' => __('Tablet'),
-            'desktop' => __('Computer'),
-            default => __('Unknown'),
-        };
-    }
-
-    /**
-     * @return array{0: string, 1: string} its icon and its name
-     */
-    public static function action(string $name): array
-    {
-        return match ($name) {
-            'like' => ['fas fa-heart', __('Likes')],
-            'save' => ['fas fa-bookmark', __('Saves')],
-            'follow' => ['fas fa-user-plus', __('Follows')],
-            'download' => ['fas fa-download', __('Downloads')],
-            default => ['fas fa-share-nodes', __('Shares')],
-        };
-    }
-
-    public static function measureName(string $measure): string
-    {
-        return match ($measure) {
-            'lcp_ms' => __('Page shows its content'),
-            'sound_ms' => __('Sound starts'),
-            'ready_ms' => __('Next page opens'),
-            'inp_ms' => __('Site answers a tap'),
-            'cls' => __('Page jumps while loading'),
-            'fcp_ms' => __('Something appears'),
-            default => __('Server replies'),
-        };
-    }
-
-    public static function measured(string $measure, int|float|null $value): string
-    {
-        if ($measure === 'cls') {
-            return $value === null ? '—' : number_format((float) $value, 2);
-        }
-
-        return self::seconds($value);
-    }
-
-    /**
-     * @return array{0: string, 1: string} its icon and its name
-     */
-    public static function ratingName(?string $rating): array
-    {
-        return match ($rating) {
-            'good' => ['fas fa-circle-check', __('Good')],
-            'middling' => ['fas fa-circle-minus', __('Fair')],
-            'poor' => ['fas fa-circle-exclamation', __('Poor')],
-            default => ['fas fa-circle-question', __('Not measured')],
-        };
-    }
-
-    /**
-     * @param  array{name: string, label: ?string}  $problem
-     */
-    public static function problemName(array $problem): string
-    {
-        return match (true) {
-            $problem['name'] === 'stall' => __('The sound stopped to load'),
-            $problem['name'] === 'page_error' => __('A script on the page broke'),
-            $problem['label'] === 'timeout' => __('The sound did not start in 20 seconds'),
-            $problem['label'] === 'network' => __('The connection dropped while loading the sound'),
-            $problem['label'] === 'decode' => __('The sound file is damaged'),
-            default => __('The sound file could not be opened'),
-        };
-    }
-
-    public static function duration(int $seconds): string
-    {
-        return match (true) {
-            $seconds >= 3600 => __(':h h :m min', ['h' => number_format(intdiv($seconds, 3600)), 'm' => intdiv($seconds % 3600, 60)]),
-            $seconds >= 60 => __(':m min', ['m' => intdiv($seconds, 60)]),
-            default => __(':s sec', ['s' => $seconds]),
-        };
-    }
-
-    public static function seconds(int|float|null $milliseconds): string
-    {
-        return $milliseconds === null ? '—' : __(':s sec', ['s' => number_format($milliseconds / 1000, $milliseconds < 1000 ? 2 : 1)]);
-    }
-
-    public static function percent(?int $share): string
-    {
-        return $share === null ? '—' : $share.'%';
     }
 
     public function render(): View

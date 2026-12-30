@@ -95,16 +95,26 @@ class AdminNavigation
                     self::tab(__('Factory'), 'admin.publishing.factory'),
                 ], badge: $pendingRecitations),
                 self::item(__('Insights'), 'fa-solid fa-chart-line', [
-                    self::tab(__('Visits'), 'admin.visits'),
                     self::tab(__('Reports'), 'admin.reports'),
                     self::tab(__('Users'), 'admin.users.index', 'admin.users.*'),
                 ]),
             ],
         ];
 
+        if (auth()->user()?->hasRole('admin')) {
+            $sections[__('Visits')] = [
+                self::item(__('Visitor and site'), 'fa-solid fa-arrows-left-right', [self::tab(__('Visitor and site'), 'admin.visits')]),
+                self::item(__('On the site now'), 'fa-solid fa-satellite-dish', [self::tab(__('On the site now'), 'admin.visits.now')]),
+                self::item(__('Countries'), 'fa-solid fa-earth-africa', [self::tab(__('Countries'), 'admin.visits.countries')]),
+                self::item(__('Where they come from'), 'fa-solid fa-signs-post', [self::tab(__('Where they come from'), 'admin.visits.sources')]),
+                self::item(__('What they do'), 'fa-solid fa-headphones', [self::tab(__('What they do'), 'admin.visits.listening')]),
+                self::item(__('Speed'), 'fa-solid fa-gauge-high', [self::tab(__('Speed'), 'admin.visits.speed')]),
+            ];
+        }
+
         return collect($sections)
-            ->map(fn (array $items) => [
-                'label' => null,
+            ->map(fn (array $items, int|string $label) => [
+                'label' => is_string($label) ? $label : null,
                 'items' => collect($items)
                     ->map(function (array $item): ?array {
                         $item['tabs'] = collect($item['tabs'])->filter(fn (array $tab) => Route::has($tab['route']))->values()->all();
