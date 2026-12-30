@@ -91,14 +91,73 @@ function buildTrend(canvas) {
     };
 }
 
-function initCharts() {
-    document.querySelectorAll('canvas[data-chart]').forEach((canvas) => {
-        const existing = instances.get(canvas);
-        if (existing) existing.destroy();
+// Visits over time on the admin's light surface: everyone who came, and those who listened.
+function buildVisits(canvas) {
+    const { labels, series } = readJson(canvas, 'values', { labels: [], series: [] });
+    const rtl = document.documentElement.dir === 'rtl';
+    const font = { family: "'IBM Plex Sans Arabic', system-ui, sans-serif", size: 11 };
 
-        const config = canvas.dataset.chart === 'hours' ? buildHours(canvas) : buildTrend(canvas);
-        instances.set(canvas, new Chart(canvas, config));
-    });
+    return {
+        type: 'line',
+        data: {
+            labels,
+            datasets: series.map(({ label, color, values }) => ({
+                label,
+                data: values,
+                borderColor: color,
+                backgroundColor: `${color}1a`,
+                fill: true,
+                cubicInterpolationMode: 'monotone',
+                borderWidth: 2,
+                pointRadius: labels.length === 1 ? 4 : 0,
+                pointHoverRadius: 5,
+                pointBackgroundColor: color,
+                pointBorderColor: '#fff',
+                pointBorderWidth: 2,
+            })),
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { intersect: false, mode: 'index' },
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    rtl,
+                    textDirection: rtl ? 'rtl' : 'ltr',
+                    backgroundColor: '#fff',
+                    titleColor: '#66726b',
+                    bodyColor: '#141a16',
+                    borderColor: '#e6e9e3',
+                    borderWidth: 1,
+                    padding: 10,
+                    cornerRadius: 8,
+                    titleFont: font,
+                    bodyFont: { ...font, size: 13, weight: 600 },
+                    boxWidth: 12,
+                    boxHeight: 2,
+                },
+            },
+            scales: {
+                x: { reverse: rtl, grid: { display: false }, border: { color: '#e6e9e3' }, ticks: { color: '#66726b', font, autoSkip: true, maxTicksLimit: 10, maxRotation: 0 } },
+                y: { position: rtl ? 'right' : 'left', beginAtZero: true, grid: { color: '#f0f2ec' }, border: { display: false }, ticks: { color: '#66726b', font, precision: 0, maxTicksLimit: 6 } },
+            },
+        },
+    };
+}
+
+const builders = { hours: buildHours, trend: buildTrend, visits: buildVisits };
+
+function drawChart(canvas) {
+    instances.get(canvas)?.destroy();
+    instances.set(canvas, new Chart(canvas, (builders[canvas.dataset.chart] ?? buildTrend)(canvas)));
+}
+
+// For charts that Livewire puts on the page after it has loaded.
+window.drawChart = drawChart;
+
+function initCharts() {
+    document.querySelectorAll('canvas[data-chart]').forEach(drawChart);
 }
 
 document.addEventListener('DOMContentLoaded', initCharts);
