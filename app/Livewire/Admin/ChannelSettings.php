@@ -3,7 +3,6 @@
 namespace App\Livewire\Admin;
 
 use App\Models\Channel;
-use App\Models\ContentItem;
 use App\Services\AutoPoster;
 use App\Services\FacebookAutoPoster;
 use App\Services\YoutubeAutoPoster;
@@ -136,7 +135,7 @@ class ChannelSettings extends Component
             "forms.$channelId.handle" => ['nullable', 'string', 'max:120'],
             "forms.$channelId.url" => ['nullable', 'url', 'max:2048'],
             "forms.$channelId.accepts" => ['array'],
-            "forms.$channelId.accepts.*" => [Rule::in([...ContentItem::TYPES, 'recitation'])],
+            "forms.$channelId.accepts.*" => [Rule::in($channel->possibleTypes())],
         ], [], [
             "forms.$channelId.handle" => __('handle'),
             "forms.$channelId.url" => __('link'),

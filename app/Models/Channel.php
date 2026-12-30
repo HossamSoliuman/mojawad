@@ -75,6 +75,21 @@ class Channel extends Model
         return in_array($type, $this->accepts ?? [], true);
     }
 
+    /**
+     * The content types that can be switched on for the channel. Long videos
+     * never go to Facebook.
+     *
+     * @return list<string>
+     */
+    public function possibleTypes(): array
+    {
+        return match ($this->key) {
+            'site' => ['recitation', ...ContentItem::TYPES],
+            'facebook' => array_values(array_diff(ContentItem::TYPES, ['long_video'])),
+            default => ContentItem::TYPES,
+        };
+    }
+
     public function isAuto(): bool
     {
         return $this->mode === 'auto';

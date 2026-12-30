@@ -41,7 +41,7 @@
             <form wire:submit="save({{ $channel->id }})" class="chs-form">
                 <fieldset class="chs-types">
                     <legend>{{ __('Takes') }}</legend>
-                    @foreach(($channel->key === 'site' ? ['recitation'] : []) + [1 => 'long_video', 2 => 'short', 3 => 'post'] as $type)
+                    @foreach($channel->possibleTypes() as $type)
                         <label class="chs-type">
                             <input type="checkbox" value="{{ $type }}" wire:model="forms.{{ $channel->id }}.accepts">
                             <span>{{ $type === 'recitation' ? __('Recitations') : \App\Models\ContentItem::typeName($type) }}</span>
