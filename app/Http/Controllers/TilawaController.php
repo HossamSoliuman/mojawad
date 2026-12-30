@@ -26,6 +26,13 @@ class TilawaController extends Controller
     public function download(Request $request, Tilawa $tilawa)
     {
         abort_if($tilawa->status !== 'active', 403);
+
+        if (! $request->user()) {
+            redirect()->setIntendedUrl(route('tilawa.show', $tilawa));
+
+            return redirect()->route('register')->with('notice', __('Create a free account to download recitations.'));
+        }
+
         DownloadLog::create(['user_id' => auth()->id(), 'tilawa_id' => $tilawa->id, 'ip_address' => $request->ip()]);
         $tilawa->increment('downloads_count');
 

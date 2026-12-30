@@ -296,7 +296,7 @@
                         x-show="queue.length > 1" aria-label="{{ __('Up next') }}"><i class="fas fa-list-ol"></i></button>
                     <button class="p-btn" :class="sleepActive && 'liked'" @click="toggleSleep()"
                         aria-label="{{ __('Sleep timer') }}"><i class="fas fa-moon"></i></button>
-                    <a class="p-btn" :href="downloadUrl" x-show="downloadUrl" download
+                    <a class="p-btn" :href="downloadUrl" x-show="downloadUrl"
                         title="{{ __('Download') }}" aria-label="{{ __('Download') }}"
                         style="text-decoration:none"><i class="fas fa-download"></i></a>
                 </div>
