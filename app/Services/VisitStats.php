@@ -9,6 +9,7 @@ use App\Models\Visit;
 use App\Models\VisitEvent;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
 
 /**
@@ -46,19 +47,36 @@ class VisitStats
      */
     public function previous(): ?self
     {
-        $from = $this->from->subDays($this->days);
-        $first = Visit::query()->min('day');
+        return once(function (): ?self {
+            $from = $this->from->subDays($this->days);
+            $first = Visit::query()->min('day');
 
-        if ($first === null || substr((string) $first, 0, 10) > $from->toDateString()) {
-            return null;
-        }
+            if ($first === null || substr((string) $first, 0, 10) > $from->toDateString()) {
+                return null;
+            }
 
-        return new self($from, $this->days, $this->country, CarbonImmutable::now()->subDays($this->days));
+            return new self($from, $this->days, $this->country, CarbonImmutable::now()->subDays($this->days));
+        });
     }
 
     public function everywhere(): self
     {
-        return new self($this->from, $this->days, null, $this->until);
+        return $this->country === null ? $this : once(fn (): self => new self($this->from, $this->days, null, $this->until));
+    }
+
+    public function country(): ?string
+    {
+        return $this->country;
+    }
+
+    /**
+     * Every country ever recorded, by code.
+     *
+     * @return Collection<int, string>
+     */
+    public static function knownCountries(): Collection
+    {
+        return Visit::query()->toBase()->whereNotNull('country')->distinct()->orderBy('country')->pluck('country');
     }
 
     /**
@@ -66,13 +84,36 @@ class VisitStats
      */
     public function totals(): array
     {
-        $row = $this->visits()->toBase()->selectRaw(
-            'count(*) as visits, count(distinct visitor) as visitors, sum(pages) as pages,
-             sum(case when listen_seconds > 0 then 1 else 0 end) as listeners,
-             sum(listen_seconds) as listen_seconds, sum(active_seconds) as active_seconds'
-        )->first();
+        return once(function (): array {
+            $row = $this->visits()->toBase()->selectRaw(
+                'count(*) as visits, count(distinct visitor) as visitors, sum(pages) as pages,
+                 sum(case when listen_seconds > 0 then 1 else 0 end) as listeners,
+                 sum(listen_seconds) as listen_seconds, sum(active_seconds) as active_seconds'
+            )->first();
 
-        return array_map('intval', (array) $row);
+            return array_map('intval', (array) $row);
+        });
+    }
+
+    public function listeningPerListener(): int
+    {
+        return self::each($this->totals()['listen_seconds'], $this->totals()['listeners']);
+    }
+
+    /**
+     * Visits by the values of a column, for setting two periods side by side.
+     *
+     * @param  'country'|'source'  $column
+     * @return array<string, int>
+     */
+    public function counts(string $column): array
+    {
+        return once(fn (): array => $this->visits()->toBase()
+            ->selectRaw("coalesce({$column}, '') as part, count(*) as visits")
+            ->groupBy($column)
+            ->pluck('visits', 'part')
+            ->mapWithKeys(fn (mixed $visits, string $part): array => [trim($part) => (int) $visits])
+            ->all());
     }
 
     /**
@@ -114,6 +155,11 @@ class VisitStats
      * @return array<string, array{visitors: ?int, count: int, site: ?int, samples: int, typical: ?int}>
      */
     public function mirror(): array
+    {
+        return once(fn (): array => $this->readMirror());
+    }
+
+    private function readMirror(): array
     {
         $visits = $this->visits()->toBase()->selectRaw(
             'count(*) as total,
@@ -166,11 +212,17 @@ class VisitStats
      * Every country with visits in the period, busiest first. Not narrowed to
      * the chosen country, so countries can be compared.
      *
-     * @return Collection<int, array{code: ?string, visits: int, visitors: int, share: int, played: ?int, returning: ?int, listen_seconds: int, average_listen: int, page_ms: ?int, sound_ms: ?int, qari: ?Qari}>
+     * @return Collection<int, array{code: ?string, visits: int, change: ?int, visitors: int, share: int, played: ?int, returning: ?int, listen_seconds: int, average_listen: int, page_ms: ?int, page_samples: int, sound_ms: ?int, sound_samples: int, qari: ?Qari}>
      */
     public function countries(): Collection
     {
-        $world = $this->everywhere();
+        return once(fn (): Collection => $this->everywhere()->readCountries());
+    }
+
+    private function readCountries(): Collection
+    {
+        $world = $this;
+        $before = $world->previous()?->counts('country');
 
         $rows = $world->visits()->toBase()->selectRaw(
             'country, count(*) as visits, count(distinct visitor) as visitors,
@@ -188,16 +240,55 @@ class VisitStats
         return $rows->map(fn (object $row): array => [
             'code' => $row->country,
             'visits' => (int) $row->visits,
+            'change' => self::change((int) $row->visits, $before[$row->country ?? ''] ?? null),
             'visitors' => (int) $row->visitors,
             'share' => self::share((int) $row->visits, $total),
             'played' => self::share((int) $row->played, (int) $row->visits),
             'returning' => self::share((int) $row->came_back, (int) $row->visits),
             'listen_seconds' => (int) $row->listen_seconds,
-            'average_listen' => $row->listeners > 0 ? (int) round($row->listen_seconds / $row->listeners) : 0,
+            'average_listen' => self::each((int) $row->listen_seconds, (int) $row->listeners),
             'page_ms' => $pageSpeeds[$row->country ?? '']['ms'] ?? null,
+            'page_samples' => $pageSpeeds[$row->country ?? '']['samples'] ?? 0,
             'sound_ms' => $soundSpeeds[$row->country ?? '']['ms'] ?? null,
+            'sound_samples' => $soundSpeeds[$row->country ?? '']['samples'] ?? 0,
             'qari' => $qaris->get($row->country ?? ''),
         ]);
+    }
+
+    /**
+     * How the visits of each country ran over the period, in at most about
+     * fifteen equal stretches.
+     *
+     * @return array<string, list<int>> keyed by country code
+     */
+    public function countryTrends(): array
+    {
+        $hourly = $this->days === 1;
+        $column = $hourly ? 'hour' : 'day';
+        $stretch = (int) ceil($this->days / 15);
+        $slots = $hourly ? (int) now(config('visits.timezone'))->hour + 1 : (int) ceil($this->days / $stretch);
+        $first = CarbonImmutable::parse($this->from->toDateString(), 'UTC'); // free of clock changes
+        $trends = [];
+
+        $rows = $this->everywhere()->visits()->toBase()
+            ->selectRaw("country, {$column} as slot, count(*) as visits")
+            ->groupBy('country', $column)
+            ->get();
+
+        foreach ($rows as $row) {
+            // Counted back from today, so the last stretch is always a full one.
+            $slot = $hourly
+                ? (int) $row->slot
+                : $slots - 1 - intdiv($this->days - 1 - (int) $first->diffInDays(CarbonImmutable::parse(substr((string) $row->slot, 0, 10), 'UTC')), $stretch);
+
+            $trends[$row->country ?? ''] ??= array_fill(0, $slots, 0);
+
+            if (isset($trends[$row->country ?? ''][$slot])) {
+                $trends[$row->country ?? ''][$slot] += (int) $row->visits;
+            }
+        }
+
+        return $trends;
     }
 
     /**
@@ -254,24 +345,80 @@ class VisitStats
     }
 
     /**
-     * Visits by where they came from, and the share of them that pressed play.
+     * Visits by where they came from, and what became of them.
      *
-     * @return Collection<int, array{source: string, visits: int, played: ?int}>
+     * @return Collection<int, array{source: string, visits: int, change: ?int, played: ?int, returning: ?int, left: ?int, average_listen: int}>
      */
-    public function sources(int $limit = 10): Collection
+    public function sources(int $limit = 12): Collection
+    {
+        $before = $this->previous()?->counts('source');
+
+        return $this->arrivals('source')->limit($limit)->get()->map(fn (object $row): array => [
+            'source' => $row->source,
+            'change' => self::change((int) $row->visits, $before[$row->source] ?? null),
+            ...self::arrival($row),
+        ]);
+    }
+
+    /**
+     * Visits brought by links that carry the name of a campaign.
+     *
+     * @return Collection<int, array{campaign: string, source: string, visits: int, played: ?int, returning: ?int, left: ?int, average_listen: int}>
+     */
+    public function campaigns(int $limit = 8): Collection
+    {
+        return $this->arrivals('campaign', 'source')->whereNotNull('campaign')->limit($limit)->get()->map(fn (object $row): array => [
+            'campaign' => $row->campaign,
+            'source' => $row->source,
+            ...self::arrival($row),
+        ]);
+    }
+
+    /**
+     * The pages visits begin on.
+     *
+     * @return Collection<int, array{path: string, visits: int, played: ?int, returning: ?int, left: ?int, average_listen: int}>
+     */
+    public function landings(int $limit = 8): Collection
+    {
+        return $this->arrivals('landing_path')->limit($limit)->get()->map(fn (object $row): array => [
+            'path' => $row->landing_path,
+            ...self::arrival($row),
+        ]);
+    }
+
+    /**
+     * Visits grouped by how they arrived. One that opened a single page and
+     * heard nothing on it left right away.
+     */
+    private function arrivals(string ...$columns): QueryBuilder
     {
         return $this->visits()->toBase()
-            ->selectRaw('source, count(*) as visits, sum(case when plays > 0 then 1 else 0 end) as played')
-            ->groupBy('source')
+            ->selectRaw(implode(', ', $columns).', count(*) as visits,
+                sum(case when plays > 0 then 1 else 0 end) as played,
+                sum(case when is_returning then 1 else 0 end) as came_back,
+                sum(case when pages <= 1 and plays = 0 and listen_seconds = 0 then 1 else 0 end) as gone,
+                sum(case when listen_seconds > 0 then 1 else 0 end) as listeners,
+                sum(listen_seconds) as listen_seconds')
+            ->groupBy(...$columns)
             ->orderByDesc('visits')
-            ->orderBy('source')
-            ->limit($limit)
-            ->get()
-            ->map(fn (object $row): array => [
-                'source' => $row->source,
-                'visits' => (int) $row->visits,
-                'played' => self::share((int) $row->played, (int) $row->visits),
-            ]);
+            ->orderBy($columns[0]);
+    }
+
+    /**
+     * @return array{visits: int, played: ?int, returning: ?int, left: ?int, average_listen: int}
+     */
+    private static function arrival(object $row): array
+    {
+        $visits = (int) $row->visits;
+
+        return [
+            'visits' => $visits,
+            'played' => self::share((int) $row->played, $visits),
+            'returning' => self::share((int) $row->came_back, $visits),
+            'left' => self::share((int) $row->gone, $visits),
+            'average_listen' => self::each((int) $row->listen_seconds, (int) $row->listeners),
+        ];
     }
 
     /**
@@ -306,6 +453,37 @@ class VisitStats
             ->pluck('visits', 'local_hour');
 
         return array_map(fn (int $hour): int => (int) ($rows[$hour] ?? 0), range(0, 23));
+    }
+
+    /**
+     * Visits started in each hour of each weekday, both on the visitor's own
+     * calendar. A day is stored as it was in our timezone; an hour that is far
+     * from ours means the visitor's date was the one before or after.
+     *
+     * @return array<int, array<int, int>> by weekday, Sunday being 0, then hour
+     */
+    public function week(): array
+    {
+        $week = array_fill(0, 7, array_fill(0, 24, 0));
+
+        $rows = $this->visits()->toBase()
+            ->whereNotNull('local_hour')
+            ->selectRaw('day, hour, local_hour, count(*) as visits')
+            ->groupBy('day', 'hour', 'local_hour')
+            ->get();
+
+        foreach ($rows as $row) {
+            $ahead = (int) $row->local_hour - (int) $row->hour;
+            $shift = match (true) {
+                $ahead > 12 => -1,
+                $ahead < -12 => 1,
+                default => 0,
+            };
+            $weekday = CarbonImmutable::parse(substr((string) $row->day, 0, 10))->addDays($shift)->dayOfWeek;
+            $week[$weekday][(int) $row->local_hour] += (int) $row->visits;
+        }
+
+        return $week;
     }
 
     /**
@@ -410,6 +588,28 @@ class VisitStats
     }
 
     /**
+     * How long a page and a sound took on each day of the period, in
+     * milliseconds. Days without a measurement hold null.
+     *
+     * @return list<array{at: string, page: ?int, sound: ?int}>
+     */
+    public function speedTrend(): array
+    {
+        $pages = $this->typicalBy($this->pages()->where('soft', false), self::PAGE_SPEED, 'cast(day as varchar(10))');
+        $sounds = $this->typicalBy($this->events(VisitEvent::PLAY), 'value', 'cast(day as varchar(10))');
+
+        return collect(range(0, $this->days - 1))->map(function (int $offset) use ($pages, $sounds): array {
+            $day = $this->from->addDays($offset);
+
+            return [
+                'at' => $day->format('j/n'),
+                'page' => $pages[$day->toDateString()]['ms'] ?? null,
+                'sound' => $sounds[$day->toDateString()]['ms'] ?? null,
+            ];
+        })->all();
+    }
+
+    /**
      * The pages that take longest to come up on a full load. One slow phone
      * does not make a page slow, so it takes a few measurements to be listed.
      *
@@ -498,9 +698,22 @@ class VisitStats
         };
     }
 
+    /**
+     * The change since the period before in percent; null without one.
+     */
+    public static function change(int $new, ?int $old): ?int
+    {
+        return $old ? (int) round(($new - $old) / $old * 100) : null;
+    }
+
     private static function share(int $part, int $whole): ?int
     {
         return $whole > 0 ? (int) round(min($part, $whole) / $whole * 100) : null;
+    }
+
+    private static function each(int $amount, int $among): int
+    {
+        return $among > 0 ? (int) round($amount / $among) : 0;
     }
 
     /**

@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * One stay on the public site, from the first page until half an hour without
@@ -32,6 +33,14 @@ class Visit extends Model
     public function pageViews(): HasMany
     {
         return $this->hasMany(PageView::class);
+    }
+
+    /**
+     * The page the visitor is on, or was on last.
+     */
+    public function lastPage(): HasOne
+    {
+        return $this->hasOne(PageView::class)->latestOfMany();
     }
 
     public function events(): HasMany
