@@ -36,6 +36,7 @@
   <h2>{{ __('Third-party services') }}</h2>
   <p>{{ __('Recitation audio is hosted and delivered through the Internet Archive (archive.org).') }}</p>
   <p>{{ __('We publish recitations to our own Facebook page and YouTube channel. That sends our published content outward only — no information about you or your account is included.') }}</p>
+  <p>{{ __('The sign-up form is protected by Cloudflare Turnstile, which looks at your browser and connection to tell people from bots.') }}</p>
 
   <h2>{{ __('Cookies') }}</h2>
   <p>{{ __('We use a session cookie to keep you signed in. Before you sign in, your likes and saves are kept in your browser and never leave your device.') }} {{ __('We also keep a random number in your browser to count visits. Clearing your browser data removes it.') }}</p>
