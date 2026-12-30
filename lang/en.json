@@ -141,5 +141,8 @@
     "Use this as the opening line when you share the video manually.": "Use this as the opening line when you share the video manually.",
     "A moving recitation from :title, in the voice of :qari. Listen with your heart. ✨": "A moving recitation from :title, in the voice of :qari. Listen with your heart. ✨",
     "an outstanding reciter": "an outstanding reciter",
-    "Listen to more recitations on Mojawad:": "Listen to more recitations on Mojawad:"
+    "Listen to more recitations on Mojawad:": "Listen to more recitations on Mojawad:",
+    "{0} No one is on the site right now|{1} One visitor is on the site now|[2,*] :count visitors are on the site now": "{0} No one is on the site right now|{1} One visitor is on the site now|[2,*] :count visitors are on the site now",
+    "{0} No visits|{1} One visit|[2,*] :count visits": "{0} No visits|{1} One visit|[2,*] :count visits",
+    "{1} One measurement|[2,*] :count measurements": "{1} One measurement|[2,*] :count measurements"
 }
