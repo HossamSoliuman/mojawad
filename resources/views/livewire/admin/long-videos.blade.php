@@ -372,6 +372,11 @@
                                     <span class="cb-dur">{{ $tilawa->formatted_duration }}</span>
                                 @endif
                             </button>
+                            @if($stage !== 'make' && $tilawa->brand_video_url)
+                                <button type="button" class="lv-watch" wire:click="preview({{ $item->id }})" wire:loading.class="is-loading" wire:target="preview({{ $item->id }})" title="{{ __('Preview') }}" aria-label="{{ __('Preview') }}: {{ $item->title }}">
+                                    <i class="fas fa-play"></i>
+                                </button>
+                            @endif
                             @if($stage === 'make' && ! $rendering)
                                 <label class="lv-select" title="{{ __('Select') }}">
                                     <input type="checkbox" wire:model="selected" value="{{ $item->id }}" class="lv-check" aria-label="{{ __('Select') }}: {{ $item->title }}">
@@ -790,14 +795,22 @@
                 <div class="cb-preview">
                     <video src="{{ $previewing->subject->brand_video_url }}" poster="{{ $previewing->thumbnailUrl() }}" controls autoplay preload="metadata"></video>
                 </div>
-                <div class="cb-modal-actions">
-                    <button type="button" wire:click="confirmRemove({{ $previewing->id }})" class="btn btn-ghost cb-danger">
-                        <i class="fas fa-trash-can"></i> {{ __('Remove') }}
-                    </button>
-                    <button type="button" wire:click="approve({{ $previewing->id }})" class="btn btn-primary" wire:loading.attr="disabled" wire:target="approve">
-                        <i class="fas fa-check"></i> {{ __('Approve') }}
-                    </button>
-                </div>
+                @if($previewing->stage === 'review')
+                    <div class="cb-modal-actions">
+                        <button type="button" wire:click="confirmRemove({{ $previewing->id }})" class="btn btn-ghost cb-danger">
+                            <i class="fas fa-trash-can"></i> {{ __('Remove') }}
+                        </button>
+                        <button type="button" wire:click="approve({{ $previewing->id }})" class="btn btn-primary" wire:loading.attr="disabled" wire:target="approve">
+                            <i class="fas fa-check"></i> {{ __('Approve') }}
+                        </button>
+                    </div>
+                @elseif($previewing->stage === 'ready')
+                    <div class="cb-modal-actions">
+                        <button type="button" wire:click="backToReview({{ $previewing->id }})" class="btn btn-ghost" wire:loading.attr="disabled" wire:target="backToReview">
+                            <i class="fas fa-rotate-left"></i> {{ __('Back to Review') }}
+                        </button>
+                    </div>
+                @endif
             </div>
         </div>
     @endif

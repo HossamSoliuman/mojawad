@@ -758,6 +758,10 @@ class LongVideos extends Component
 
         $this->toast($done ? __('Moved back to Review.') : __('That is not possible at this stage.'), $done ? 'success' : 'error');
 
+        if ($done) {
+            $this->previewingId = null;
+        }
+
         if ($done && $this->openId === $itemId) {
             $this->close();
         }
