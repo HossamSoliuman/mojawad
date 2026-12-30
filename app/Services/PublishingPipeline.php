@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Jobs\AlignSubtitles;
 use App\Jobs\MasterTilawaAudio;
-use App\Jobs\PublishToFacebook;
 use App\Jobs\PublishToYoutube;
 use App\Jobs\RenderBrandCover;
 use App\Jobs\RenderBrandedVideo;
@@ -15,7 +14,7 @@ use Illuminate\Support\Facades\Cache;
 
 class PublishingPipeline
 {
-    public const PLATFORMS = ['youtube', 'facebook', 'podcast'];
+    public const PLATFORMS = ['youtube', 'podcast'];
 
     /** The render steps in the order the chain runs them. */
     public const STEPS = ['subtitles', 'cover', 'audio', 'video'];
@@ -120,7 +119,6 @@ class PublishingPipeline
 
             match ($platform) {
                 'youtube' => PublishToYoutube::dispatch($publication->id),
-                'facebook' => PublishToFacebook::dispatch($publication->id),
                 'podcast' => $this->completePodcast($tilawa, $publication),
             };
         }

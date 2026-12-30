@@ -20,7 +20,6 @@ class LongVideoDesk
 {
     public function __construct(
         private PostingScheduler $scheduler,
-        private VideoCardService $cards,
         private YoutubeTexts $youtube,
     ) {}
 
@@ -98,26 +97,15 @@ class LongVideoDesk
     }
 
     /**
-     * The texts to paste when uploading: a YouTube title and description and
-     * one Facebook post.
+     * The texts to paste when uploading to YouTube by hand.
      *
-     * @return array{youtube_title: string, youtube_description: string, facebook_text: string}
+     * @return array{youtube_title: string, youtube_description: string}
      */
     public function copy(Tilawa $tilawa): array
     {
-        $shareText = implode("\n\n", array_filter([
-            __('A moving recitation from :title, in the voice of :qari. Listen with your heart. ✨', [
-                'title' => $tilawa->title_ar,
-                'qari' => $tilawa->qari?->name ?? __('an outstanding reciter'),
-            ]),
-            trim($tilawa->title_ar."\n".($tilawa->qari?->name ?? '')),
-            '#القرآن_الكريم #تلاوة #مجود',
-        ]));
-
         return [
             'youtube_title' => $this->youtube->title($tilawa),
             'youtube_description' => $this->youtube->description($tilawa),
-            'facebook_text' => $shareText,
         ];
     }
 
@@ -128,14 +116,7 @@ class LongVideoDesk
      */
     public function uploadLinks(): array
     {
-        $facebookHandle = $this->cards->social()['facebook'] ?? null;
-
-        return [
-            'youtube' => 'https://www.youtube.com/upload',
-            'facebook' => $facebookHandle
-                ? 'https://'.preg_replace('#^https?://#', '', $facebookHandle)
-                : 'https://www.facebook.com',
-        ];
+        return ['youtube' => 'https://www.youtube.com/upload'];
     }
 
     /**

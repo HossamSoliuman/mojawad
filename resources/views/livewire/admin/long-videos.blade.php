@@ -628,7 +628,6 @@
                         @foreach([
                             'yt-title' => ['fa-brands fa-youtube', __('YouTube title'), $copy['youtube_title']],
                             'yt-description' => ['fa-brands fa-youtube', __('YouTube description'), $copy['youtube_description']],
-                            'fb-text' => ['fa-brands fa-facebook', __('Facebook post'), $copy['facebook_text']],
                         ] as $key => [$icon, $label, $text])
                             <div class="lv-copy-field" wire:key="lv-copy-{{ $key }}">
                                 <div class="lv-copy-head">

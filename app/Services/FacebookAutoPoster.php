@@ -37,6 +37,11 @@ class FacebookAutoPoster extends AutoPoster
         return FacebookPublisher::enabled();
     }
 
+    protected function types(): array
+    {
+        return ['short', 'post'];
+    }
+
     protected function credentialProblem(): ?string
     {
         return $this->page->credentialProblem();

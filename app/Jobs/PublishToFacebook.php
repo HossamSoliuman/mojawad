@@ -3,7 +3,6 @@
 namespace App\Jobs;
 
 use App\Models\Delivery;
-use App\Models\Tilawa;
 use App\Services\FacebookPublisher;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -47,22 +46,6 @@ class PublishToFacebook implements ShouldQueue
             'published_at' => $result['goes_live_at'] ?? now(),
             'error' => null,
         ]);
-
-        $this->advanceToPublished($publication);
-    }
-
-    /**
-     * A successful upload is the recitation's first live platform, so move it
-     * out of the Publishing stage into Published, where it frees its slot for
-     * the next video. The platforms it still misses are flagged on the item.
-     */
-    private function advanceToPublished(Delivery $publication): void
-    {
-        $tilawa = $publication->contentItem?->subject;
-
-        if ($tilawa instanceof Tilawa && $tilawa->production_stage === 'publishing') {
-            $tilawa->update(['production_stage' => 'published']);
-        }
     }
 
     public function failed(Throwable $exception): void
