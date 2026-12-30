@@ -10,7 +10,6 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 
 /**
  * What the shorts page needs to send a short out: the posting plan that books
@@ -19,7 +18,10 @@ use Illuminate\Support\Str;
  */
 class ShortDesk
 {
-    public function __construct(private VideoCardService $cards) {}
+    public function __construct(
+        private VideoCardService $cards,
+        private ShortTexts $texts,
+    ) {}
 
     /**
      * Keys of the active channels shorts are posted to by hand.
@@ -111,24 +113,23 @@ class ShortDesk
     }
 
     /**
-     * The texts to paste when uploading a short: a YouTube title and
-     * description, a TikTok caption and a Facebook reel text.
+     * The texts of a short on each platform, by hand or by the app, all worded
+     * after the ayat heard in it.
      *
-     * @return array{youtube_title: string, youtube_description: string, tiktok_caption: string, facebook_text: string}
+     * @return array{youtube_title: string, youtube_description: string, youtube_tags: list<string>, tiktok_caption: string, facebook_text: string}
      */
     public function copy(VideoClip $clip): array
     {
-        $tilawa = $clip->tilawa;
-        $qari = $tilawa?->qari?->name_ar;
-        $headline = trim((string) $clip->caption_ar) ?: trim(($tilawa?->title_ar ?? '').($qari ? ' | '.$qari : ''));
+        $title = $this->texts->title($clip);
         $invite = fn (string $source): string => __('Listen to the full recitation on Mojawad:', [], 'ar')."\n".$this->listenLink($clip, $source);
-        $tags = '#القرآن_الكريم #تلاوة #مجود #quran';
+        $hashtags = $this->texts->hashtags($clip, ['quran']);
 
         return [
-            'youtube_title' => Str::limit($headline, 85, '').' #shorts',
-            'youtube_description' => $headline."\n\n".$invite('youtube')."\n\n".$tags.' #shorts',
-            'tiktok_caption' => $headline."\n".$tags,
-            'facebook_text' => $headline."\n\n".$invite('facebook')."\n\n".$tags,
+            'youtube_title' => $title,
+            'youtube_description' => $this->texts->description($clip, $invite('youtube')),
+            'youtube_tags' => $this->texts->tags($clip),
+            'tiktok_caption' => $title."\n".$hashtags,
+            'facebook_text' => $title."\n\n".$invite('facebook')."\n\n".$hashtags,
         ];
     }
 

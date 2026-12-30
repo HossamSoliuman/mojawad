@@ -102,12 +102,7 @@ class YoutubePublisher
             throw new RuntimeException("Short video missing: {$clip->output_path}");
         }
 
-        $copy = $this->shorts->copy($clip);
-        $video = $this->upload($path, [
-            'title' => $copy['youtube_title'],
-            'description' => $copy['youtube_description'],
-            'tags' => $clip->tilawa === null ? [] : $this->texts->tags($clip->tilawa),
-        ], $goesLiveAt);
+        $video = $this->upload($path, $this->shortTexts($clip), $goesLiveAt);
 
         return ['url' => "https://www.youtube.com/shorts/{$video['id']}"] + $video;
     }
@@ -132,20 +127,22 @@ class YoutubePublisher
     }
 
     /**
-     * Write the texts of a long video that is already on YouTube again. When it
+     * Write the texts of a video that is already on YouTube again. When it
      * goes live and everything else about it stays as it is. Naming only the
      * Arabic removes the translations, which an empty list does not, so every
      * viewer sees the Arabic. Returns the title.
      */
     public function refreshTexts(Delivery $publication): string
     {
-        $tilawa = $publication->contentItem?->subject;
+        $subject = $publication->contentItem?->subject;
 
-        if (! $tilawa instanceof Tilawa || blank($publication->external_id)) {
-            throw new YoutubeException(__('Only long videos on YouTube can get new texts.'));
+        if (blank($publication->external_id) || ! ($subject instanceof Tilawa || $subject instanceof VideoClip)) {
+            throw new YoutubeException(__('Only videos on YouTube can get new texts.'));
         }
 
-        $texts = $this->details($this->longVideoTexts($tilawa, $publication->meta ?? []));
+        $texts = $this->details($subject instanceof VideoClip
+            ? $this->shortTexts($subject)
+            : $this->longVideoTexts($subject, $publication->meta ?? []));
         $arabic = Arr::only($texts['snippet'], ['title', 'description']);
         $response = $this->connection->request()->put(
             self::API.'/videos?'.http_build_query(['part' => 'snippet,localizations']),
@@ -157,6 +154,20 @@ class YoutubePublisher
         }
 
         return $texts['snippet']['title'];
+    }
+
+    /**
+     * @return array{title: string, description: string, tags: list<string>}
+     */
+    private function shortTexts(VideoClip $clip): array
+    {
+        $copy = $this->shorts->copy($clip);
+
+        return [
+            'title' => $copy['youtube_title'],
+            'description' => $copy['youtube_description'],
+            'tags' => $copy['youtube_tags'],
+        ];
     }
 
     /**
