@@ -450,7 +450,8 @@
     </div>
     @endpersist
 
-    <script>
+    {{-- Once per full load: everything here lives on window and survives wire:navigate. --}}
+    <script data-navigate-once>
         window._likeEnabled = @json(auth()->check());
 
         // ── Likes store ──────────────────────────────────────────────────────
