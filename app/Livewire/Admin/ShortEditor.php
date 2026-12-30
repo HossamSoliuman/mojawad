@@ -15,6 +15,7 @@ use App\Support\ShortTheme;
 use Illuminate\Contracts\View\View;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Async;
 use Livewire\Attributes\Renderless;
 use Livewire\Attributes\Validate;
 use Livewire\Component;
@@ -69,7 +70,8 @@ class ShortEditor extends Component
     }
 
     /**
-     * The URL of the cut as it sounds in the short, for gapless playback.
+     * The URL of the cut as it sounds in the short, for gapless playback. It
+     * takes seconds to make, so saving does not wait for it.
      *
      * @param  array<string, mixed>  $cut
      */
@@ -81,6 +83,7 @@ class ShortEditor extends Component
 
         if ($edit->length() <= 0) {
             return null;
+    #[Async]
         }
 
         return $audio->preview($clip->tilawa, $edit);

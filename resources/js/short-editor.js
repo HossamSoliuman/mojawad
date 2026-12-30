@@ -620,7 +620,7 @@ function shortEditor(config, i18n) {
         },
 
         async loadPreview(key) {
-            if (this.shortLength() <= 0) {
+            if (this.shortLength() <= 0 || loadingKey !== null) {
                 return;
             }
 
@@ -635,12 +635,12 @@ function shortEditor(config, i18n) {
                     previewKey = key;
                 }
             } finally {
-                if (loadingKey === key) {
-                    loadingKey = null;
-                    this.previewLoading = false;
-                }
+                loadingKey = null;
+                this.previewLoading = false;
 
-                if (this.waiting && key === this.editKey()) {
+                if (key !== this.editKey()) {
+                    this.schedulePreview(0);
+                } else if (this.waiting) {
                     this.playWaiting();
                 }
 
@@ -872,6 +872,10 @@ function shortEditor(config, i18n) {
                 sequence = null;
                 this.aimNearest();
             }
+        /**
+         * One preview is made at a time; when the cut changed meanwhile, only
+         * the newest one is made next.
+         */
 
             if (this.playing) {
                 if (engine === 'short' && this.inRegion(this.playhead)) {
