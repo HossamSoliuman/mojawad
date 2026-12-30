@@ -351,7 +351,7 @@ function start(endpoint) {
     window.addEventListener('site-shared', () => note('share'));
     document.addEventListener('click', (event) => {
         const link = event.target.closest?.('a[href*="/tilawa/"][href$="/download"]');
-        if (link) note('download', { tilawa: link.dataset.tilawa ?? playing() });
+        if (link && window._likeEnabled) note('download', { tilawa: link.dataset.tilawa ?? playing() });
     }, true);
 
     let searchTimer = null;
