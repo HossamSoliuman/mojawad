@@ -95,6 +95,7 @@ class AdminNavigation
                     self::tab(__('Factory'), 'admin.publishing.factory'),
                 ], badge: $pendingRecitations),
                 self::item(__('Insights'), 'fa-solid fa-chart-line', [
+                    self::tab(__('Visits'), 'admin.visits'),
                     self::tab(__('Reports'), 'admin.reports'),
                     self::tab(__('Users'), 'admin.users.index', 'admin.users.*'),
                 ]),

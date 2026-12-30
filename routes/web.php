@@ -168,6 +168,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth'])->whereNumber(['tila
             Route::get('/channels/youtube/connect', [YoutubeController::class, 'connect'])->name('channels.youtube.connect');
             Route::get('/channels/youtube/callback', [YoutubeController::class, 'callback'])->name('channels.youtube.callback');
             Route::get('/collections', [App\Http\Controllers\Admin\CollectionController::class, 'index'])->name('collections.index');
+            Route::view('/visits', 'admin.visits.index')->name('visits');
             Route::get('/reports', ReportController::class)->name('reports');
             Route::get('/users', [UserController::class, 'index'])->name('users.index');
             Route::get('/users/create', [UserController::class, 'create'])->name('users.create');
