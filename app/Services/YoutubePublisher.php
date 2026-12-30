@@ -11,6 +11,7 @@ use GuzzleHttp\Psr7\LimitStream;
 use GuzzleHttp\Psr7\Utils;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
@@ -132,8 +133,9 @@ class YoutubePublisher
 
     /**
      * Write the texts of a long video that is already on YouTube again. When it
-     * goes live and everything else about it stays as it is. Translations are
-     * removed, so every viewer sees the Arabic. Returns the title.
+     * goes live and everything else about it stays as it is. Naming only the
+     * Arabic removes the translations, which an empty list does not, so every
+     * viewer sees the Arabic. Returns the title.
      */
     public function refreshTexts(Delivery $publication): string
     {
@@ -144,9 +146,10 @@ class YoutubePublisher
         }
 
         $texts = $this->details($this->longVideoTexts($tilawa, $publication->meta ?? []));
+        $arabic = Arr::only($texts['snippet'], ['title', 'description']);
         $response = $this->connection->request()->put(
             self::API.'/videos?'.http_build_query(['part' => 'snippet,localizations']),
-            ['id' => $publication->external_id, 'localizations' => (object) []] + $texts,
+            ['id' => $publication->external_id, 'localizations' => ['ar' => $arabic]] + $texts,
         );
 
         if ($response->failed()) {
