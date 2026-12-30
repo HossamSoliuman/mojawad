@@ -21,6 +21,7 @@ class LongVideoDesk
     public function __construct(
         private PostingScheduler $scheduler,
         private VideoCardService $cards,
+        private YoutubeTexts $youtube,
     ) {}
 
     /**
@@ -114,8 +115,8 @@ class LongVideoDesk
         ]));
 
         return [
-            'youtube_title' => trim($tilawa->title_ar.($tilawa->qari?->name ? ' | '.$tilawa->qari->name : '')),
-            'youtube_description' => $shareText,
+            'youtube_title' => $this->youtube->title($tilawa),
+            'youtube_description' => $this->youtube->description($tilawa),
             'facebook_text' => $shareText,
         ];
     }

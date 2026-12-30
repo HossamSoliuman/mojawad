@@ -49,6 +49,7 @@ class YoutubePublisher
         private YoutubeConnection $connection,
         private ShortDesk $shorts,
         private LongVideoDesk $longVideos,
+        private YoutubeTexts $texts,
     ) {}
 
     public static function enabled(): bool
@@ -101,7 +102,11 @@ class YoutubePublisher
         }
 
         $copy = $this->shorts->copy($clip);
-        $video = $this->upload($path, $copy['youtube_title'], $copy['youtube_description'], $goesLiveAt);
+        $video = $this->upload($path, [
+            'title' => $copy['youtube_title'],
+            'description' => $copy['youtube_description'],
+            'tags' => $clip->tilawa === null ? [] : $this->texts->tags($clip->tilawa),
+        ], $goesLiveAt);
 
         return ['url' => "https://www.youtube.com/shorts/{$video['id']}"] + $video;
     }
@@ -118,13 +123,7 @@ class YoutubePublisher
             throw new RuntimeException("Branded video missing: {$tilawa->brand_video_path}");
         }
 
-        $copy = $this->longVideos->copy($tilawa);
-        $video = $this->upload(
-            $path,
-            filled($meta['title'] ?? null) ? $meta['title'] : $copy['youtube_title'],
-            filled($meta['description'] ?? null) ? $meta['description'] : $copy['youtube_description'],
-            $goesLiveAt,
-        );
+        $video = $this->upload($path, $this->longVideoTexts($tilawa, $meta), $goesLiveAt);
 
         $this->addCaptions($video['id'], $tilawa);
 
@@ -132,30 +131,90 @@ class YoutubePublisher
     }
 
     /**
+     * Write the texts of a long video that is already on YouTube again. When it
+     * goes live and everything else about it stays as it is. Returns the title.
+     */
+    public function refreshTexts(Delivery $publication): string
+    {
+        $tilawa = $publication->contentItem?->subject;
+
+        if (! $tilawa instanceof Tilawa || blank($publication->external_id)) {
+            throw new YoutubeException(__('Only long videos on YouTube can get new texts.'));
+        }
+
+        $texts = $this->details($this->longVideoTexts($tilawa, $publication->meta ?? []));
+        $response = $this->connection->request()->put(
+            self::API.'/videos?'.http_build_query(['part' => implode(',', array_keys($texts))]),
+            ['id' => $publication->external_id] + $texts,
+        );
+
+        if ($response->failed()) {
+            throw YoutubeException::rejected($response);
+        }
+
+        return $texts['snippet']['title'];
+    }
+
+    /**
+     * @param  array{title?: string, description?: string}  $meta
+     * @return array{title: string, description: string, tags: list<string>, localizations: array<string, array{title: string, description: string}>}
+     */
+    private function longVideoTexts(Tilawa $tilawa, array $meta): array
+    {
+        $copy = $this->longVideos->copy($tilawa);
+
+        return [
+            'title' => filled($meta['title'] ?? null) ? $meta['title'] : $copy['youtube_title'],
+            'description' => filled($meta['description'] ?? null) ? $meta['description'] : $copy['youtube_description'],
+            'tags' => $this->texts->tags($tilawa),
+            'localizations' => $this->texts->localizations($tilawa),
+        ];
+    }
+
+    /**
+     * The texts the way YouTube takes them.
+     *
+     * @param  array{title: string, description: string, tags?: list<string>, localizations?: array<string, array{title: string, description: string}>}  $texts
+     * @return array{snippet: array<string, mixed>, localizations?: array<string, array{title: string, description: string}>}
+     */
+    private function details(array $texts): array
+    {
+        $within = fn (array $texts): array => [
+            'title' => rtrim(Str::substr($this->plain($texts['title']), 0, self::TITLE_LIMIT)),
+            'description' => mb_strcut($this->plain($texts['description']), 0, self::DESCRIPTION_BYTES),
+        ];
+
+        return array_filter([
+            'snippet' => $within($texts) + [
+                'tags' => $texts['tags'] ?? [],
+                'categoryId' => (string) config('publishing.youtube.category_id'),
+                'defaultLanguage' => 'ar',
+                'defaultAudioLanguage' => 'ar',
+            ],
+            'localizations' => array_map($within, $texts['localizations'] ?? []),
+        ]);
+    }
+
+    /**
+     * @param  array{title: string, description: string, tags?: list<string>, localizations?: array<string, array{title: string, description: string}>}  $texts
      * @return array{id: string, goes_live_at: ?CarbonInterface}
      */
-    private function upload(string $path, string $title, string $description, ?CarbonInterface $goesLiveAt): array
+    private function upload(string $path, array $texts, ?CarbonInterface $goesLiveAt): array
     {
         $privacy = (string) config('publishing.youtube.privacy_status');
         $held = $privacy === 'public' && self::canHold($goesLiveAt);
         $size = (int) filesize($path);
+        $details = $this->details($texts) + [
+            'status' => [
+                'privacyStatus' => $held ? 'private' : $privacy,
+                'selfDeclaredMadeForKids' => (bool) config('publishing.youtube.made_for_kids'),
+            ] + ($held ? ['publishAt' => $goesLiveAt->copy()->utc()->format('Y-m-d\TH:i:s\Z')] : []),
+            'paidProductPlacementDetails' => ['hasPaidProductPlacement' => false],
+        ];
 
         $session = $this->connection->request()
             ->withHeaders(['X-Upload-Content-Length' => (string) $size, 'X-Upload-Content-Type' => 'video/mp4'])
-            ->post(self::UPLOAD_API.'/videos?'.http_build_query(['uploadType' => 'resumable', 'part' => 'snippet,status,paidProductPlacementDetails']), [
-                'snippet' => [
-                    'title' => rtrim(Str::substr($this->plain($title), 0, self::TITLE_LIMIT)),
-                    'description' => mb_strcut($this->plain($description), 0, self::DESCRIPTION_BYTES),
-                    'categoryId' => (string) config('publishing.youtube.category_id'),
-                    'defaultLanguage' => 'ar',
-                    'defaultAudioLanguage' => 'ar',
-                ],
-                'status' => [
-                    'privacyStatus' => $held ? 'private' : $privacy,
-                    'selfDeclaredMadeForKids' => (bool) config('publishing.youtube.made_for_kids'),
-                ] + ($held ? ['publishAt' => $goesLiveAt->copy()->utc()->format('Y-m-d\TH:i:s\Z')] : []),
-                'paidProductPlacementDetails' => ['hasPaidProductPlacement' => false],
-            ]);
+            ->post(self::UPLOAD_API.'/videos?'.http_build_query(['uploadType' => 'resumable', 'part' => implode(',', array_keys($details))]), $details);
 
         if (! $session->successful()) {
             throw YoutubeException::rejected($session);
