@@ -28,6 +28,11 @@
         'fitted' => __(':count words moved onto the reciter\'s pauses.'),
         'fittedNone' => __('The words already sit on the reciter\'s pauses.'),
         'fitFailed' => __('The words could not be fitted to the voice.'),
+        'shortName' => __('Short :n'),
+        'thisIsShort' => __('This is short :n'),
+        'shortRemoved' => __('Short removed.'),
+        'leftoverTitle' => __('Short :n is not confirmed yet'),
+        'lengthRange' => __('A short runs between :min and :max seconds.', ['min' => $config['minLength'], 'max' => $config['maxLength']]),
     ];
 @endphp
 
@@ -78,7 +83,13 @@
                 @if($clip->isDraft())
                     <button type="button" class="se-btn se-btn-ghost se-danger" @click="confirmDiscard = true"><i class="fas fa-trash-can"></i> {{ __('Delete draft') }}</button>
                 @endif
-                <button type="button" class="se-btn se-btn-primary" @click="make()" :disabled="making || ! config.editable || lengthState() !== 'ok'">
+                @if($config['multi'])
+                    <button type="button" class="se-btn se-btn-primary" x-show="picks.length" x-cloak @click="nextStep()" :disabled="stepping">
+                        {{ __('Next step') }} <span class="se-count" x-text="picks.length"></span>
+                        <i class="fas" :class="stepping ? 'fa-circle-notch fa-spin' : 'fa-arrow-left-long se-flip'"></i>
+                    </button>
+                @endif
+                <button type="button" class="se-btn se-btn-primary" x-show="! picks.length" @click="make()" :disabled="making || ! config.editable || lengthState() !== 'ok'">
                     <i class="fas" :class="making ? 'fa-circle-notch fa-spin' : 'fa-wand-magic-sparkles'"></i>
                     {{ $clip->isDraft() ? __('Make the short') : __('Make it again') }}
                 </button>
@@ -126,14 +137,14 @@
             {{-- Inspector --}}
             <section class="se-inspector">
                 <nav class="se-tabs" role="tablist">
-                    <button type="button" role="tab" :aria-selected="tab === 'audio'" @click="tab = 'audio'" :class="tab === 'audio' && 'is-on'"><i class="fas fa-scissors"></i> {{ __('Audio') }}</button>
-                    <button type="button" role="tab" :aria-selected="tab === 'background'" @click="tab = 'background'" :class="tab === 'background' && 'is-on'"><i class="fas fa-image"></i> {{ __('Background') }}</button>
-                    <button type="button" role="tab" :aria-selected="tab === 'text'" @click="tab = 'text'" :class="tab === 'text' && 'is-on'"><i class="fas fa-font"></i> {{ __('Text') }}</button>
-                    <button type="button" role="tab" :aria-selected="tab === 'subtitles'" @click="tab = 'subtitles'" :class="tab === 'subtitles' && 'is-on'">
+                    <button type="button" role="tab" :aria-selected="tab === 'audio'" @click="openTab('audio')" :class="tab === 'audio' && 'is-on'"><i class="fas fa-scissors"></i> {{ __('Audio') }}</button>
+                    <button type="button" role="tab" :aria-selected="tab === 'background'" @click="openTab('background')" :class="tab === 'background' && 'is-on'"><i class="fas fa-image"></i> {{ __('Background') }}</button>
+                    <button type="button" role="tab" :aria-selected="tab === 'text'" @click="openTab('text')" :class="tab === 'text' && 'is-on'"><i class="fas fa-font"></i> {{ __('Text') }}</button>
+                    <button type="button" role="tab" :aria-selected="tab === 'subtitles'" @click="openTab('subtitles')" :class="tab === 'subtitles' && 'is-on'">
                         <i class="fas fa-closed-captioning"></i> {{ __('Subtitles') }}
                         <span class="se-dot" :class="'is-' + subtitleBadge()"></span>
                     </button>
-                    <button type="button" role="tab" :aria-selected="tab === 'timing'" @click="tab = 'timing'" :class="tab === 'timing' && 'is-on'"><i class="fas fa-stopwatch"></i> {{ __('Timing') }}</button>
+                    <button type="button" role="tab" :aria-selected="tab === 'timing'" @click="openTab('timing')" :class="tab === 'timing' && 'is-on'"><i class="fas fa-stopwatch"></i> {{ __('Timing') }}</button>
                 </nav>
 
                 <div class="se-panel">
@@ -428,6 +439,31 @@
             </section>
         </div>
 
+        @if($config['multi'])
+            {{-- The shorts picked so far, and the way on to editing them --}}
+            <div class="se-picks" x-show="tab === 'audio'" role="group" aria-label="{{ __('Shorts picked') }}">
+                <template x-for="(pick, index) in picks" :key="index">
+                    <div class="se-pick" :class="{ 'is-on': pickAt === index, 'is-bad': ! pickFits(index) }">
+                        <button type="button" class="se-pick-open" @click="openPick(index)" :aria-pressed="pickAt === index">
+                            <strong x-text="numbered(i18n.shortName, index + 1)"></strong>
+                            <span dir="ltr" x-text="clock(pickNow(index).in, 0) + ' · ' + pickLength(index).toFixed(1) + 's'"></span>
+                        </button>
+                        <button type="button" class="se-icon-btn" @click="removePick(index)" aria-label="{{ __('Remove the short') }}" title="{{ __('Remove the short') }}"><i class="fas fa-xmark"></i></button>
+                    </div>
+                </template>
+                <button type="button" class="se-btn se-btn-gold" x-show="pickAt === null" @click="confirmPick()" :disabled="lengthState() !== 'ok' || picks.length >= config.maxPicks">
+                    <i class="fas fa-check"></i> <span x-text="numbered(i18n.thisIsShort, picks.length + 1)"></span> <kbd>N</kbd>
+                </button>
+                <button type="button" class="se-btn se-btn-soft" x-show="pickAt !== null" x-cloak @click="pickAnother()">
+                    <i class="fas fa-plus"></i> {{ __('Pick another short') }} <kbd>N</kbd>
+                </button>
+                <button type="button" class="se-btn se-btn-primary se-push" @click="nextStep()" :disabled="stepping">
+                    {{ __('Next step') }} <span class="se-count" x-show="picks.length" x-text="picks.length"></span>
+                    <i class="fas" :class="stepping ? 'fa-circle-notch fa-spin' : 'fa-arrow-left-long se-flip'"></i>
+                </button>
+            </div>
+        @endif
+
         {{-- The whole recitation, only while the short is chosen from it --}}
         <section class="se-timeline" x-show="tab === 'audio'" dir="ltr" aria-label="{{ __('Timeline') }}">
             <div class="se-tools">
@@ -453,6 +489,9 @@
 
             <div class="se-overview" x-ref="overview" @pointerdown="overviewDown($event)">
                 <canvas x-ref="overviewCanvas"></canvas>
+                <template x-for="pick in otherPicks()" :key="'o' + pick.index">
+                    <div class="se-ov-taken" :style="overviewStyle(pick.in, pick.out)"></div>
+                </template>
                 <div class="se-ov-region" :style="overviewStyle(edit.in, edit.out)"></div>
                 <div class="se-ov-view" :style="overviewStyle(view.start, view.end)"></div>
                 <div class="se-ov-head" x-ref="overviewHead"></div>
@@ -465,6 +504,12 @@
 
                 <div class="se-outside" :style="spanStyle(view.start, edit.in)"></div>
                 <div class="se-outside" :style="spanStyle(edit.out, view.end)"></div>
+
+                <template x-for="pick in otherPicks()" :key="'s' + pick.index">
+                    <div class="se-taken" :style="spanStyle(pick.in, pick.out)">
+                        <button type="button" @pointerdown.stop @click.stop="openPick(pick.index)" x-text="pick.index + 1" :aria-label="numbered(i18n.shortName, pick.index + 1)" :title="numbered(i18n.shortName, pick.index + 1)"></button>
+                    </div>
+                </template>
 
                 <template x-for="(pause, index) in visiblePauses()" :key="'p' + pause[0]">
                     <button type="button" class="se-pause" :style="spanStyle(pause[0], pause[1])" @pointerdown.stop @click.stop="cutPause(pause)" :title="@js(__('Shorten this pause'))"></button>
@@ -509,6 +554,22 @@
                 </template>
             </div>
         </section>
+
+        @if($config['multi'])
+            {{-- Confirm: a stretch was chosen for another short but not confirmed --}}
+            <template x-teleport="body">
+                <div class="modal-backdrop se-modal" x-show="confirmLeftover" x-cloak x-transition.opacity @keydown.escape.window="confirmLeftover = false" @click.self="confirmLeftover = false">
+                    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="se-leftover-title">
+                        <h3 class="modal-title" id="se-leftover-title" x-text="numbered(i18n.leftoverTitle, picks.length + 1)"></h3>
+                        <p>{{ __('You chose a part of the recitation for it. Add it to the shorts you picked?') }}</p>
+                        <div class="modal-actions">
+                            <button type="button" class="btn btn-ghost" @click="editPicks()">{{ __('Leave it out') }}</button>
+                            <button type="button" class="btn btn-primary" @click="editPicks(true)">{{ __('Add it') }}</button>
+                        </div>
+                    </div>
+                </div>
+            </template>
+        @endif
 
         {{-- Confirm: delete the draft --}}
         <template x-teleport="body">
@@ -561,6 +622,9 @@
                         <dt><kbd>X</kbd></dt><dd>{{ __('Cut the selection, or mark a cut at the playhead') }}</dd>
                         <dt><kbd>S</kbd></dt><dd>{{ __('Use the selection as the short') }}</dd>
                         <dt><kbd>P</kbd></dt><dd>{{ __('Play the selection') }}</dd>
+                        @if($config['multi'])
+                            <dt><kbd>N</kbd></dt><dd>{{ __('Confirm the short and pick another') }}</dd>
+                        @endif
                         <dt><kbd>Delete</kbd></dt><dd>{{ __('Remove the chosen cut') }}</dd>
                         <dt><kbd>+</kbd> <kbd>−</kbd> <kbd>F</kbd></dt><dd>{{ __('Zoom in, out, or onto the short (Shift+F: everything)') }}</dd>
                         <dt><kbd>Ctrl</kbd> + {{ __('wheel') }}</dt><dd>{{ __('Zoom around the pointer') }}</dd>

@@ -51,7 +51,7 @@
 }
 
 .se-flip { transform: scaleX(1); }
-[dir="ltr"] .se-head .se-flip { transform: scaleX(-1); }
+[dir="ltr"] .se-head .se-flip, [dir="ltr"] .se-picks .se-flip { transform: scaleX(-1); }
 
 /* ── Buttons ─────────────────────────────────────────── */
 .se-btn {
@@ -65,6 +65,10 @@
 .se-btn-primary:not(:disabled):hover { background: #169a57; }
 .se-btn-soft { background: var(--se-panel3); color: var(--se-text); border-color: var(--se-line); }
 .se-btn-soft:not(:disabled):hover { background: #2b352f; border-color: var(--se-line2); }
+.se-btn-gold { background: var(--se-gold); color: #1a1405; }
+.se-btn-gold:not(:disabled):hover { background: #f0d083; }
+.se-btn-gold kbd { color: #4a3a0c; border-color: rgba(0,0,0,.28); background: rgba(0,0,0,.06); }
+.se-btn-primary .se-count { background: rgba(255,255,255,.18); color: #fff; }
 .se-btn-ghost { background: transparent; color: var(--se-muted); border-color: var(--se-line); }
 .se-btn-ghost:hover { color: var(--se-text); border-color: var(--se-line2); }
 .se-danger:hover { color: #fca5a5; border-color: rgba(239,68,68,.45); }
@@ -393,12 +397,19 @@
 .se-overview { position: relative; height: 34px; border-radius: 8px; background: var(--se-panel); overflow: hidden; cursor: pointer; touch-action: none; }
 .se-overview canvas { position: absolute; inset: 0; display: block; }
 .se-ov-region { position: absolute; top: 0; bottom: 0; background: rgba(var(--se-gold-rgb), .12); border-left: 1px solid var(--se-gold); border-right: 1px solid var(--se-gold); pointer-events: none; }
+.se-ov-taken { position: absolute; top: 0; bottom: 0; background: rgba(29,185,84,.16); border-left: 1px solid var(--se-emerald); border-right: 1px solid var(--se-emerald); pointer-events: none; }
 .se-ov-view { position: absolute; top: 1px; bottom: 1px; border: 1.5px solid rgba(255,255,255,.75); border-radius: 5px; background: rgba(255,255,255,.05); pointer-events: none; }
 .se-ov-head { position: absolute; top: 0; bottom: 0; width: 1px; background: #fff; pointer-events: none; }
 
 .se-track { position: relative; height: 150px; border-radius: 10px; background: var(--se-panel); overflow: hidden; cursor: text; touch-action: none; }
 .se-track canvas { position: absolute; inset: 0; display: block; pointer-events: none; }
 .se-outside { position: absolute; top: 18px; bottom: 0; background: rgba(0,0,0,.35); pointer-events: none; }
+.se-taken { position: absolute; top: 18px; bottom: 0; border-left: 2px solid var(--se-emerald); border-right: 2px solid var(--se-emerald); background: rgba(29,185,84,.08); pointer-events: none; }
+.se-taken button {
+  position: absolute; top: 6px; left: 6px; max-width: calc(100% - 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: .3rem .55rem; border: 0; border-radius: 6px; background: var(--se-emerald-dark); color: #fff; font: 600 .74rem/1 var(--adm-font); cursor: pointer; pointer-events: auto;
+}
+.se-taken button:hover { background: #169a57; }
 .se-region { position: absolute; top: 18px; bottom: 0; border-left: 2px solid var(--se-gold); border-right: 2px solid var(--se-gold); background: rgba(var(--se-gold-rgb), .05); pointer-events: none; }
 .se-handle {
   position: absolute; top: 0; bottom: 0; width: 14px; display: flex; align-items: center; justify-content: center;
@@ -452,6 +463,14 @@
 .se-chip.is-now { background: rgba(var(--se-gold-rgb), .38); color: #fff; }
 .se-chip.is-cut { opacity: .35; }
 .se-chip-text { font: .95rem/1 'SE Amiri Quran', serif; white-space: nowrap; padding: 0 3px; pointer-events: none; }
+
+/* ── Shorts picked from the recitation ───────────────── */
+.se-picks { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; padding: .75rem 1rem; border-bottom: 1px solid var(--se-line); background: var(--se-panel); }
+.se-pick { display: inline-flex; align-items: center; height: 34px; padding-inline-end: .15rem; border-radius: 9px; border: 1px solid rgba(29,185,84,.45); background: rgba(29,185,84,.1); }
+.se-pick.is-on { border-color: var(--se-gold); background: rgba(var(--se-gold-rgb), .12); }
+.se-pick.is-bad { border-color: rgba(239,68,68,.6); background: rgba(239,68,68,.1); }
+.se-pick-open { display: inline-flex; align-items: center; gap: .5rem; height: 100%; padding: 0 .75rem; border: 0; background: none; color: var(--se-text); font: 600 .82rem/1 var(--adm-font); cursor: pointer; white-space: nowrap; }
+.se-pick-open span { color: var(--se-muted); font-size: .76rem; font-weight: 500; font-variant-numeric: tabular-nums; }
 
 /* ── Modals ──────────────────────────────────────────── */
 .se-modal .modal { width: min(460px, calc(100vw - 2rem)); }

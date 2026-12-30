@@ -37,6 +37,8 @@ function envelopeOpacity(time, from, to, fadeIn, fadeOut) {
     return Math.max(0, Math.min(1, rise, fall));
 }
 const MIN_REGION = 0.5;
+const MIN_ROOM = 20;
+const PICK_GAP = 0.5;
 const MIN_CUT = 0.05;
 const MIN_WORD = 0.05;
 const WORD_ROOM = 0.2;
@@ -53,6 +55,10 @@ const INDIC = { '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4', '٥': '5'
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
 const round3 = (value) => Math.round(value * 1000) / 1000;
+
+const copyCut = (cut) => ({ in: cut.in, out: cut.out, cuts: (cut.cuts || []).map(([from, to]) => [from, to]) });
+
+const cutId = (cut) => JSON.stringify([round3(cut.in), round3(cut.out), cut.cuts.map(([from, to]) => [round3(from), round3(to)])]);
 
 /**
  * How long a word takes to light up, the same as the render: done by the
@@ -91,18 +97,22 @@ function shortEditor(config, i18n) {
     let tapeAt = 0;
     let tapeId = 0;
     let tapeHeld = false;
+    let spareCut = null;
+    let proposedKey = null;
 
     return {
         config,
         i18n,
-        edit: { in: config.edit.in, out: config.edit.out, cuts: config.edit.cuts.map((cut) => [cut[0], cut[1]]) },
+        edit: copyCut(config.edit),
+        picks: config.picks.map(copyCut),
+        pickAt: config.pickAt,
         look: JSON.parse(JSON.stringify(config.look)),
         words: (config.words || []).map((word) => ({ ...word })),
         wordsRev: 0,
         subtitles: { state: config.subtitles.state, error: config.subtitles.error, covered: config.subtitles.covered, theme: config.subtitles.theme },
         backgrounds: config.backgrounds,
         backgroundTheme: null,
-        tab: (config.words || []).length ? 'timing' : 'audio',
+        tab: config.tab,
         view: { start: 0, end: 60 },
         playhead: config.edit.in,
         playing: false,
@@ -127,6 +137,8 @@ function shortEditor(config, i18n) {
         moreTiming: false,
         fitting: false,
         making: false,
+        stepping: false,
+        confirmLeftover: false,
         uploading: false,
         confirmDiscard: false,
         removingBackground: null,
@@ -146,6 +158,7 @@ function shortEditor(config, i18n) {
 
             this.backgroundTheme = this.startingTheme();
             this.normalizeEdit();
+            proposedKey = this.picks.length ? cutId(this.freshCut()) : null;
             this.fitRegion(false);
             this.aimNearest();
             this.schedulePreview(0);
@@ -403,7 +416,7 @@ function shortEditor(config, i18n) {
         },
 
         editKey() {
-            return JSON.stringify([round3(this.edit.in), round3(this.edit.out), this.edit.cuts.map((cut) => [round3(cut[0]), round3(cut[1])])]);
+            return cutId(this.edit);
         },
 
         lengthState() {
@@ -455,10 +468,237 @@ function shortEditor(config, i18n) {
             }
         },
 
+        // ── Shorts picked from the recitation ───────────────────────
+
+        /**
+         * Several shorts are chosen in one go: each is confirmed in turn and
+         * the timeline moves on to a stretch for the next. `edit` is always
+         * the stretch on the timeline, `pickAt` the confirmed short it is, or
+         * null while it is still being chosen.
+         */
+        picking() {
+            return config.multi;
+        },
+
+        pickNow(index) {
+            return index === this.pickAt ? this.edit : this.picks[index];
+        },
+
+        pickLength(index) {
+            const cut = this.pickNow(index);
+
+            return cut.cuts.reduce((length, [from, to]) => length - (to - from), cut.out - cut.in);
+        },
+
+        pickFits(index) {
+            const length = this.pickLength(index);
+
+            return length >= config.minLength && length <= config.maxLength + 0.01;
+        },
+
+        otherPicks() {
+            return this.picks.map((pick, index) => ({ ...pick, index })).filter((pick) => pick.index !== this.pickAt);
+        },
+
+        numbered(text, number) {
+            return text.replace(':n', number);
+        },
+
+        /**
+         * A free stretch for the next short: right after the last one picked,
+         * else the first gap with room for it.
+         */
+        freshCut() {
+            const total = config.tilawa.duration;
+            const last = this.picks[this.picks.length - 1];
+            const taken = [...this.picks].sort((a, b) => a.in - b.in);
+            const starts = [...(last ? [last.out + PICK_GAP] : []), 0, ...taken.map((pick) => pick.out + PICK_GAP)];
+
+            for (const start of starts) {
+                if (taken.some((pick) => start >= pick.in && start < pick.out)) {
+                    continue;
+                }
+
+                const next = taken.find((pick) => pick.in >= start);
+                const room = (next ? next.in - PICK_GAP : total) - start;
+
+                if (room >= MIN_ROOM) {
+                    return { in: round3(start), out: round3(start + Math.min(config.firstCut, room)), cuts: [] };
+                }
+            }
+
+            return { in: 0, out: round3(Math.min(config.firstCut, total)), cuts: [] };
+        },
+
+        showStretch() {
+            this.selection = null;
+            this.selectedCut = null;
+            this.cutMark = null;
+            this.seek(this.edit.in);
+            this.fitRegion(false);
+        },
+
+        /**
+         * This stretch is a short; go on to the next one.
+         */
+        confirmPick() {
+            if (! this.picking() || this.pickAt !== null || this.picks.length >= config.maxPicks) {
+                return;
+            }
+
+            if (this.lengthState() !== 'ok') {
+                return this.toast(i18n.lengthRange, 'error');
+            }
+
+            this.pause();
+            this.change(() => {
+                this.picks.push(copyCut(this.edit));
+                this.edit = this.freshCut();
+            });
+            proposedKey = this.editKey();
+            this.showStretch();
+        },
+
+        /**
+         * Put a confirmed short back on the timeline to change it.
+         */
+        openPick(index) {
+            this.pause();
+
+            if (index !== this.pickAt) {
+                if (this.pickAt === null) {
+                    spareCut = copyCut(this.edit);
+                }
+
+                this.edit = copyCut(this.picks[index]);
+                this.pickAt = index;
+                this.afterEdit();
+            }
+
+            this.showStretch();
+        },
+
+        /**
+         * Leave the confirmed short as it is now and choose another.
+         */
+        pickAnother() {
+            if (this.pickAt === null) {
+                return;
+            }
+
+            this.pause();
+            this.pickAt = null;
+            this.proposeCut();
+            this.afterEdit();
+            this.showStretch();
+        },
+
+        proposeCut() {
+            if (spareCut) {
+                this.edit = spareCut;
+                spareCut = null;
+
+                return;
+            }
+
+            this.edit = this.freshCut();
+            proposedKey = this.editKey();
+        },
+
+        removePick(index) {
+            const open = index === this.pickAt;
+
+            this.pause();
+            this.change(() => {
+                this.picks.splice(index, 1);
+
+                if (open) {
+                    this.pickAt = null;
+
+                    if (this.picks.length) {
+                        this.proposeCut();
+                    }
+                } else if (this.pickAt !== null && this.pickAt > index) {
+                    this.pickAt--;
+                }
+            });
+
+            if (open) {
+                this.showStretch();
+            }
+
+            this.toast(i18n.shortRemoved);
+        },
+
+        /**
+         * A stretch chosen for another short but never confirmed.
+         */
+        leftover() {
+            const cut = this.pickAt === null ? this.edit : spareCut;
+
+            return this.picks.length && cut && cutId(cut) !== proposedKey ? cut : null;
+        },
+
+        openTab(tab) {
+            if (tab !== 'audio' && this.picks.length) {
+                return this.nextStep();
+            }
+
+            this.tab = tab;
+        },
+
+        nextStep() {
+            if (! this.picks.length) {
+                this.tab = 'background';
+
+                return;
+            }
+
+            if (this.leftover() && this.picks.length < config.maxPicks) {
+                this.pause();
+                this.confirmLeftover = true;
+
+                return;
+            }
+
+            this.editPicks();
+        },
+
+        /**
+         * Every short picked becomes a draft of its own and the first opens.
+         */
+        async editPicks(withLeftover = false) {
+            if (this.stepping) {
+                return;
+            }
+
+            const payload = this.payload();
+
+            if (withLeftover) {
+                payload.picks.push(copyCut(this.leftover()));
+            }
+
+            this.confirmLeftover = false;
+            this.pause();
+            this.stepping = true;
+            clearTimeout(saveTimer);
+
+            let moved = false;
+
+            try {
+                moved = await wire.editPicks(payload);
+            } finally {
+                if (! moved) {
+                    this.stepping = false;
+                    this.markDirty();
+                }
+            }
+        },
+
         // ── History ─────────────────────────────────────────────────
 
         stateNow() {
-            return JSON.stringify({ edit: this.edit, words: this.words, picked: this.pickedWord });
+            return JSON.stringify({ edit: this.edit, picks: this.picks, pickAt: this.pickAt, words: this.words, picked: this.pickedWord });
         },
 
         snapshot() {
@@ -480,6 +720,11 @@ function shortEditor(config, i18n) {
         afterEdit() {
             sequence = null;
             this.normalizeEdit();
+
+            if (this.pickAt !== null) {
+                this.picks[this.pickAt] = copyCut(this.edit);
+            }
+
             this.touchWords(false);
             this.markDirty();
             this.schedulePreview();
@@ -491,6 +736,8 @@ function shortEditor(config, i18n) {
             const parsed = JSON.parse(state);
 
             this.edit = parsed.edit;
+            this.picks = parsed.picks;
+            this.pickAt = parsed.pickAt;
             this.words = parsed.words;
             this.pickedWord = this.words[parsed.picked] ? parsed.picked : null;
             this.selectedCut = null;
@@ -523,6 +770,8 @@ function shortEditor(config, i18n) {
         payload() {
             const payload = {
                 edit: { in: this.edit.in, out: this.edit.out, cuts: this.edit.cuts },
+                picks: this.picks,
+                pickAt: this.pickAt,
                 look: this.look,
             };
 
@@ -545,6 +794,10 @@ function shortEditor(config, i18n) {
 
         async saveNow() {
             clearTimeout(saveTimer);
+
+            if (this.stepping) {
+                return;
+            }
 
             if (saving) {
                 saveAgain = true;
@@ -619,6 +872,10 @@ function shortEditor(config, i18n) {
             previewTimer = setTimeout(() => this.loadPreview(key), delay);
         },
 
+        /**
+         * One preview is made at a time; when the cut changed meanwhile, only
+         * the newest one is made next.
+         */
         async loadPreview(key) {
             if (this.shortLength() <= 0 || loadingKey !== null) {
                 return;
@@ -872,10 +1129,6 @@ function shortEditor(config, i18n) {
                 sequence = null;
                 this.aimNearest();
             }
-        /**
-         * One preview is made at a time; when the cut changed meanwhile, only
-         * the newest one is made next.
-         */
 
             if (this.playing) {
                 if (engine === 'short' && this.inRegion(this.playhead)) {
@@ -1057,9 +1310,9 @@ function shortEditor(config, i18n) {
             });
         },
 
-        colorAt(time) {
+        colorAt(time, others) {
             if (time < this.edit.in || time > this.edit.out) {
-                return 0;
+                return others.some((pick) => time >= pick.in && time <= pick.out) ? 3 : 0;
             }
 
             return this.cutAt(time) ? 2 : 1;
@@ -1071,7 +1324,8 @@ function shortEditor(config, i18n) {
             const height = canvas.height;
             const middle = top + (height - top) / 2;
             const reach = (height - top) / 2 - 2;
-            const palette = ['rgba(255,255,255,.2)', '#e9c46a', 'rgba(239,68,68,.55)'];
+            const palette = ['rgba(255,255,255,.2)', '#e9c46a', 'rgba(239,68,68,.55)', '#1db954'];
+            const others = this.otherPicks();
             const span = end - start;
 
             context.clearRect(0, 0, width, height);
@@ -1080,7 +1334,7 @@ function shortEditor(config, i18n) {
                 return context;
             }
 
-            const runs = [[], [], []];
+            const runs = palette.map(() => []);
 
             for (let x = 0; x < width; x++) {
                 const t0 = start + x / width * span;
@@ -1097,7 +1351,7 @@ function shortEditor(config, i18n) {
 
                 const half = Math.max(0.5, peak / 255 * reach);
 
-                runs[this.colorAt((t0 + t1) / 2)].push([x, middle - half, half * 2]);
+                runs[this.colorAt((t0 + t1) / 2, others)].push([x, middle - half, half * 2]);
             }
 
             runs.forEach((bars, index) => {
@@ -2454,7 +2708,7 @@ function shortEditor(config, i18n) {
             const target = event.target;
             const typing = target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) && target.type !== 'checkbox' && target.type !== 'range';
 
-            if (this.confirmDiscard || this.removingBackground || this.shortcutsOpen || typing) {
+            if (this.confirmDiscard || this.confirmLeftover || this.removingBackground || this.shortcutsOpen || typing) {
                 return;
             }
 
@@ -2556,6 +2810,14 @@ function shortEditor(config, i18n) {
                     handled();
 
                     return this.keepSelection();
+                case 'KeyN':
+                    if (! this.picking() || event.repeat) {
+                        return;
+                    }
+
+                    handled();
+
+                    return this.pickAt === null ? this.confirmPick() : this.pickAnother();
                 case 'KeyP':
                     handled();
 
