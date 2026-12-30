@@ -1770,5 +1770,16 @@
     "The recitation opens with:": "تبدأ التلاوة بقوله تعالى:",
     "More recitations by :sheikh:": "المزيد من تلاوات :sheikh:",
     "Subscribe to Mojawad for new recitations by the great reciters.": "اشترك في قناة مجوّد ليصلك الجديد من تلاوات كبار القراء.",
-    "Only long videos on YouTube can get new texts.": "يمكن تحديث نصوص الفيديوهات الطويلة الموجودة على يوتيوب فقط."
+    "Only long videos on YouTube can get new texts.": "يمكن تحديث نصوص الفيديوهات الطويلة الموجودة على يوتيوب فقط.",
+    "Create a free account to download recitations.": "أنشئ حسابًا مجانيًا لتحميل التلاوات.",
+    "Confirm that you are not a robot, then try again.": "أكّد أنك لست روبوتًا ثم حاول مرة أخرى.",
+    "Enter your name.": "أدخل اسمك.",
+    "Use a shorter name.": "استخدم اسمًا أقصر.",
+    "Enter your email address.": "أدخل بريدك الإلكتروني.",
+    "Enter a valid email address.": "أدخل بريدًا إلكترونيًا صحيحًا.",
+    "This email already has an account. Sign in instead.": "هذا البريد مسجّل لدينا بالفعل. سجّل الدخول بدلًا من ذلك.",
+    "Enter a password.": "أدخل كلمة المرور.",
+    "Use at least 8 characters.": "استخدم 8 أحرف على الأقل.",
+    "The two passwords do not match.": "كلمتا المرور غير متطابقتين.",
+    "The sign-up form is protected by Cloudflare Turnstile, which looks at your browser and connection to tell people from bots.": "نموذج إنشاء الحساب محميّ بخدمة Cloudflare Turnstile، وهي تفحص متصفحك واتصالك للتمييز بين البشر والبرامج الآلية."
 }

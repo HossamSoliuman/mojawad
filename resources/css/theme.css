@@ -425,6 +425,10 @@ textarea.form-control {
   min-height: 110px
 }
 
+.form-control.is-invalid {
+  border-color: #e86060
+}
+
 /* Browser autofill keeps the field on-theme instead of the default pale fill */
 .form-control:-webkit-autofill,
 .form-control:-webkit-autofill:hover,
