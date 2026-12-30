@@ -18,6 +18,8 @@ use Illuminate\Support\Collection;
  */
 class ContentSpine
 {
+    public function __construct(private ShortTexts $shortTexts) {}
+
     /**
      * Bring the content item of an asset up to date, creating it when the asset
      * has become a piece of content. Returns null when the asset has none.
@@ -101,7 +103,7 @@ class ContentSpine
         $item->fill([
             'tilawa_id' => $clip->tilawa_id,
             'qari_id' => $tilawa?->qari_id,
-            'title' => $tilawa?->title_ar,
+            'title' => $this->shortTexts->name($clip),
         ]);
 
         return $this->settle($item);

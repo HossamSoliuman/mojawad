@@ -3986,7 +3986,6 @@ body.adm .sh-error {
   -webkit-box-orient: vertical;
 }
 
-body.adm .sh-meta-title { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 body.adm .sh-fresh { color: var(--gold); font-weight: 600; }
 body.adm .sh-fresh i { font-size: .66rem; }
 

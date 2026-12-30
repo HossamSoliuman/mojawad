@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * Keeps the content item of a recitation, clip or Facebook post in step with
- * the asset whenever a field that decides its stage changes.
+ * the asset whenever a field that decides its stage or its title changes.
  */
 class ContentSubjectObserver
 {
@@ -35,7 +35,7 @@ class ContentSubjectObserver
     {
         return match (true) {
             $subject instanceof Tilawa => ['production_stage', 'brand_status', 'qari_id', 'title_ar'],
-            $subject instanceof VideoClip => ['status', 'tilawa_id'],
+            $subject instanceof VideoClip => ['status', 'tilawa_id', 'subtitles'],
             $subject instanceof FacebookPost => ['status', 'title', 'scheduled_for', 'published_at', 'external_id', 'external_url', 'publish_error'],
             default => [],
         };

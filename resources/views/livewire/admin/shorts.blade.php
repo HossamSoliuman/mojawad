@@ -381,7 +381,7 @@
                     <article wire:key="sh-card-{{ $item->id }}" class="cb-card cb-card--short sh-card {{ $openId === $item->id ? 'is-open' : '' }} {{ $makeState ? 'is-'.$makeState : '' }}">
                         <div class="lv-thumb-wrap">
                             <button type="button" class="cb-thumb" wire:click="{{ $stage === 'review' ? 'openPlayer('.$item->id.')' : 'open('.$item->id.')' }}"
-                                    aria-label="{{ $stage === 'review' ? __('Watch') : __('Open') }}: {{ $clip->caption_ar ?: $item->title }}">
+                                    aria-label="{{ $stage === 'review' ? __('Watch') : __('Open') }}: {{ $item->title }}">
                                 @if($clip->poster_url)
                                     <img src="{{ $clip->poster_url }}" alt="" loading="lazy">
                                 @elseif($item->qari?->image_url)
@@ -402,17 +402,15 @@
                             </button>
                             @if($stage === 'review')
                                 <label class="lv-select" title="{{ __('Select') }}">
-                                    <input type="checkbox" wire:model="selected" value="{{ $item->id }}" class="lv-check" aria-label="{{ __('Select') }}: {{ $clip->caption_ar ?: $item->title }}">
+                                    <input type="checkbox" wire:model="selected" value="{{ $item->id }}" class="lv-check" aria-label="{{ __('Select') }}: {{ $item->title }}">
                                 </label>
                             @endif
                         </div>
 
                         <div class="cb-body">
-                            <h3 class="cb-title" title="{{ $item->title }}">{{ $clip->caption_ar ?: ($item->title ?: __('Untitled')) }}</h3>
+                            <h3 class="cb-title" title="{{ $item->title }}">{{ $item->title ?: __('Untitled') }}</h3>
                             <div class="cb-meta">
-                                @if($clip->caption_ar && $item->title)
-                                    <span class="sh-meta-title">{{ $item->title }}</span>
-                                @elseif($item->qari)
+                                @if($item->qari)
                                     <span>{{ $item->qari->name }}</span>
                                 @endif
                                 @if($item->stage_changed_at)<span>{{ $item->stage_changed_at->diffForHumans() }}</span>@endif
@@ -546,7 +544,7 @@
                     <i class="{{ \App\Livewire\Admin\Shorts::STAGE_ICONS[$panelStage] }}"></i>
                     {{ $item->stage === 'failed' ? __('Failed') : \App\Livewire\Admin\Shorts::stageName($panelStage) }}
                 </span>
-                <h2 id="sh-panel-title">{{ $clip->caption_ar ?: ($item->title ?: __('Untitled')) }}</h2>
+                <h2 id="sh-panel-title">{{ $item->title ?: __('Untitled') }}</h2>
                 <button type="button" class="btn-icon" wire:click="close" aria-label="{{ __('Close') }}"><i class="fas fa-xmark"></i></button>
             </header>
 
@@ -846,9 +844,9 @@
                         <button type="button" class="sh-player-close" wire:click="closePlayer" aria-label="{{ __('Close') }}"><i class="fas fa-xmark"></i></button>
                     </div>
 
-                    <h2 id="sh-player-title">{{ $playingClip->caption_ar ?: ($playing->title ?: __('Untitled')) }}</h2>
+                    <h2 id="sh-player-title">{{ $playing->title ?: __('Untitled') }}</h2>
                     <p class="sh-player-sub">
-                        @if($playing->title && $playingClip->caption_ar)<span>{{ $playing->title }}</span>@endif
+                        @if($playing->qari)<span>{{ $playing->qari->name }}</span>@endif
                         @if(($playingClip->duration ?: $playingClip->clip_duration) > 0)
                             <span><i class="far fa-clock"></i> {{ \App\Livewire\Admin\Shorts::clock((int) ($playingClip->duration ?: $playingClip->clip_duration)) }}</span>
                         @endif
