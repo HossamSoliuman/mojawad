@@ -69,7 +69,7 @@
           <span id="saveBtnText">{{ __('Save') }}</span>
         </button>
 
-        <a href="{{ route('tilawa.download',$tilawa) }}" class="btn btn-ghost btn-sm">
+        <a href="{{ route('tilawa.download',$tilawa) }}" class="btn btn-ghost btn-sm" data-tilawa="{{ $tilawa->id }}">
           <i class="fas fa-download"></i> {{ __('Download') }}
         </a>
 

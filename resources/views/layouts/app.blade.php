@@ -6,6 +6,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="color-scheme" content="dark">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    @unless(auth()->user()?->hasAnyRole(['admin', 'creator']))
+        <meta name="visit-endpoint" content="{{ route('api.visit', absolute: false) }}">
+    @endunless
     <title>@yield('title', 'Mojawad') — {{ __('Qur\'an Recitations') }}</title>
     <meta name="description" content="@yield('meta_desc', __('Premium Tajweed recitations.'))">
     <meta property="og:type" content="@yield('og_type', 'website')">
@@ -645,6 +648,7 @@
         // and shows the global toast. Reused by tilawa & qari pages.
         window.shareTilawa = function (url, title) {
             const data = { title: title || document.title, url: url || location.href };
+            window.dispatchEvent(new CustomEvent('site-shared'));
             if (navigator.share) {
                 navigator.share(data).catch(() => {});
                 return;
@@ -1765,6 +1769,9 @@
                         // A slower, older request must not overwrite newer results.
                         if (seq !== this._searchSeq) return;
                         this.results = { surahs: [], qaris: [], tilawat: [], ...data };
+                        window.dispatchEvent(new CustomEvent('site-searched', {
+                            detail: { q, count: this.flatResults.length },
+                        }));
                     } catch (e) {
                         if (seq !== this._searchSeq) return;
                         this.results = { surahs: [], qaris: [], tilawat: [] };
