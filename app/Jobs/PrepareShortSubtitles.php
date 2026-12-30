@@ -4,8 +4,9 @@ namespace App\Jobs;
 
 use App\Models\VideoClip;
 use App\Services\ShortBackgrounds;
+use App\Services\ShortReader;
 use App\Services\ShortSubtitles;
-use App\Services\ShortThemeReader;
+use App\Support\ShortPassage;
 use App\Support\ShortTheme;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -13,8 +14,8 @@ use Illuminate\Support\Str;
 use Throwable;
 
 /**
- * Time the words of a short made in the editor and put it on a background that
- * suits them, then render it when asked.
+ * Time the words of a short made in the editor, have them read for its texts
+ * and its background, then render it when asked.
  */
 class PrepareShortSubtitles implements ShouldQueue
 {
@@ -26,7 +27,7 @@ class PrepareShortSubtitles implements ShouldQueue
 
     public function __construct(public int $clipId, public bool $render = false) {}
 
-    public function handle(ShortSubtitles $subtitles, ShortThemeReader $themes, ShortBackgrounds $backgrounds): void
+    public function handle(ShortSubtitles $subtitles, ShortReader $reader, ShortBackgrounds $backgrounds): void
     {
         $clip = VideoClip::with('tilawa.qari')->find($this->clipId);
 
@@ -40,17 +41,17 @@ class PrepareShortSubtitles implements ShouldQueue
         ]);
 
         $timed = $subtitles->generate($clip);
-        $theme = $themes->read($timed['surah'], $timed['words']);
+        $reading = $reader->read(ShortPassage::of($timed['surah'], $timed['words']));
 
         if (! $clip->stillExists()) {
             return;
         }
 
         $clip->refresh();
-        $background = $theme === null ? null : $this->background($clip, $theme, $backgrounds);
+        $background = $reading->theme === null ? null : $this->background($clip, $reading->theme, $backgrounds);
 
         $clip->update([
-            'subtitles' => $timed + ['theme' => $theme?->value, 'background' => $background],
+            'subtitles' => $timed + $reading->toArray() + ['background' => $background],
             ...($background === null ? [] : [
                 'background_path' => $background,
                 'edit' => array_merge((array) $clip->edit, ['background' => $background]),

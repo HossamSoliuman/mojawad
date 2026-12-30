@@ -6,8 +6,9 @@ use App\Models\Tilawa;
 use App\Models\VideoClip;
 use App\Services\AutoShortPlanner;
 use App\Services\ShortBackgrounds;
-use App\Services\ShortThemeReader;
+use App\Services\ShortReader;
 use App\Support\ShortLook;
+use App\Support\ShortPassage;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Str;
@@ -68,16 +69,15 @@ class PrepareAutoShort implements ShouldQueue
         $surah = $plan['surah'] ?? $tilawa->surah_number;
         $end = round($plan['start'] + $plan['duration'], 3);
         $backgrounds = app(ShortBackgrounds::class);
-        $words = ($plan['words'] ?? []) === [] ? $plan['cues'] : $plan['words'];
-        $theme = app(ShortThemeReader::class)->read($surah, $words);
-        $background = ($theme === null ? null : $backgrounds->forTheme($theme, $clip->background_path, $clip->id))
+        $reading = app(ShortReader::class)->read(ShortPassage::of($surah, $plan['words'] ?? []));
+        $background = ($reading->theme === null ? null : $backgrounds->forTheme($reading->theme, $clip->background_path, $clip->id))
             ?? $backgrounds->resolveKey($clip->background_path, $tilawa, $clip->id);
 
         $clip->update([
             'clip_start' => $plan['start'],
             'clip_duration' => $plan['duration'],
             'background_path' => $background,
-            'subtitles' => ['surah' => $surah, 'cues' => $plan['cues'], 'theme' => $theme?->value] + (($plan['words'] ?? []) === [] ? [] : [
+            'subtitles' => ['surah' => $surah, 'cues' => $plan['cues']] + $reading->toArray() + (($plan['words'] ?? []) === [] ? [] : [
                 'words' => $plan['words'],
                 'covered' => [$plan['start'], $end],
                 'state' => 'ready',
