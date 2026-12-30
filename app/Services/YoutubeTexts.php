@@ -63,7 +63,7 @@ class YoutubeTexts
                 ? __('More recitations by :sheikh:', ['sheikh' => $sheikh], self::LOCALE)."\n".$this->link(route('qaris.show', $qari))
                 : null,
             __('Subscribe to Mojawad for new recitations by the great reciters.', [], self::LOCALE),
-            $this->hashtags($tilawa),
+            $this->hashtags($this->surahs($tilawa)[0] ?? null, $tilawa->qari),
         ]));
     }
 
@@ -75,32 +75,53 @@ class YoutubeTexts
      */
     public function tags(Tilawa $tilawa): array
     {
-        $name = $tilawa->qari?->name_ar;
-        $short = $this->shortName($tilawa->qari, 'ar');
-        $english = $this->shortName($tilawa->qari, 'en');
         $isFull = TilawaTitle::isFull((string) $tilawa->title_ar);
-        $tags = [];
 
-        foreach ($this->surahs($tilawa) as $surah) {
-            $arabic = 'سورة '.config('surahs.'.$surah);
-            $latin = 'Surah '.config('surahs_en.'.$surah);
+        return $this->fitting([
+            ...array_merge(...array_map(fn (int $surah): array => $this->surahTags($surah, $tilawa->qari, $isFull), $this->surahs($tilawa))),
+            ...$this->reciterTags($tilawa->qari),
+        ]);
+    }
 
-            array_push($tags, $arabic, $this->looseSpelling($arabic), $isFull ? $arabic.' كاملة' : null);
+    /**
+     * @return list<?string>
+     */
+    public function surahTags(int $surah, ?Qari $qari, bool $isFull = false): array
+    {
+        $short = $this->shortName($qari, 'ar');
+        $english = $this->shortName($qari, 'en');
+        $arabic = 'سورة '.config('surahs.'.$surah);
+        $latin = 'Surah '.config('surahs_en.'.$surah);
 
-            if ($short !== null) {
-                array_push($tags, "{$arabic} {$short}", "{$arabic} {$short} مجود");
-            }
+        return [
+            $arabic,
+            $this->looseSpelling($arabic),
+            $isFull ? $arabic.' كاملة' : null,
+            $short === null ? null : "{$arabic} {$short}",
+            $short === null ? null : "{$arabic} {$short} مجود",
+            $latin,
+            $english === null ? null : "{$latin} {$english}",
+        ];
+    }
 
-            array_push($tags, $latin, $english === null ? null : "{$latin} {$english}");
-        }
+    /**
+     * @return list<?string>
+     */
+    public function reciterTags(?Qari $qari): array
+    {
+        $name = $qari?->name_ar;
+        $short = $this->shortName($qari, 'ar');
+        $english = $this->shortName($qari, 'en');
 
-        if ($short !== null) {
-            array_push($tags, $name, $short, $this->looseSpelling($name), $this->looseSpelling($short), "{$short} مجود", "{$short} تجويد", "الشيخ {$short}");
-        }
-
-        array_push($tags, 'قرآن مجود', 'تلاوة مجودة', 'قران كريم', $english, $english === null ? null : "{$english} mujawwad", 'mujawwad quran');
-
-        return $this->fitting($tags);
+        return [
+            ...($short === null ? [] : [$name, $short, $this->looseSpelling($name), $this->looseSpelling($short), "{$short} مجود", "{$short} تجويد", "الشيخ {$short}"]),
+            'قرآن مجود',
+            'تلاوة مجودة',
+            'قران كريم',
+            $english,
+            $english === null ? null : "{$english} mujawwad",
+            'mujawwad quran',
+        ];
     }
 
     /**
@@ -113,7 +134,7 @@ class YoutubeTexts
         return array_slice(array_values(array_unique($numbers)), 0, self::MAX_SURAHS);
     }
 
-    private function sheikh(?Qari $qari): ?string
+    public function sheikh(?Qari $qari): ?string
     {
         return blank($qari?->name_ar) ? null : __('Sheikh :name', ['name' => $qari->name_ar], self::LOCALE);
     }
@@ -121,7 +142,7 @@ class YoutubeTexts
     /**
      * The name a reciter is searched by, which is often not the whole name.
      */
-    private function shortName(?Qari $qari, string $locale): ?string
+    public function shortName(?Qari $qari, string $locale): ?string
     {
         if ($qari === null) {
             return null;
@@ -183,14 +204,17 @@ class YoutubeTexts
             : __('The recitation opens with:', [], self::LOCALE)."\n﴿{$verse}﴾";
     }
 
-    private function hashtags(Tilawa $tilawa): string
+    /**
+     * @param  list<string>  $more
+     */
+    public function hashtags(?int $surah, ?Qari $qari, array $more = []): string
     {
-        $surah = $this->surahs($tilawa)[0] ?? null;
         $words = [
             $surah === null ? null : 'سورة '.config('surahs.'.$surah),
-            $this->shortName($tilawa->qari, 'ar'),
+            $this->shortName($qari, 'ar'),
             'قرآن كريم',
             'تلاوة مجودة',
+            ...$more,
         ];
 
         return implode(' ', array_map(
@@ -212,10 +236,12 @@ class YoutubeTexts
     }
 
     /**
+     * As many of the tags as YouTube takes, each one once.
+     *
      * @param  list<?string>  $tags
      * @return list<string>
      */
-    private function fitting(array $tags): array
+    public function fitting(array $tags): array
     {
         $kept = [];
         $length = 0;
