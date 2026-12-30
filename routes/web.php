@@ -18,6 +18,7 @@ use App\Http\Controllers\Api\PlayController;
 use App\Http\Controllers\Api\RadioListenController;
 use App\Http\Controllers\Api\SaveController;
 use App\Http\Controllers\Api\SearchController;
+use App\Http\Controllers\Api\VisitController;
 use App\Http\Controllers\Api\WatchHistoryController;
 use App\Http\Controllers\CollectionController;
 use App\Http\Controllers\HomeController;
@@ -95,6 +96,7 @@ Route::middleware('auth')->prefix('api')->whereNumber(['tilawa', 'qari'])->group
 Route::get('/api/search', SearchController::class)->name('api.search');
 Route::post('/api/play/{tilawa}', [PlayController::class, 'increment'])
     ->whereNumber('tilawa')->name('api.play')->middleware('throttle:60,1');
+Route::post('/api/visit', VisitController::class)->name('api.visit')->middleware('throttle:visits');
 
 // ── Admin ────────────────────────────────────────────────────────────────
 Route::prefix('admin')->name('admin.')->middleware(['auth'])->whereNumber(['tilawa', 'short', 'clip', 'source', 'post', 'user'])->group(function () {

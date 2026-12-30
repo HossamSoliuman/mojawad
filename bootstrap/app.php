@@ -21,6 +21,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->encryptCookies(except: [
             PrayerLocator::COOKIE,
         ]);
+        // Sent by sendBeacon as the page closes, which cannot carry a token
+        // that is still fresh. It only ever adds to the visit counts.
+        $middleware->validateCsrfTokens(except: ['api/visit']);
         $middleware->alias([
             'role' => RoleMiddleware::class,
             'permission' => PermissionMiddleware::class,
