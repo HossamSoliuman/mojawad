@@ -93,7 +93,8 @@ function buildTrend(canvas) {
 
 // Visits over time on the admin's light surface: everyone who came, and those who listened.
 function buildVisits(canvas) {
-    const { labels, series } = readJson(canvas, 'values', { labels: [], series: [] });
+    const { labels, series, unit = '#' } = readJson(canvas, 'values', { labels: [], series: [] });
+    const measured = (value) => unit.replace('#', value.toLocaleString('en'));
     const rtl = document.documentElement.dir === 'rtl';
     const font = { family: "'IBM Plex Sans Arabic', system-ui, sans-serif", size: 11 };
 
@@ -106,10 +107,11 @@ function buildVisits(canvas) {
                 data: values,
                 borderColor: color,
                 backgroundColor: `${color}1a`,
-                fill: true,
+                fill: unit === '#',
                 cubicInterpolationMode: 'monotone',
+                spanGaps: true,
                 borderWidth: 2,
-                pointRadius: labels.length === 1 ? 4 : 0,
+                pointRadius: values.filter((value) => value !== null).length < 2 ? 4 : 0,
                 pointHoverRadius: 5,
                 pointBackgroundColor: color,
                 pointBorderColor: '#fff',
@@ -136,11 +138,12 @@ function buildVisits(canvas) {
                     bodyFont: { ...font, size: 13, weight: 600 },
                     boxWidth: 12,
                     boxHeight: 2,
+                    callbacks: { label: ({ dataset, parsed }) => `${dataset.label}: ${measured(parsed.y)}` },
                 },
             },
             scales: {
                 x: { reverse: rtl, grid: { display: false }, border: { color: '#e6e9e3' }, ticks: { color: '#66726b', font, autoSkip: true, maxTicksLimit: 10, maxRotation: 0 } },
-                y: { position: rtl ? 'right' : 'left', beginAtZero: true, grid: { color: '#f0f2ec' }, border: { display: false }, ticks: { color: '#66726b', font, precision: 0, maxTicksLimit: 6 } },
+                y: { position: rtl ? 'right' : 'left', beginAtZero: true, grid: { color: '#f0f2ec' }, border: { display: false }, ticks: { color: '#66726b', font, precision: unit === '#' ? 0 : undefined, maxTicksLimit: 6, callback: measured } },
             },
         },
     };
