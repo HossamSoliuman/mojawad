@@ -1760,5 +1760,15 @@
     "Brought by your posts": "جاءوا من منشوراتك",
     "No visits from posts in this period.": "لا زيارات من المنشورات في هذه الفترة.",
     "Speed over time": "السرعة عبر الوقت",
-    "Speed by country": "السرعة حسب الدولة"
+    "Speed by country": "السرعة حسب الدولة",
+    "Mujawwad Quran": "قرآن مجود",
+    ":title in the voice of :sheikh, Mujawwad Quran recitation.": ":title بصوت :sheikh، تلاوة قرآنية مجودة.",
+    ":title, Mujawwad Quran recitation.": ":title، تلاوة قرآنية مجودة.",
+    "Listen to the recitation on Mojawad:": "استمع إلى التلاوة على موقع مجوّد:",
+    "Surah :surah is number :number in the Quran. Number of its verses: :count.": "سورة :surah هي السورة رقم :number في ترتيب المصحف، وعدد آياتها :count.",
+    "This recitation runs from verse :from to verse :to.": "تشمل هذه التلاوة الآيات من :from إلى :to.",
+    "The recitation opens with:": "تبدأ التلاوة بقوله تعالى:",
+    "More recitations by :sheikh:": "المزيد من تلاوات :sheikh:",
+    "Subscribe to Mojawad for new recitations by the great reciters.": "اشترك في قناة مجوّد ليصلك الجديد من تلاوات كبار القراء.",
+    "Only long videos on YouTube can get new texts.": "يمكن تحديث نصوص الفيديوهات الطويلة الموجودة على يوتيوب فقط."
 }

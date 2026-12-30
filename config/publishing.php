@@ -153,6 +153,26 @@ return [
         'privacy_status' => env('YOUTUBE_PRIVACY', 'public'),
         'category_id' => '27', // Education
         'made_for_kids' => false,
+
+        // Marks visits that come from a video's description.
+        'utm' => [
+            'utm_source' => 'youtube',
+            'utm_medium' => 'video',
+            'utm_campaign' => 'long-video',
+        ],
+
+        // The names reciters are searched by on YouTube, by slug. A reciter
+        // that is not here goes by the full name.
+        'reciters' => [
+            'abdul-basit-abd-us-samad' => ['ar' => 'عبد الباسط', 'en' => 'Abdul Basit'],
+            'mohamed-siddiq-el-minshawi' => ['ar' => 'المنشاوي', 'en' => 'Minshawi'],
+            'mahmoud-khalil-al-hussary' => ['ar' => 'الحصري', 'en' => 'Al Hussary'],
+            'mahmoud-ali-al-banna' => ['ar' => 'البنا', 'en' => 'Al Banna'],
+            'kamel-youssef-al-bahtimi' => ['ar' => 'البهتيمي', 'en' => 'Al Bahtimi'],
+            'muhammad-mahmoud-tablawi' => ['ar' => 'الطبلاوي', 'en' => 'Tablawi'],
+            'shahat-muhammad-anwar' => ['ar' => 'الشحات أنور', 'en' => 'Shahat Anwar'],
+            'muhammad-rifat' => ['ar' => 'محمد رفعت', 'en' => 'Mohamed Refaat'],
+        ],
     ],
 
     // ── Social campaign ────────────────────────────────────────────────
